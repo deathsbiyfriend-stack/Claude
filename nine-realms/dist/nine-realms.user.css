@@ -1,0 +1,734 @@
+/* ==UserStyle==
+@name           THOR: THE NINE REALMS — An Asgardian Multimedia Experience
+@namespace      nine-realms.asgard
+@version        1.0.0
+@description    YouTube as Heimdall's archive of Midgard. Editorial serif typography, Uru-and-gold design system, storm-lit atmosphere. Works alone; the companion userscript adds art, the Living Storm, the companion and the tools.
+@author         THE NINE REALMS
+@license        MIT (code only — see README for artwork credits)
+@preprocessor   default
+
+@var color  tn-gold-u      "Odin's Gold"           #C4A36B
+@var color  tn-storm-u     "Stormlight"            #83C9F4
+@var range  tn-grain       "Vellum grain"          [0.05, 0, 0.2, 0.01]
+@var range  tn-radius      "Corner radius (px)"    [6, 0, 16, 1, "px"]
+==/UserStyle== */
+
+@import url("https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700&family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500;1,600&family=Manrope:wght@400;500;600;700&display=swap");
+
+@-moz-document domain("youtube.com") {
+
+/* Sentinel so the userscript knows Stylus is supplying the theme
+   (the userscript's bundled copy strips this line). */
+:root { --tn-stylus: 1; } /*__TN_SENTINEL__*/
+
+/* =====================================================================
+   01 · TOKENS — the Asgardian design system
+   ===================================================================== */
+:root, html, html[dark], html:not([dark]), [dark] {
+  /* the ten canonical colours */
+  --tn-void: #080D16;           /* Ginnungagap */
+  --tn-midnight: #101B2B;       /* Asgardian Midnight */
+  --tn-uru: #8896A5;            /* Uru Steel */
+  --tn-storm: var(--tn-storm-u, #83C9F4);   /* Stormlight */
+  --tn-gold: var(--tn-gold-u, #C4A36B);     /* Odin's Gold */
+  --tn-crimson: #8B2635;        /* Royal Crimson */
+  --tn-pearl: #E1EAF4;          /* Bifrost Pearl */
+  --tn-parchment: #D8CEBA;      /* Ancient Parchment */
+  --tn-violet: #514977;         /* Cosmic Violet */
+  --tn-white: #F2F7FF;          /* Thunder White */
+
+  /* semantic roles (environments re-map these) */
+  --tn-accent: var(--tn-gold);
+  --tn-accent-hi: #EAD7A8;
+  --tn-accent-lo: #8C7143;
+  --tn-energy: var(--tn-storm);
+  --tn-cape: var(--tn-crimson);
+  --tn-s0: #080D16;
+  --tn-s1: #0C1522;
+  --tn-s2: #101B2B;
+  --tn-s3: #162539;
+  --tn-s4: #1E3049;
+  --tn-text: #E1EAF4;
+  --tn-text-2: #A3B1C2;
+  --tn-text-3: #708199;
+  --tn-ink: #1A1408;            /* text on gold */
+  --tn-line: rgba(196, 163, 107, .15);
+  --tn-line-strong: rgba(196, 163, 107, .38);
+  --tn-line-storm: rgba(131, 201, 244, .28);
+
+  /* materials */
+  --tn-metal: linear-gradient(135deg, #6E5631 0%, #C4A36B 20%, #F1E0B6 36%, #C4A36B 50%, #866A3D 68%, #E2C892 86%, #A6885A 100%);
+  --tn-metal-soft: linear-gradient(180deg, #EEDCAE 0%, #C4A36B 55%, #9A7C4B 100%);
+  --tn-metal-text: linear-gradient(180deg, #FBF1D6 0%, #EAD7A8 35%, #C4A36B 62%, #8E7344 100%);
+  --tn-uru-metal: linear-gradient(160deg, #D2DBE5 0%, #8896A5 38%, #4F5A67 66%, #A7B3C0 100%);
+  --tn-storm-glow: 0 0 0 1px rgba(131,201,244,.45), 0 0 26px -6px rgba(131,201,244,.6);
+  --tn-panel: linear-gradient(180deg, rgba(22,37,57,.78), rgba(12,21,34,.86));
+
+  /* geometry — Asgardian architecture: soft radius + double gilt rule */
+  --tn-r: var(--tn-radius, 6px);
+  --tn-rule: inset 0 0 0 1px var(--tn-line), inset 0 0 0 4px transparent, inset 0 0 0 5px rgba(196,163,107,.07);
+  --tn-shadow-1: 0 1px 0 rgba(255,255,255,.03) inset, 0 10px 28px -14px rgba(0,0,0,.8);
+  --tn-shadow-2: 0 1px 0 rgba(241,224,182,.07) inset, 0 26px 60px -22px rgba(0,0,0,.9), 0 0 0 1px var(--tn-line);
+  --tn-glow: 0 0 0 1px rgba(234,215,168,.5), 0 0 26px -6px rgba(196,163,107,.55), 0 20px 44px -20px rgba(131,201,244,.45);
+
+  /* type: editorial serif · restrained sans · inscriptional capitals */
+  --tn-font-display: "Cormorant Garamond", "Cormorant", "EB Garamond", Garamond, "Times New Roman", serif;
+  --tn-font-inscr: "Cinzel", "Trajan Pro", "Cormorant SC", Georgia, serif;
+  --tn-font-ui: "Manrope", "Inter", "Roboto", "Segoe UI", system-ui, sans-serif;
+  --tn-font-body: "Roboto", "Manrope", "Segoe UI", system-ui, sans-serif;
+
+  /* motion */
+  --tn-ease: cubic-bezier(.2, .8, .2, 1);
+  --tn-ease-out: cubic-bezier(.16, 1, .3, 1);
+  --tn-ease-spring: cubic-bezier(.34, 1.4, .64, 1);
+  --tn-dur: .24s;
+
+  /* live (the userscript overrides these) */
+  --tn-grain-o: var(--tn-grain, .05);
+  --tn-thumb-scale: 1.03;
+
+  /* ---- YouTube's own design tokens → the Nine Realms ---- */
+  --yt-spec-base-background: transparent;
+  --yt-spec-raised-background: var(--tn-s2);
+  --yt-spec-menu-background: var(--tn-s2);
+  --yt-spec-inverted-background: var(--tn-pearl);
+  --yt-spec-additive-background: rgba(196,163,107,.07);
+  --yt-spec-outline: var(--tn-line);
+  --yt-spec-shadow: rgba(0,0,0,.6);
+  --yt-spec-text-primary: var(--tn-text);
+  --yt-spec-text-secondary: var(--tn-text-2);
+  --yt-spec-text-disabled: var(--tn-text-3);
+  --yt-spec-text-primary-inverse: var(--tn-void);
+  --yt-spec-call-to-action: var(--tn-energy);
+  --yt-spec-call-to-action-inverse: var(--tn-s3);
+  --yt-spec-themed-blue: var(--tn-energy);
+  --yt-spec-suggested-action: rgba(131,201,244,.12);
+  --yt-spec-icon-active-other: var(--tn-accent-hi);
+  --yt-spec-icon-inactive: var(--tn-text-2);
+  --yt-spec-icon-disabled: var(--tn-text-3);
+  --yt-spec-badge-chip-background: rgba(196,163,107,.08);
+  --yt-spec-button-chip-background-hover: rgba(196,163,107,.16);
+  --yt-spec-touch-response: rgba(131,201,244,.24);
+  --yt-spec-touch-response-inverse: rgba(16,27,43,.3);
+  --yt-spec-10-percent-layer: var(--tn-line);
+  --yt-spec-20-percent-layer: rgba(196,163,107,.2);
+  --yt-spec-brand-background-solid: var(--tn-s1);
+  --yt-spec-brand-background-primary: rgba(12,21,34,.92);
+  --yt-spec-brand-background-secondary: rgba(16,27,43,.92);
+  --yt-spec-general-background-a: var(--tn-s1);
+  --yt-spec-general-background-b: var(--tn-s0);
+  --yt-spec-general-background-c: var(--tn-s0);
+  --yt-spec-snackbar-background: var(--tn-s3);
+  --yt-spec-static-brand-red: var(--tn-cape);
+  --yt-spec-static-overlay-background-brand: var(--tn-accent);
+  --yt-spec-static-overlay-background-heavy: rgba(8,13,22,.86);
+  --yt-spec-static-overlay-background-solid: var(--tn-void);
+  --yt-spec-red-indicator: var(--tn-energy);
+  --yt-spec-brand-icon-active: var(--tn-accent);
+  --yt-spec-brand-icon-inactive: var(--tn-text-2);
+  --yt-spec-brand-button-background: var(--tn-accent);
+  --yt-spec-brand-link-text: var(--tn-energy);
+  --yt-spec-wordmark-text: var(--tn-pearl);
+  --yt-spec-selected-nav-text: var(--tn-accent-hi);
+  --yt-spec-filled-button-text: var(--tn-ink);
+  --yt-spec-mono-filled-hover: var(--tn-accent-hi);
+  --yt-spec-mono-tonal-hover: rgba(196,163,107,.2);
+  --yt-spec-error-background: #2E1418;
+  --yt-spec-error-indicator: #F08A93;
+  --yt-spec-light-blue: var(--tn-energy);
+  --yt-spec-dark-blue: #2E6B95;
+  --yt-spec-static-ad-yellow: var(--tn-accent);
+  --yt-spec-overlay-background-medium: rgba(8,13,22,.6);
+  --yt-spec-overlay-background-heavy: rgba(8,13,22,.82);
+  --yt-spec-overlay-text-primary: var(--tn-pearl);
+  --yt-spec-overlay-button-primary: rgba(196,163,107,.2);
+  --yt-spec-overlay-button-secondary: rgba(196,163,107,.1);
+  --ytd-searchbox-background: transparent;
+  --ytd-searchbox-border-color: var(--tn-line-strong);
+  --ytd-searchbox-legacy-border-color: var(--tn-line-strong);
+  --ytd-searchbox-legacy-button-color: var(--tn-s3);
+  --ytd-searchbox-legacy-button-hover-color: var(--tn-s4);
+  --ytd-searchbox-text-color: var(--tn-text);
+  --paper-tooltip-background: var(--tn-s3);
+  --paper-tooltip-text-color: var(--tn-pearl);
+  --yt-lightsource-section1-color: var(--tn-s1);
+  --yt-frosted-glass-desktop: rgba(12,21,34,.78);
+  color-scheme: dark;
+}
+
+/* =====================================================================
+   02 · ENVIRONMENTS — eight realms on one foundation.
+   The userscript sets html[data-tn-env]. Without it the Golden Realm
+   applies (CSS cannot switch on a Stylus variable's value).
+   ===================================================================== */
+html[data-tn-env="thunder"] {           /* God of Thunder — storm-forward, crimson capes */
+  --tn-accent: #D8B677; --tn-accent-hi: #F4E3B8; --tn-accent-lo: #8E6E3A;
+  --tn-energy: #9AD8FF; --tn-cape: #A82B3D;
+  --tn-s0: #060B14; --tn-s1: #0A1321; --tn-s2: #0F1C30; --tn-s3: #152842; --tn-s4: #1C3556;
+  --tn-line: rgba(154,216,255,.14); --tn-line-strong: rgba(154,216,255,.36);
+}
+html[data-tn-env="jim"] {               /* Journey Into Mystery — night-printed Silver Age */
+  --tn-accent: #E8C547; --tn-accent-hi: #FFE37A; --tn-accent-lo: #9C7F1E;
+  --tn-energy: #59A7E8; --tn-cape: #D0312D;
+  --tn-s0: #0B0D14; --tn-s1: #11141F; --tn-s2: #181C2B; --tn-s3: #202639; --tn-s4: #2A3149;
+  --tn-text: #F1EAD8; --tn-text-2: #C6BCA4; --tn-text-3: #8E8670;
+  --tn-line: rgba(232,197,71,.16); --tn-line-strong: rgba(232,197,71,.4);
+  --tn-metal: linear-gradient(180deg, #FFE37A, #E8C547 55%, #B8921F);
+  --tn-metal-soft: linear-gradient(180deg, #FFE37A, #E8C547);
+  --tn-metal-text: linear-gradient(180deg, #FFF0A8, #E8C547);
+  --tn-font-display: "Cinzel", Georgia, serif;
+}
+html[data-tn-env="king"] {              /* The Last King — an ashen, sunset future */
+  --tn-accent: #D9B26A; --tn-accent-hi: #F6DFA6; --tn-accent-lo: #8F6B2E;
+  --tn-energy: #F2B880; --tn-cape: #7E2230;
+  --tn-s0: #0D0B0A; --tn-s1: #15110E; --tn-s2: #1D1813; --tn-s3: #28201A; --tn-s4: #352A21;
+  --tn-text: #EFE6D6; --tn-text-2: #BDAF98; --tn-text-3: #87796A;
+  --tn-line: rgba(217,178,106,.16); --tn-line-strong: rgba(217,178,106,.42);
+  --tn-line-storm: rgba(242,184,128,.3);
+}
+html[data-tn-env="unworthy"] {          /* The Unworthy — cold steel, no gold */
+  --tn-accent: #A9B5C2; --tn-accent-hi: #E2E9F0; --tn-accent-lo: #5E6A77;
+  --tn-energy: #8FB8D4; --tn-cape: #6E1E29;
+  --tn-s0: #07090C; --tn-s1: #0C1015; --tn-s2: #11171E; --tn-s3: #18202A; --tn-s4: #212B37;
+  --tn-text: #DCE3EA; --tn-text-2: #9AA6B2; --tn-text-3: #6A7581;
+  --tn-line: rgba(169,181,194,.14); --tn-line-strong: rgba(169,181,194,.36);
+  --tn-metal: var(--tn-uru-metal); --tn-metal-soft: linear-gradient(180deg, #E2E9F0, #8896A5);
+  --tn-metal-text: linear-gradient(180deg, #F2F7FF, #A9B5C2 60%, #6A7581);
+  --tn-ink: #0B0F14;
+}
+html[data-tn-env="blake"] {             /* The Mortal Physician — minimal, quiet, fast */
+  --tn-accent: #B9A47E; --tn-accent-hi: #E0D3B6; --tn-accent-lo: #7A6A4E;
+  --tn-energy: #8CB9D6;
+  --tn-s0: #0E1116; --tn-s1: #12161C; --tn-s2: #171C23; --tn-s3: #1E242D; --tn-s4: #262E39;
+  --tn-line: rgba(255,255,255,.08); --tn-line-strong: rgba(255,255,255,.18);
+  --tn-metal: linear-gradient(180deg, #D6C7A6, #B9A47E); --tn-metal-soft: var(--tn-metal);
+  --tn-metal-text: linear-gradient(180deg, #EFE6D0, #CDBB95);
+  --tn-shadow-2: 0 0 0 1px var(--tn-line); --tn-glow: 0 0 0 1px var(--tn-line-strong);
+  --tn-storm-glow: 0 0 0 1px var(--tn-line-strong);
+  --tn-grain-o: 0 !important;
+}
+html[data-tn-env="casket"] {            /* Casket of Ancient Winters — rime and pale light */
+  --tn-accent: #BFE3F2; --tn-accent-hi: #F2FBFF; --tn-accent-lo: #6E9AAE;
+  --tn-energy: #A9E6FF; --tn-cape: #5E7C99;
+  --tn-s0: #060C12; --tn-s1: #0A141D; --tn-s2: #0F1D29; --tn-s3: #152838; --tn-s4: #1C3448;
+  --tn-text: #EAF6FC; --tn-text-2: #A7C2D1; --tn-text-3: #6D8B9C;
+  --tn-line: rgba(191,227,242,.15); --tn-line-strong: rgba(191,227,242,.4);
+  --tn-metal: linear-gradient(135deg, #7EA6B8, #DDF3FC 30%, #A9D4E6 55%, #F2FBFF 80%, #8CB5C8);
+  --tn-metal-soft: linear-gradient(180deg, #F2FBFF, #A9D4E6); --tn-metal-text: linear-gradient(180deg, #FFFFFF, #BFE3F2 60%, #7EA6B8);
+  --tn-ink: #08202C;
+}
+html[data-tn-env="lastgod"] {           /* The Last God — an absence of light */
+  --tn-accent: #CFCBD8; --tn-accent-hi: #F1EFF5; --tn-accent-lo: #6B6680;
+  --tn-energy: #9C92C7; --tn-cape: #3A3550;
+  --tn-s0: #040406; --tn-s1: #08080C; --tn-s2: #0E0D13; --tn-s3: #15141C; --tn-s4: #1D1B27;
+  --tn-text: #E6E4EC; --tn-text-2: #9D99AA; --tn-text-3: #6A6676;
+  --tn-line: rgba(207,203,216,.1); --tn-line-strong: rgba(207,203,216,.28);
+  --tn-metal: linear-gradient(135deg, #4A4659, #CFCBD8 35%, #7C778E 60%, #E6E4EC 85%, #514977);
+  --tn-metal-soft: linear-gradient(180deg, #E6E4EC, #8F8AA0); --tn-metal-text: linear-gradient(180deg, #FFFFFF, #CFCBD8 55%, #6B6680);
+  --tn-ink: #0A0910;
+}
+
+/* =====================================================================
+   03 · THE STAGE — Ginnungagap and the storm above it
+   ===================================================================== */
+html { background: var(--tn-s0) !important; scrollbar-color: var(--tn-accent-lo) var(--tn-s0); }
+/* body stays transparent so the sky (html::before) and the storm canvas (z-index:-1) show through */
+body { background: transparent !important; }
+body { font-family: var(--tn-font-body); }
+ytd-app, #content.ytd-app, ytd-page-manager, ytd-browse, ytd-search, ytd-watch-flexy,
+ytd-two-column-browse-results-renderer, ytd-section-list-renderer, ytd-rich-grid-renderer {
+  background: transparent !important;
+}
+/* Static sky: the userscript's Living Storm canvas sits between this and the page. */
+html::before {
+  content: ""; position: fixed; inset: 0; z-index: -2; pointer-events: none;
+  background:
+    radial-gradient(1100px 520px at 72% -10%, color-mix(in srgb, var(--tn-energy) 22%, transparent), transparent 64%),
+    radial-gradient(900px 600px at 10% 110%, color-mix(in srgb, var(--tn-violet) 34%, transparent), transparent 62%),
+    radial-gradient(600px 300px at 50% 0%, color-mix(in srgb, var(--tn-accent) 9%, transparent), transparent 70%),
+    linear-gradient(180deg, var(--tn-s2) 0%, var(--tn-s0) 48%, var(--tn-s0) 100%);
+}
+/* Vellum grain — pure CSS noise, static, composited once */
+html::after {
+  content: ""; position: fixed; inset: -50%; z-index: 2147483000; pointer-events: none;
+  opacity: var(--tn-grain-o);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .95 0 0 0 0 .9 0 0 0 0 .8 0 0 0 1.1 -.38'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)'/%3E%3C/svg%3E");
+  mix-blend-mode: overlay;
+}
+::selection { background: color-mix(in srgb, var(--tn-energy) 75%, transparent); color: var(--tn-void); }
+a { color: inherit; }
+:focus-visible { outline: 2px solid var(--tn-energy) !important; outline-offset: 2px; }
+
+/* =====================================================================
+   04 · MASTHEAD — the Observatory rail
+   ===================================================================== */
+#masthead-container.ytd-app, ytd-masthead, #masthead.ytd-masthead, #background.ytd-masthead { background: transparent !important; }
+#masthead-container.ytd-app::before {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(180deg, rgba(8,13,22,.95), color-mix(in srgb, var(--tn-s1) 86%, transparent));
+  -webkit-backdrop-filter: blur(16px) saturate(1.2); backdrop-filter: blur(16px) saturate(1.2);
+}
+#masthead-container.ytd-app::after { /* gilt rule with a stormlight core */
+  content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 1px; pointer-events: none;
+  background: linear-gradient(90deg, transparent 0%, var(--tn-line-strong) 18%, var(--tn-accent) 50%, var(--tn-line-strong) 82%, transparent 100%);
+  box-shadow: 0 0 12px color-mix(in srgb, var(--tn-energy) 40%, transparent);
+}
+.ytSearchboxComponentInputBox, #container.ytd-searchbox {
+  background: linear-gradient(180deg, rgba(8,13,22,.92), color-mix(in srgb, var(--tn-s2) 90%, transparent)) !important;
+  border: 1px solid var(--tn-line-strong) !important; border-right: 0 !important;
+  border-radius: 999px 0 0 999px !important;
+  box-shadow: inset 0 2px 10px rgba(0,0,0,.5);
+  transition: border-color var(--tn-dur), box-shadow var(--tn-dur);
+}
+.ytSearchboxComponentInputBoxHasFocus, #container.ytd-searchbox:focus-within {
+  border-color: var(--tn-energy) !important;
+  box-shadow: inset 0 2px 10px rgba(0,0,0,.5), 0 0 0 1px color-mix(in srgb, var(--tn-energy) 40%, transparent), 0 0 28px -6px var(--tn-energy) !important;
+}
+.ytSearchboxComponentInput, input#search, yt-searchbox input {
+  color: var(--tn-text) !important; font-family: var(--tn-font-ui) !important; font-size: 15px !important; letter-spacing: .01em;
+}
+.ytSearchboxComponentInput::placeholder, input#search::placeholder { color: var(--tn-text-3) !important; font-style: italic; }
+.ytSearchboxComponentSearchButton, #search-icon-legacy {
+  background: var(--tn-metal) !important; background-size: 180% 180% !important; border: 0 !important;
+  border-radius: 0 999px 999px 0 !important;
+  transition: background-position .6s var(--tn-ease), filter var(--tn-dur);
+}
+.ytSearchboxComponentSearchButton yt-icon, .ytSearchboxComponentSearchButton svg, #search-icon-legacy yt-icon { color: var(--tn-ink) !important; fill: var(--tn-ink) !important; }
+.ytSearchboxComponentSearchButton:hover, #search-icon-legacy:hover { background-position: 100% 100% !important; filter: brightness(1.08); }
+.ytSearchboxComponentSuggestionsContainer, .sbdd_b, .gstl_50.sbdd_a {
+  background: color-mix(in srgb, var(--tn-s2) 97%, transparent) !important; border: 1px solid var(--tn-line-strong) !important;
+  border-radius: var(--tn-r) !important; box-shadow: var(--tn-shadow-2) !important; overflow: hidden;
+  -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+}
+.ytSuggestionComponentSuggestion { font-family: var(--tn-font-ui); }
+.ytSuggestionComponentSuggestion:hover, .ytSuggestionComponentHighlighted, .sbhl { background: color-mix(in srgb, var(--tn-energy) 11%, transparent) !important; }
+#voice-search-button button, ytd-masthead #buttons yt-icon-button, ytd-masthead #buttons button { color: var(--tn-accent-hi) !important; }
+ytd-masthead #avatar-btn, ytd-masthead #avatar-btn img { border-radius: 50%; box-shadow: 0 0 0 2px var(--tn-line-strong); }
+.yt-spec-icon-badge-shape__badge, ytd-notification-topbar-button-renderer .yt-spec-icon-badge-shape__badge {
+  background: var(--tn-cape) !important; color: var(--tn-white) !important; font-family: var(--tn-font-ui); font-weight: 700;
+  box-shadow: 0 0 0 1.5px var(--tn-s0), 0 0 10px color-mix(in srgb, var(--tn-cape) 70%, transparent);
+}
+html:not(.tn-js) ytd-topbar-logo-renderer #logo-icon { filter: grayscale(1) sepia(.6) saturate(2.2) hue-rotate(-12deg) brightness(1.05); }
+
+/* =====================================================================
+   05 · GUIDE — the Bifrost directory
+   ===================================================================== */
+tp-yt-app-drawer#guide, #guide-content, #guide-inner-content, ytd-guide-renderer,
+ytd-mini-guide-renderer, ytd-mini-guide-renderer[guide-persistent-and-visible] { background: transparent !important; }
+tp-yt-app-drawer#guide #contentContainer {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--tn-s1) 94%, transparent), color-mix(in srgb, var(--tn-s0) 96%, transparent)) !important;
+  border-right: 1px solid var(--tn-line);
+  -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+}
+ytd-guide-section-renderer { border-color: var(--tn-line) !important; }
+ytd-guide-section-renderer #guide-section-title, ytd-guide-section-renderer h3 {
+  font-family: var(--tn-font-inscr) !important; letter-spacing: .2em; font-size: 11px !important;
+  color: var(--tn-accent) !important; text-transform: uppercase;
+}
+ytd-guide-entry-renderer tp-yt-paper-item, ytd-guide-collapsible-entry-renderer tp-yt-paper-item, #endpoint.yt-simple-endpoint.ytd-guide-entry-renderer {
+  border-radius: var(--tn-r) !important;
+  transition: background var(--tn-dur), color var(--tn-dur), transform var(--tn-dur) var(--tn-ease);
+}
+ytd-guide-entry-renderer tp-yt-paper-item:hover { background: rgba(196,163,107,.07) !important; transform: translateX(2px); }
+ytd-guide-entry-renderer[active] tp-yt-paper-item, ytd-guide-entry-renderer[active] #endpoint {
+  background: linear-gradient(90deg, color-mix(in srgb, var(--tn-accent) 20%, transparent), transparent 90%) !important;
+  box-shadow: inset 2px 0 0 var(--tn-accent), inset 3px 0 12px -6px var(--tn-energy);
+}
+ytd-guide-entry-renderer[active] .title, ytd-guide-entry-renderer[active] yt-formatted-string { color: var(--tn-accent-hi) !important; font-weight: 600; }
+ytd-guide-entry-renderer[active] yt-icon { color: var(--tn-accent-hi) !important; }
+ytd-guide-entry-renderer .title, ytd-guide-entry-renderer yt-formatted-string { font-family: var(--tn-font-ui); }
+ytd-guide-entry-renderer #newness-dot { background: var(--tn-energy) !important; box-shadow: 0 0 8px var(--tn-energy); }
+ytd-guide-entry-renderer img, ytd-guide-entry-renderer yt-img-shadow { border-radius: 50%; box-shadow: 0 0 0 1px var(--tn-line-strong); }
+ytd-mini-guide-entry-renderer { border-radius: var(--tn-r) !important; background: transparent !important; }
+ytd-mini-guide-entry-renderer:hover { background: rgba(196,163,107,.07) !important; }
+ytd-mini-guide-entry-renderer[aria-selected="true"], ytd-mini-guide-entry-renderer[active] { color: var(--tn-accent-hi) !important; }
+ytd-mini-guide-entry-renderer .title { font-family: var(--tn-font-ui); }
+
+/* =====================================================================
+   06 · BUTTONS, CHIPS, TABS
+   ===================================================================== */
+.yt-spec-button-shape-next, [class*="ytSpecButtonShapeNext"] { font-family: var(--tn-font-ui) !important; font-weight: 600 !important; letter-spacing: .01em; transition: background var(--tn-dur), box-shadow var(--tn-dur), transform .12s, filter var(--tn-dur) !important; }
+.yt-spec-button-shape-next:active, [class*="ytSpecButtonShapeNext"]:active { transform: translateY(1px) scale(.985); }
+.yt-spec-button-shape-next--filled.yt-spec-button-shape-next--mono,
+.yt-spec-button-shape-next--filled.yt-spec-button-shape-next--call-to-action,
+[class*="ytSpecButtonShapeNextFilled"][class*="Mono"], [class*="ytSpecButtonShapeNextFilled"][class*="CallToAction"],
+#subscribe-button button:not([class*="tonal"]):not([class*="Tonal"]),
+yt-subscribe-button-view-model button:not([class*="tonal"]):not([class*="Tonal"]),
+ytd-subscribe-button-renderer button:not([class*="tonal"]):not([class*="Tonal"]) {
+  background: var(--tn-metal) !important; background-size: 200% 200% !important;
+  color: var(--tn-ink) !important; border: 0 !important;
+  box-shadow: 0 1px 0 rgba(255,255,255,.45) inset, 0 -1px 0 rgba(0,0,0,.25) inset, 0 6px 18px -8px color-mix(in srgb, var(--tn-accent) 80%, transparent) !important;
+}
+.yt-spec-button-shape-next--filled.yt-spec-button-shape-next--mono *, [class*="ytSpecButtonShapeNextFilled"][class*="Mono"] *,
+#subscribe-button button:not([class*="tonal"]):not([class*="Tonal"]) *,
+yt-subscribe-button-view-model button:not([class*="tonal"]):not([class*="Tonal"]) * { color: var(--tn-ink) !important; fill: var(--tn-ink) !important; }
+.yt-spec-button-shape-next--filled.yt-spec-button-shape-next--mono:hover, [class*="ytSpecButtonShapeNextFilled"][class*="Mono"]:hover,
+#subscribe-button button:not([class*="tonal"]):hover, yt-subscribe-button-view-model button:not([class*="tonal"]):hover {
+  background-position: 100% 100% !important; filter: brightness(1.07);
+  box-shadow: 0 1px 0 rgba(255,255,255,.45) inset, 0 0 26px -4px color-mix(in srgb, var(--tn-energy) 70%, transparent) !important;
+}
+.yt-spec-button-shape-next--tonal, [class*="ytSpecButtonShapeNextTonal"] {
+  background: rgba(196,163,107,.08) !important; color: var(--tn-pearl) !important;
+  box-shadow: inset 0 0 0 1px var(--tn-line) !important;
+}
+.yt-spec-button-shape-next--tonal:hover, [class*="ytSpecButtonShapeNextTonal"]:hover { background: rgba(196,163,107,.16) !important; box-shadow: inset 0 0 0 1px var(--tn-line-strong) !important; }
+.yt-spec-button-shape-next--outline { border-color: var(--tn-line-strong) !important; color: var(--tn-accent-hi) !important; }
+.yt-spec-button-shape-next--outline:hover { background: color-mix(in srgb, var(--tn-energy) 9%, transparent) !important; }
+.yt-spec-button-shape-next--text.yt-spec-button-shape-next--call-to-action { color: var(--tn-energy) !important; }
+/* Subscribed = Uru steel */
+#subscribe-button [class*="tonal"], #subscribe-button [class*="Tonal"],
+ytd-subscribe-button-renderer .yt-spec-button-shape-next--tonal { background: linear-gradient(180deg, var(--tn-s4), var(--tn-s3)) !important; color: var(--tn-pearl) !important; box-shadow: inset 0 0 0 1px var(--tn-line-storm) !important; }
+
+/* Chips → engraved tablets */
+yt-chip-cloud-chip-renderer, chip-shape .ytChipShapeChip, .ytChipShapeChip, chip-view-model button {
+  border-radius: var(--tn-r) !important; font-family: var(--tn-font-ui) !important; font-weight: 600 !important;
+  background: rgba(196,163,107,.06) !important; color: var(--tn-text-2) !important;
+  box-shadow: inset 0 0 0 1px var(--tn-line) !important; border: 0 !important;
+  transition: background var(--tn-dur), color var(--tn-dur), box-shadow var(--tn-dur) !important;
+}
+yt-chip-cloud-chip-renderer:hover, .ytChipShapeChip:hover { background: rgba(196,163,107,.13) !important; color: var(--tn-pearl) !important; }
+yt-chip-cloud-chip-renderer[selected], yt-chip-cloud-chip-renderer.iron-selected, .ytChipShapeActive, .ytChipShapeChip[aria-selected="true"] {
+  background: var(--tn-metal-soft) !important; color: var(--tn-ink) !important; box-shadow: 0 0 16px -6px var(--tn-accent) !important;
+}
+yt-chip-cloud-chip-renderer[selected] *, .ytChipShapeActive *, .ytChipShapeChip[aria-selected="true"] * { color: var(--tn-ink) !important; }
+yt-chip-cloud-renderer #left-arrow, yt-chip-cloud-renderer #right-arrow, #left-arrow.ytd-feed-filter-chip-bar-renderer, #right-arrow.ytd-feed-filter-chip-bar-renderer,
+ytd-feed-filter-chip-bar-renderer #chips-wrapper, #frosted-glass.ytd-app, ytd-feed-filter-chip-bar-renderer { background: transparent !important; }
+#frosted-glass.ytd-app { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+#left-arrow-button.yt-chip-cloud-renderer, #right-arrow-button.yt-chip-cloud-renderer { background: var(--tn-s2) !important; }
+#left-arrow.yt-chip-cloud-renderer:after, #right-arrow.yt-chip-cloud-renderer:before { display: none !important; }
+
+/* Tabs — inscriptions */
+yt-tab-shape .yt-tab-shape-wiz__tab, yt-tab-shape [class*="tab-shape"], yt-tab-shape [class*="TabShapeTab"], tp-yt-paper-tab {
+  font-family: var(--tn-font-inscr) !important; letter-spacing: .14em; font-size: 13px !important; text-transform: uppercase;
+}
+yt-tab-shape[aria-selected="true"], tp-yt-paper-tab.iron-selected { color: var(--tn-accent-hi) !important; }
+.yt-tab-group-shape-wiz__slider, .ytTabGroupShapeSlider, #selectionBar.tp-yt-paper-tabs {
+  background: linear-gradient(90deg, transparent, var(--tn-accent), transparent) !important; height: 2px !important;
+  box-shadow: 0 0 12px var(--tn-energy);
+}
+
+/* =====================================================================
+   07 · THUMBNAILS & LOCKUPS — every video an illuminated plate
+   ===================================================================== */
+ytd-thumbnail a#thumbnail, yt-thumbnail-view-model, ytd-playlist-thumbnail {
+  position: relative; border-radius: var(--tn-r) !important; overflow: hidden;
+  background: linear-gradient(135deg, var(--tn-s3), var(--tn-s1)) !important;
+  box-shadow: 0 0 0 1px var(--tn-line);
+  transition: transform .4s var(--tn-ease-out), box-shadow .4s var(--tn-ease-out);
+}
+ytd-thumbnail img, yt-thumbnail-view-model img, .yt-core-image { border-radius: 0 !important; }
+/* stormlight sheen that crosses the plate on hover */
+ytd-thumbnail a#thumbnail::after, yt-thumbnail-view-model::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 3; border-radius: inherit;
+  background:
+    linear-gradient(110deg, transparent 32%, rgba(242,247,255,0) 42%, rgba(242,247,255,.24) 50%, rgba(242,247,255,0) 58%, transparent 68%) no-repeat,
+    linear-gradient(180deg, transparent 58%, rgba(8,13,22,.5));
+  background-size: 260% 100%, 100% 100%; background-position: 140% 0, 0 0;
+  box-shadow: inset 0 0 0 1px transparent;
+  opacity: 0; transition: opacity .3s, background-position .9s var(--tn-ease-out), box-shadow .3s;
+}
+ytd-rich-item-renderer:hover ytd-thumbnail a#thumbnail, ytd-rich-item-renderer:hover yt-thumbnail-view-model,
+ytd-video-renderer:hover ytd-thumbnail a#thumbnail, yt-lockup-view-model:hover yt-thumbnail-view-model,
+ytd-compact-video-renderer:hover ytd-thumbnail a#thumbnail, ytd-grid-video-renderer:hover ytd-thumbnail a#thumbnail,
+ytd-playlist-video-renderer:hover ytd-thumbnail a#thumbnail {
+  transform: translateY(-3px) scale(var(--tn-thumb-scale));
+  box-shadow: var(--tn-glow);
+}
+ytd-rich-item-renderer:hover ytd-thumbnail a#thumbnail::after, ytd-rich-item-renderer:hover yt-thumbnail-view-model::after,
+ytd-video-renderer:hover ytd-thumbnail a#thumbnail::after, yt-lockup-view-model:hover yt-thumbnail-view-model::after,
+ytd-compact-video-renderer:hover ytd-thumbnail a#thumbnail::after, ytd-playlist-video-renderer:hover ytd-thumbnail a#thumbnail::after {
+  opacity: 1; background-position: -40% 0, 0 0; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tn-accent-hi) 55%, transparent);
+}
+ytd-thumbnail-overlay-time-status-renderer, badge-shape.badge-shape-wiz--thumbnail-default, .yt-badge-shape--thumbnail-default,
+.badge-shape-wiz--thumbnail-default, yt-thumbnail-badge-view-model badge-shape {
+  background: rgba(8,13,22,.84) !important; color: var(--tn-pearl) !important;
+  font-family: var(--tn-font-ui) !important; font-weight: 600 !important; letter-spacing: .04em;
+  border-radius: 3px !important; box-shadow: inset 0 0 0 1px var(--tn-line-strong);
+  -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px);
+}
+ytd-thumbnail-overlay-time-status-renderer[overlay-style="LIVE"], .badge-shape-wiz--thumbnail-live, .yt-badge-shape--thumbnail-live {
+  background: var(--tn-cape) !important; color: #fff !important;
+}
+ytd-thumbnail-overlay-resume-playback-renderer #progress, .ytThumbnailOverlayProgressBarHostWatchedProgressBarSegment, [class*="WatchedProgressBarSegment"] {
+  background: linear-gradient(90deg, var(--tn-accent), var(--tn-energy)) !important; box-shadow: 0 0 8px var(--tn-energy);
+}
+ytd-thumbnail-overlay-resume-playback-renderer, .ytThumbnailOverlayProgressBarHostWatchedProgressBar { background: rgba(8,13,22,.6) !important; }
+#video-title, a#video-title-link, .yt-lockup-metadata-view-model__title, .yt-lockup-metadata-view-model-wiz__title,
+yt-lockup-view-model [class*="LockupMetadataViewModelTitle"], yt-lockup-view-model h3, yt-lockup-view-model h3 a, yt-lockup-view-model h3 span {
+  color: var(--tn-pearl) !important; font-weight: 600 !important; transition: color var(--tn-dur);
+}
+ytd-rich-item-renderer:hover #video-title, yt-lockup-view-model:hover h3, yt-lockup-view-model:hover h3 span,
+ytd-video-renderer:hover #video-title { color: var(--tn-accent-hi) !important; }
+#metadata-line, ytd-video-meta-block #metadata-line span, .yt-content-metadata-view-model__metadata-text,
+.yt-content-metadata-view-model-wiz__metadata-text, yt-lockup-view-model [class*="metadata-text"], yt-lockup-view-model [class*="MetadataText"],
+ytd-channel-name a, #channel-name a { color: var(--tn-text-2) !important; }
+ytd-channel-name a:hover, .yt-content-metadata-view-model__metadata-text a:hover { color: var(--tn-energy) !important; }
+.yt-content-metadata-view-model__delimiter, .yt-content-metadata-view-model-wiz__delimiter { color: var(--tn-accent) !important; }
+ytd-badge-supported-renderer .badge, .badge-shape-wiz--commerce, .yt-badge-shape--commerce { background: rgba(196,163,107,.12) !important; color: var(--tn-accent-hi) !important; }
+yt-avatar-shape img, #avatar-link img { box-shadow: 0 0 0 1px var(--tn-line-strong); }
+
+/* Grid density (userscript sets --tn-cols) */
+html.tn-cols ytd-rich-grid-renderer { --ytd-rich-grid-items-per-row: var(--tn-cols) !important; --ytd-rich-grid-posts-per-row: var(--tn-cols) !important; --ytd-rich-grid-slim-items-per-row: calc(var(--tn-cols) + 2) !important; }
+
+/* Shelf headings — editorial serif with a gilt underline */
+#title.ytd-rich-shelf-renderer, #title-text.ytd-shelf-renderer, .yt-shelf-header-layout__title, .ytShelfHeaderLayoutTitle,
+ytd-item-section-header-renderer #title, ytd-shelf-renderer #title, ytd-reel-shelf-renderer #title, grid-shelf-view-model .yt-shelf-header-layout__title {
+  font-family: var(--tn-font-display) !important; font-weight: 700 !important; font-size: 24px !important; letter-spacing: .005em;
+  background: var(--tn-metal-text); -webkit-background-clip: text; background-clip: text; color: transparent !important;
+}
+ytd-rich-shelf-renderer #dismissible, ytd-rich-section-renderer #content { border-top: 1px solid var(--tn-line); padding-top: 18px; }
+tp-yt-paper-spinner, tp-yt-paper-spinner-lite { --paper-spinner-color: var(--tn-energy) !important; }
+.active.tp-yt-paper-spinner .circle, .active.tp-yt-paper-spinner-lite .circle { border-color: var(--tn-energy) !important; }
+
+/* Skeletons: a slow pass of stormlight */
+#home-page-skeleton .rich-thumbnail, #home-page-skeleton .rich-video-title, #home-page-skeleton .rich-video-meta,
+ytd-ghost-grid-renderer *, yt-ghost-comments *, .skeleton-bg-color {
+  background: linear-gradient(100deg, rgba(131,201,244,.03) 30%, rgba(131,201,244,.11) 50%, rgba(131,201,244,.03) 70%) 0 0 / 300% 100% !important;
+  animation: tn-shimmer 1.8s linear infinite;
+}
+@keyframes tn-shimmer { to { background-position: -300% 0; } }
+
+/* =====================================================================
+   08 · WATCH PAGE — the Observatory. The picture is sacred: nothing
+   here filters, tints or covers the video itself.
+   ===================================================================== */
+ytd-watch-flexy #player-container-outer, ytd-watch-flexy #player-container-inner { background: transparent !important; }
+ytd-watch-flexy:not([theater]):not([fullscreen]) #player-container-outer #movie_player,
+ytd-watch-flexy:not([theater]):not([fullscreen]) #ytd-player { border-radius: var(--tn-r) !important; }
+ytd-watch-flexy:not([fullscreen]) #player-container.ytd-watch-flexy { position: relative; }
+ytd-watch-flexy:not([theater]):not([fullscreen]) #player-container-inner::after {
+  content: ""; position: absolute; inset: -1px; pointer-events: none; z-index: 1; border-radius: calc(var(--tn-r) + 1px);
+  box-shadow: 0 0 0 1px var(--tn-line-strong), 0 34px 90px -34px rgba(0,0,0,.95), 0 0 120px -50px color-mix(in srgb, var(--tn-energy) 55%, transparent);
+}
+ytd-watch-flexy[theater] #full-bleed-container, ytd-watch-flexy #full-bleed-container { background: #000 !important; }
+#cinematics.ytd-watch-flexy { opacity: .5; }
+/* player chrome only */
+.ytp-play-progress, .ytp-swatch-background-color { background: linear-gradient(90deg, var(--tn-accent), var(--tn-energy)) !important; }
+.ytp-scrubber-button { background: var(--tn-white) !important; box-shadow: 0 0 10px var(--tn-energy); }
+.ytp-load-progress { background: rgba(225,234,244,.32) !important; }
+.ytp-chrome-bottom .ytp-time-display, .ytp-chapter-title { font-family: var(--tn-font-ui); }
+.ytp-popup, .ytp-settings-menu, .ytp-panel, .ytp-contextmenu {
+  background: color-mix(in srgb, var(--tn-s1) 95%, transparent) !important; border: 1px solid var(--tn-line-strong); border-radius: var(--tn-r) !important;
+  -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+}
+.ytp-menuitem:not([aria-disabled=true]):hover { background: color-mix(in srgb, var(--tn-energy) 12%, transparent) !important; }
+.ytp-menuitem[aria-checked=true] .ytp-menuitem-toggle-checkbox { background: var(--tn-accent) !important; }
+.ytp-tooltip-text, .ytp-tooltip-bg { font-family: var(--tn-font-ui); }
+.ytp-tooltip.ytp-preview .ytp-tooltip-bg { border: 1px solid var(--tn-accent) !important; }
+.ytp-ce-element.ytp-ce-element-show:hover { box-shadow: 0 0 0 2px var(--tn-accent) !important; }
+
+/* Title — editorial serif */
+ytd-watch-metadata #title h1, ytd-watch-metadata h1.ytd-watch-metadata, ytd-watch-metadata #title h1 yt-formatted-string {
+  font-family: var(--tn-font-display) !important; font-weight: 700 !important; font-size: 28px !important;
+  line-height: 1.18 !important; letter-spacing: -.003em; color: var(--tn-pearl) !important; text-wrap: balance;
+}
+ytd-watch-metadata #owner #channel-name a, ytd-video-owner-renderer #channel-name a { color: var(--tn-pearl) !important; font-weight: 600; }
+#owner-sub-count { color: var(--tn-text-3) !important; font-family: var(--tn-font-ui); }
+segmented-like-dislike-button-view-model like-button-view-model button[aria-pressed="true"] {
+  background: var(--tn-metal-soft) !important; color: var(--tn-ink) !important;
+}
+segmented-like-dislike-button-view-model like-button-view-model button[aria-pressed="true"] * { color: var(--tn-ink) !important; fill: var(--tn-ink) !important; }
+/* Description — a manuscript leaf */
+ytd-watch-metadata #description, #description.ytd-watch-metadata {
+  background: var(--tn-panel) !important; border-radius: var(--tn-r) !important;
+  box-shadow: var(--tn-rule) !important; position: relative;
+}
+ytd-watch-metadata #description:hover { background: linear-gradient(180deg, color-mix(in srgb, var(--tn-s4) 80%, transparent), color-mix(in srgb, var(--tn-s2) 88%, transparent)) !important; }
+#description #info-container, #info.ytd-watch-info-text { color: var(--tn-accent-hi) !important; font-family: var(--tn-font-ui); }
+ytd-text-inline-expander #snippet, ytd-text-inline-expander yt-attributed-string { color: var(--tn-text) !important; }
+ytd-text-inline-expander a, #description a.yt-core-attributed-string__link, yt-attributed-string a { color: var(--tn-energy) !important; }
+#expand.ytd-text-inline-expander, #collapse.ytd-text-inline-expander { color: var(--tn-accent-hi) !important; font-family: var(--tn-font-ui); }
+ytd-macro-markers-list-item-renderer #details h4 { color: var(--tn-pearl) !important; }
+ytd-macro-markers-list-item-renderer #time { color: var(--tn-energy) !important; background: color-mix(in srgb, var(--tn-energy) 10%, transparent) !important; font-family: var(--tn-font-ui); }
+ytd-macro-markers-list-item-renderer[active] { background: rgba(196,163,107,.08) !important; }
+#secondary.ytd-watch-flexy yt-lockup-view-model, ytd-compact-video-renderer {
+  padding: 6px; margin-bottom: 4px !important; border-radius: var(--tn-r); transition: background var(--tn-dur);
+}
+#secondary.ytd-watch-flexy yt-lockup-view-model:hover, ytd-compact-video-renderer:hover { background: linear-gradient(90deg, rgba(196,163,107,.07), transparent 80%); }
+ytd-engagement-panel-section-list-renderer {
+  background: color-mix(in srgb, var(--tn-s2) 86%, transparent) !important; border-radius: var(--tn-r) !important;
+  box-shadow: var(--tn-rule), var(--tn-shadow-1) !important; border: 0 !important;
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+}
+ytd-engagement-panel-title-header-renderer #title-text, ytd-engagement-panel-title-header-renderer h2 {
+  font-family: var(--tn-font-display) !important; font-weight: 700; font-size: 20px !important; color: var(--tn-accent-hi) !important;
+}
+ytd-transcript-segment-renderer .segment-timestamp { color: var(--tn-energy) !important; font-family: var(--tn-font-ui); }
+ytd-transcript-segment-renderer[active] .segment, ytd-transcript-segment-renderer .segment:hover { background: rgba(196,163,107,.08) !important; }
+#chat-container, ytd-live-chat-frame { border-radius: var(--tn-r) !important; border: 1px solid var(--tn-line) !important; overflow: hidden; }
+ytd-playlist-panel-renderer #container { background: color-mix(in srgb, var(--tn-s2) 86%, transparent) !important; border: 1px solid var(--tn-line) !important; border-radius: var(--tn-r) !important; }
+ytd-playlist-panel-renderer .header { background: linear-gradient(180deg, var(--tn-s4), var(--tn-s3)) !important; }
+ytd-playlist-panel-renderer .title, ytd-playlist-panel-renderer h3 { font-family: var(--tn-font-display) !important; }
+ytd-playlist-panel-video-renderer[selected] { background: rgba(196,163,107,.12) !important; box-shadow: inset 2px 0 0 var(--tn-accent); }
+
+/* =====================================================================
+   09 · COMMENTS — the mead-hall
+   ===================================================================== */
+ytd-comments-header-renderer #count, ytd-comments-header-renderer h2 { font-family: var(--tn-font-display) !important; font-weight: 700; font-size: 22px !important; }
+ytd-comments-header-renderer #count yt-formatted-string { background: var(--tn-metal-text); -webkit-background-clip: text; background-clip: text; color: transparent !important; }
+ytd-comment-simplebox-renderer #placeholder-area { border-bottom-color: var(--tn-line-strong) !important; color: var(--tn-text-2) !important; font-style: italic; }
+.focused-line.tp-yt-paper-input-container, tp-yt-paper-input-container .underline .focused-line { border-color: var(--tn-energy) !important; }
+ytd-comment-thread-renderer {
+  position: relative; padding: 14px 16px 4px !important; margin-bottom: 12px !important; border-radius: var(--tn-r);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--tn-s3) 55%, transparent), color-mix(in srgb, var(--tn-s1) 35%, transparent));
+  box-shadow: inset 0 0 0 1px var(--tn-line);
+  transition: background var(--tn-dur), box-shadow var(--tn-dur);
+}
+ytd-comment-thread-renderer:hover { box-shadow: inset 0 0 0 1px var(--tn-line-strong); }
+ytd-comment-view-model #author-text, ytd-comment-renderer #author-text { color: var(--tn-accent-hi) !important; font-family: var(--tn-font-ui); font-weight: 600; }
+#published-time-text a, .published-time-text a { color: var(--tn-text-3) !important; }
+ytd-author-comment-badge-renderer { background: var(--tn-metal-soft) !important; }
+ytd-author-comment-badge-renderer #channel-name, ytd-author-comment-badge-renderer yt-formatted-string { color: var(--tn-ink) !important; }
+ytd-comment-view-model #content-text, yt-attributed-string#content-text { color: var(--tn-text) !important; line-height: 1.58 !important; }
+ytd-comment-replies-renderer { border-left: 1px solid var(--tn-line-strong); margin-left: 18px !important; padding-left: 12px; }
+#more-replies .yt-spec-button-shape-next, #less-replies .yt-spec-button-shape-next, #more-replies-sub-thread button { color: var(--tn-energy) !important; }
+ytd-creator-heart-renderer #creator-heart-button yt-icon { color: var(--tn-cape) !important; }
+ytd-comment-engagement-bar #vote-count-middle { color: var(--tn-text-2) !important; font-family: var(--tn-font-ui); }
+
+/* =====================================================================
+   10 · CHANNEL PAGES — great halls
+   ===================================================================== */
+yt-page-header-renderer, yt-page-header-view-model, #page-header-container, ytd-tabbed-page-header, #page-header-banner,
+tp-yt-app-header #contentContainer, #tabs-container, #tabs-inner-container, ytd-c4-tabbed-header-renderer { background: transparent !important; }
+yt-image-banner-view-model, .yt-image-banner-view-model-wiz, .ytImageBannerViewModelHost {
+  border-radius: calc(var(--tn-r) * 2) !important; overflow: hidden; position: relative; box-shadow: 0 0 0 1px var(--tn-line-strong);
+}
+yt-image-banner-view-model::after, .ytImageBannerViewModelHost::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(180deg, transparent 55%, rgba(8,13,22,.5)); box-shadow: inset 0 0 0 5px rgba(8,13,22,.35), inset 0 0 0 6px var(--tn-line);
+}
+yt-page-header-view-model yt-avatar-shape img, .yt-page-header-view-model-wiz__page-header-headline-image img {
+  box-shadow: 0 0 0 3px var(--tn-s0), 0 0 0 4px var(--tn-accent), 0 0 32px -4px var(--tn-energy) !important;
+}
+yt-page-header-view-model h1 .yt-core-attributed-string, yt-dynamic-text-view-model h1 span, .page-header-view-model-wiz__page-header-title {
+  font-family: var(--tn-font-display) !important; font-weight: 700 !important; font-size: 40px !important; letter-spacing: -.005em;
+  background: var(--tn-metal-text); -webkit-background-clip: text; background-clip: text; color: transparent !important;
+}
+yt-tab-group-shape, tp-yt-paper-tabs, #tabs-inner-container { border-bottom: 1px solid var(--tn-line) !important; }
+ytd-post-renderer, ytd-backstage-post-renderer, ytd-backstage-poll-renderer {
+  background: var(--tn-panel) !important; border: 0 !important; border-radius: var(--tn-r) !important; box-shadow: var(--tn-rule) !important;
+}
+
+/* =====================================================================
+   11 · SEARCH — Heimdall's Sight
+   ===================================================================== */
+ytd-search ytd-video-renderer, ytd-search ytd-channel-renderer, ytd-search ytd-playlist-renderer, ytd-search yt-lockup-view-model {
+  padding: 10px; margin-top: 10px !important; border-radius: var(--tn-r); box-shadow: inset 0 0 0 1px transparent;
+  transition: background var(--tn-dur), box-shadow var(--tn-dur);
+}
+ytd-search ytd-video-renderer:hover, ytd-search ytd-channel-renderer:hover, ytd-search ytd-playlist-renderer:hover, ytd-search yt-lockup-view-model:hover {
+  background: linear-gradient(90deg, color-mix(in srgb, var(--tn-s4) 50%, transparent), transparent 85%); box-shadow: inset 0 0 0 1px var(--tn-line);
+}
+ytd-search #video-title yt-formatted-string { font-family: var(--tn-font-display); font-size: 21px !important; font-weight: 700; line-height: 1.2; }
+ytd-search-header-renderer, ytd-search-sub-menu-renderer { background: transparent !important; }
+ytd-search-filter-group-renderer h4 { font-family: var(--tn-font-inscr); color: var(--tn-accent) !important; letter-spacing: .16em; text-transform: uppercase; border-bottom-color: var(--tn-line) !important; }
+ytd-search-filter-renderer[selected] #label { color: var(--tn-energy) !important; }
+ytd-channel-renderer #avatar img { box-shadow: 0 0 0 2px var(--tn-accent); }
+.metadata-snippet-container, .metadata-snippet-text { color: var(--tn-text-2) !important; }
+
+/* =====================================================================
+   12 · SHORTS — The Crossroads
+   ===================================================================== */
+ytd-shorts, ytd-shorts #shorts-container, #shorts-inner-container { background: transparent !important; }
+ytd-reel-video-renderer #player-container, ytd-reel-video-renderer .player-container {
+  border-radius: 14px !important;
+  box-shadow: 0 0 0 1px var(--tn-line-strong), 0 30px 80px -30px #000, 0 0 90px -40px var(--tn-energy) !important;
+}
+reel-action-bar-view-model button-view-model button, reel-action-bar-view-model like-button-view-model button {
+  background: color-mix(in srgb, var(--tn-s3) 88%, transparent) !important; box-shadow: inset 0 0 0 1px var(--tn-line-strong) !important;
+}
+reel-action-bar-view-model like-button-view-model button[aria-pressed="true"] { background: var(--tn-metal-soft) !important; color: var(--tn-ink) !important; }
+ytm-shorts-lockup-view-model .shortsLockupViewModelHostThumbnailContainer, ytm-shorts-lockup-view-model-v2 [class*="ThumbnailContainer"] {
+  border-radius: calc(var(--tn-r) + 4px) !important; box-shadow: 0 0 0 1px var(--tn-line);
+}
+
+/* =====================================================================
+   13 · PLAYLISTS & LIBRARY — the Royal Archives
+   ===================================================================== */
+ytd-playlist-header-renderer .immersive-header-container, yt-page-header-view-model.ytPageHeaderViewModelHost {
+  border-radius: calc(var(--tn-r) * 2) !important; box-shadow: inset 0 0 0 1px var(--tn-line-strong);
+}
+ytd-playlist-video-renderer { border-radius: var(--tn-r) !important; border-bottom: 1px solid var(--tn-line); transition: background var(--tn-dur); }
+ytd-playlist-video-renderer:hover { background: linear-gradient(90deg, rgba(196,163,107,.07), transparent 70%) !important; }
+ytd-playlist-video-renderer #index { color: var(--tn-accent) !important; font-family: var(--tn-font-display); font-weight: 700; font-size: 16px; }
+
+/* =====================================================================
+   14 · POPUPS, MENUS, DIALOGS, TOOLTIPS, NOTIFICATIONS
+   ===================================================================== */
+tp-yt-iron-dropdown .dropdown-content, ytd-menu-popup-renderer, ytd-multi-page-menu-renderer, yt-sheet-view-model,
+tp-yt-paper-dialog, ytd-popup-container tp-yt-paper-listbox, yt-contextual-sheet-layout, .ytContextualSheetLayoutHost,
+ytd-unified-share-panel-renderer, ytd-add-to-playlist-renderer, yt-list-view-model {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--tn-s3) 97%, transparent), color-mix(in srgb, var(--tn-s1) 98%, transparent)) !important;
+  border: 1px solid var(--tn-line-strong) !important; border-radius: calc(var(--tn-r) + 2px) !important;
+  box-shadow: var(--tn-shadow-2), 0 0 60px -24px color-mix(in srgb, var(--tn-energy) 55%, transparent) !important;
+  -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px);
+}
+ytd-multi-page-menu-renderer #header, ytd-active-account-header-renderer { background: linear-gradient(180deg, color-mix(in srgb, var(--tn-s4) 70%, transparent), transparent) !important; border-bottom: 1px solid var(--tn-line) !important; }
+ytd-multi-page-menu-renderer #sections > *, ytd-compact-link-renderer, ytd-toggle-theme-compact-link-renderer { border-color: var(--tn-line) !important; }
+tp-yt-paper-item:hover, ytd-menu-service-item-renderer:hover, ytd-compact-link-renderer:hover tp-yt-paper-item,
+yt-list-item-view-model:hover, .yt-list-item-view-model-wiz:hover, .ytListItemViewModelHost:hover { background: color-mix(in srgb, var(--tn-energy) 10%, transparent) !important; }
+ytd-menu-service-item-renderer yt-formatted-string, ytd-compact-link-renderer yt-formatted-string, yt-list-item-view-model .yt-core-attributed-string { font-family: var(--tn-font-ui); }
+tp-yt-paper-dialog h2, yt-dialog-header-view-model h2, tp-yt-paper-dialog #title { font-family: var(--tn-font-display) !important; font-weight: 700; font-size: 22px !important; color: var(--tn-accent-hi) !important; }
+tp-yt-iron-overlay-backdrop.opened { background: radial-gradient(ellipse at center, rgba(16,27,43,.55), rgba(8,13,22,.9)) !important; opacity: 1 !important; }
+tp-yt-paper-checkbox #checkbox.checked, tp-yt-paper-checkbox[checked] #checkbox { background: var(--tn-accent) !important; border-color: var(--tn-accent) !important; }
+tp-yt-paper-toggle-button[checked] .toggle-bar, tp-yt-paper-toggle-button[checked] .toggle-button { background: var(--tn-energy) !important; }
+tp-yt-paper-radio-button[checked] #onRadio { background: var(--tn-energy) !important; }
+tp-yt-paper-radio-button #offRadio { border-color: var(--tn-energy) !important; }
+tp-yt-paper-tooltip #tooltip, .tp-yt-paper-tooltip#tooltip, yt-tooltip-view-model, #tooltip.tp-yt-paper-tooltip {
+  background: var(--tn-s3) !important; color: var(--tn-pearl) !important; border: 1px solid var(--tn-line-strong);
+  border-radius: 4px !important; font-family: var(--tn-font-ui) !important; font-size: 12px !important; box-shadow: 0 10px 30px -10px #000;
+}
+ytd-notification-renderer { border-bottom: 1px solid var(--tn-line); transition: background var(--tn-dur); }
+ytd-notification-renderer:hover { background: rgba(196,163,107,.06) !important; }
+ytd-notification-renderer[read] { opacity: .74; }
+ytd-notification-renderer #unread-icon, .unread.ytd-notification-renderer { background: var(--tn-energy) !important; box-shadow: 0 0 8px var(--tn-energy); }
+ytd-simple-menu-header-renderer #title, ytd-multi-page-menu-renderer h2 { font-family: var(--tn-font-display) !important; font-weight: 700; font-size: 20px !important; color: var(--tn-accent-hi) !important; }
+tp-yt-paper-toast#toast, yt-notification-action-renderer tp-yt-paper-toast, yt-snackbar-view-model, .ytSnackbarViewModelHost {
+  background: linear-gradient(90deg, var(--tn-s3), var(--tn-s2)) !important; color: var(--tn-pearl) !important;
+  border-left: 2px solid var(--tn-accent) !important; border-radius: var(--tn-r) !important; font-family: var(--tn-font-ui) !important;
+  box-shadow: var(--tn-shadow-2) !important;
+}
+ytd-settings-sidebar-renderer, ytd-settings-options-renderer, ytd-page-introduction-renderer, ytd-account-settings { background: transparent !important; }
+ytd-settings-sidebar-renderer #title, ytd-page-introduction-renderer #title { font-family: var(--tn-font-display) !important; font-weight: 700; }
+
+/* Empty states: a quiet illuminated cartouche */
+ytd-background-promo-renderer, ytd-message-renderer, yt-empty-state-view-model, ytd-feed-nudge-renderer {
+  background: radial-gradient(ellipse at 50% 0%, color-mix(in srgb, var(--tn-energy) 14%, transparent), transparent 70%) !important;
+  border-radius: calc(var(--tn-r) * 2) !important; box-shadow: var(--tn-rule) !important; border: 0 !important;
+}
+ytd-background-promo-renderer .promo-title, ytd-feed-nudge-renderer #title, yt-empty-state-view-model h1 {
+  font-family: var(--tn-font-display) !important; font-weight: 700;
+  background: var(--tn-metal-text); -webkit-background-clip: text; background-clip: text; color: transparent !important;
+}
+ytd-feed-nudge-renderer #contents, ytd-feed-nudge-renderer > *, ytd-feed-nudge-renderer #dismissible, ytd-feed-nudge-renderer #card, ytd-feed-nudge-renderer #content-wrapper, ytd-feed-nudge-renderer #content-wrapper > * { background: transparent !important; box-shadow: none !important; }
+ytd-feed-nudge-renderer #subtitle, ytd-background-promo-renderer .promo-body-text { color: var(--tn-text-2) !important; }
+ytd-expandable-metadata-renderer, ytd-expandable-metadata-renderer #header {
+  background: color-mix(in srgb, var(--tn-s3) 70%, transparent) !important; color: var(--tn-text) !important; border-radius: var(--tn-r) !important; border: 1px solid var(--tn-line) !important;
+}
+/* text safety net for newer components */
+ytd-guide-entry-renderer .title, ytd-guide-entry-renderer yt-formatted-string, ytd-mini-guide-entry-renderer .title { color: var(--tn-text) !important; }
+ytd-guide-entry-renderer:not([active]) yt-icon, ytd-mini-guide-entry-renderer yt-icon { color: var(--tn-text-2) !important; }
+
+/* =====================================================================
+   15 · SYSTEM — scrollbars, progress
+   ===================================================================== */
+::-webkit-scrollbar { width: 11px; height: 11px; background: var(--tn-s0); }
+::-webkit-scrollbar-track { background: var(--tn-s0); box-shadow: inset 1px 0 0 var(--tn-line); }
+::-webkit-scrollbar-thumb { background: linear-gradient(90deg, var(--tn-accent-lo), var(--tn-accent), var(--tn-accent-lo)); border: 3px solid var(--tn-s0); border-radius: 8px; }
+::-webkit-scrollbar-thumb:hover { background: var(--tn-metal); }
+::-webkit-scrollbar-corner { background: var(--tn-s0); }
+yt-page-navigation-progress #progress, yt-page-navigation-progress .bar, #progress.yt-page-navigation-progress {
+  background: linear-gradient(90deg, #E36C6C, #F2C66D, #8BE0A4, #83C9F4, #9C8CF0) !important;   /* Bifrost */
+  box-shadow: 0 0 12px var(--tn-energy), 0 0 2px #fff; height: 2px !important;
+}
+hr, ytd-item-section-renderer #header-container, #separator { border-color: var(--tn-line) !important; }
+
+/* The Mortal Physician: no ornament at all */
+html[data-tn-env="blake"]::after, html[data-tn-env="blake"] #masthead-container.ytd-app::after { display: none; }
+html[data-tn-env="blake"] * { --tn-glow: 0 0 0 1px var(--tn-line-strong); }
+
+@media (prefers-reduced-motion: reduce) {
+  html:not(.tn-motion-forced) *, html:not(.tn-motion-forced) *::before, html:not(.tn-motion-forced) *::after { animation-duration: .001s !important; animation-iteration-count: 1 !important; transition-duration: .001s !important; }
+}
+@media (min-width: 2200px) { ytd-rich-grid-renderer #contents { max-width: 2100px; margin: 0 auto; } }
+}

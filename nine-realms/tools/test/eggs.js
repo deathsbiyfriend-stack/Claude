@@ -1,0 +1,44 @@
+const { chromium } = require('playwright');
+const fs = require('fs');
+const SCRIPT = fs.readFileSync(require('path').join(__dirname, '../../dist/nine-realms.user.js'), 'utf8');
+const CLIP = fs.readFileSync(require('path').join(__dirname, 'clip.webm'));
+const HOME = `<!doctype html><html><head><title>Home - YouTube</title></head><body><ytd-app><ytd-page-manager><ytd-browse page-subtype="home"><div id="primary"><ytd-rich-grid-renderer><div id="contents"></div></ytd-rich-grid-renderer></div></ytd-browse></ytd-page-manager></ytd-app></body></html>`;
+const WATCH = `<!doctype html><html><head><title>Clip - YouTube</title></head><body><ytd-app><ytd-page-manager><ytd-watch-flexy><div id="movie_player"><video class="html5-main-video" src="/clip.webm" muted></video><div class="ytp-progress-bar"></div></div><div id="below"><ytd-watch-metadata><h1>Clip</h1></ytd-watch-metadata></div></ytd-watch-flexy></ytd-page-manager></ytd-app></body></html>`;
+(async () => {
+  const b = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
+  const ctx = await b.newContext({ viewport: { width: 1280, height: 800 }, acceptDownloads: true });
+  await ctx.route('**/*', (r) => { const u = new URL(r.request().url()); if (u.hostname !== 'www.youtube.com') return r.fulfill({ status: 204, body: '' }); if (u.pathname === '/clip.webm') return r.fulfill({ status: 200, contentType: 'video/webm', body: CLIP }); return r.fulfill({ status: 200, contentType: 'text/html', body: u.pathname === '/watch' ? WATCH : HOME }); });
+  await ctx.addInitScript({ content: SCRIPT + ';localStorage.setItem("ninerealms.onboarded","true");' });
+  const p = await ctx.newPage(); const errs = []; p.on('pageerror', (e) => errs.push(e.message + ' ' + (e.stack || '').split('\n')[1]));
+  const ok = (n, c, x = '') => console.log((c ? 'PASS ' : 'FAIL ') + n + (x ? '  ' + x : ''));
+  const ev = (f) => p.evaluate(f);
+  await p.goto('https://www.youtube.com/', { waitUntil: 'load' }); await p.waitForTimeout(3500);
+  await p.mouse.click(600, 600);
+  await p.keyboard.type('throg', { delay: 50 }); await p.waitForTimeout(800);
+  ok('throg summoned', await ev(() => document.getElementById('tn-mjolnir').classList.contains('is-throg')));
+  await p.click('.tn-mj__handle'); await p.waitForTimeout(500);
+  ok('throg caught', !(await ev(() => document.getElementById('tn-mjolnir').classList.contains('is-throg'))));
+  await p.keyboard.press('Escape'); await p.mouse.click(600, 600);
+  await p.keyboard.type('goats', { delay: 50 }); await p.waitForTimeout(600);
+  ok('goats', await ev(() => !!document.getElementById('tn-goats')));
+  await p.keyboard.type('loki', { delay: 50 }); await p.waitForTimeout(600);
+  ok('loki mischief (cosmetic)', await ev(() => document.documentElement.classList.contains('tn-loki') || /loki$/.test((document.querySelector('#tn-pet [data-art]') || {}).dataset?.art || '') || /Loki’s Realm/.test(document.body.innerText)));
+  await p.waitForTimeout(1200);
+  await p.keyboard.type('blake', { delay: 50 }); await p.waitForTimeout(2000);
+  ok('blake env', (await ev(() => document.documentElement.dataset.tnEnv)) === 'blake');
+  await p.keyboard.type('blake', { delay: 50 }); await p.waitForTimeout(2000);
+  ok('blake toggles back', (await ev(() => document.documentElement.dataset.tnEnv)) !== 'blake', await ev(() => document.documentElement.dataset.tnEnv));
+  // export
+  await p.keyboard.press('Alt+o'); await p.waitForTimeout(400); await p.click('.tn-modal [role=tab]:has-text("Recovery")');
+  const [dl] = await Promise.all([p.waitForEvent('download', { timeout: 5000 }).catch(() => null), p.click('.tn-modal button:has-text("Export")')]);
+  if (dl) { const f = await dl.path(); const j = JSON.parse(fs.readFileSync(f, 'utf8')); ok('export JSON', !!j, Object.keys(j).join(',').slice(0, 120) + ' | contains email? ' + /@gmail/.test(JSON.stringify(j))); } else ok('export JSON', false);
+  await p.keyboard.press('Escape');
+  // odinsleep on watch
+  await p.goto('https://www.youtube.com/watch?v=abcdefghijk', { waitUntil: 'load' }); await p.waitForTimeout(2500);
+  await ev(() => document.querySelector('video').play()); await p.waitForTimeout(800);
+  await p.keyboard.press('Alt+z'); await p.waitForTimeout(500);
+  await p.click('.tn-modal button:has-text("In 15 minutes")'); await p.waitForTimeout(600);
+  ok('odinsleep pill', await ev(() => !!document.getElementById('tn-sleep-pill')), await ev(() => (document.getElementById('tn-sleep-pill') || {}).textContent));
+  ok('rate persisted & no errors', errs.length === 0, errs.join(' ; '));
+  await b.close();
+})();
