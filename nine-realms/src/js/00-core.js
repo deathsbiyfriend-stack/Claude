@@ -1,7 +1,9 @@
 // ==UserScript==
 // @name         THOR: THE NINE REALMS — An Asgardian Multimedia Experience
 // @namespace    nine-realms.asgard
-// @version      1.0.0
+// @version      1.0.1
+// @updateURL    https://raw.githubusercontent.com/deathsbiyfriend-stack/Claude/claude/booster-gold-youtube-0sgear/nine-realms/dist/nine-realms.user.js
+// @downloadURL  https://raw.githubusercontent.com/deathsbiyfriend-stack/Claude/claude/booster-gold-youtube-0sgear/nine-realms/dist/nine-realms.user.js
 // @description  YouTube as Heimdall's archive of Midgard: the Living Storm, Bifrost navigation, Mjolnir & Stormbreaker commands, a chibi companion, Heimdall's Sight, the Book of the Odinson, the Royal Archives, Odinsleep, eight environments and a great many secrets.
 // @author       THE NINE REALMS
 // @match        https://www.youtube.com/*
@@ -55,7 +57,7 @@ whenRoot(() => {
   const THEME_CSS = /*__THEME_CSS__*/ '';
   const COMPONENT_CSS = /*__COMPONENT_CSS__*/ '';
   const EMBLEM = /*__EMBLEM__*/ { viewBox: '0 0 100 100', d: 'M50 2A48 48 0 1 1 49.9 2Z' };
-  const VERSION = '1.0.0';
+  const VERSION = '1.0.1';
 
   /* ------------------------------------------------------------------ *
    * CORE

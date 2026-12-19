@@ -356,7 +356,8 @@ html[data-bv-companion-side="left"] #bv-toasts { left: auto; right: 24px; }
 #bv-buddy[data-side="left"] .bv-bubble { right: auto; left: 0; transform-origin: 20% 100%; }
 #bv-buddy[data-side="left"] .bv-bubble::after { right: auto; left: 26px; }
 .bv-bubble.is-on { opacity: 1; transform: none; }
-html.bv-fullscreen #bv-buddy, html.bv-fullscreen #bv-toasts, html.bv-fullscreen #bv-cameo { display: none !important; }
+html.bv-fullscreen :is(#bv-buddy, #bv-toasts, #bv-cameo, #bv-qchip, #bv-jump, #bv-float-x),
+html:has(ytd-watch-flexy[fullscreen]) :is(#bv-buddy, #bv-toasts, #bv-cameo, #bv-qchip, #bv-jump, #bv-float-x) { display: none !important; }
 
 /* ---------- hover queue chip ---------- */
 #bv-qchip {

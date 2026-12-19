@@ -1,7 +1,8 @@
 /* ==UserStyle==
 @name           BOOSTERVISION — Booster Gold Network for YouTube
 @namespace      boostervision.network
-@version        1.0.0
+@version        1.0.1
+@updateURL      https://raw.githubusercontent.com/deathsbiyfriend-stack/Claude/claude/booster-gold-youtube-0sgear/boostervision/dist/boostervision.user.css
 @description    Retrofuturist 25th-century broadcast theme for YouTube, built around Booster Gold. Works alone; the companion userscript adds art, motion and tools.
 @author         BOOSTERVISION
 @license        MIT (code only — see README for artwork credits)
@@ -460,9 +461,8 @@ ytd-watch-flexy:not([theater]):not([fullscreen]) #player-container-outer #movie_
 ytd-watch-flexy:not([theater]):not([fullscreen]) #ytd-player {
   border-radius: 2px !important;
 }
-ytd-watch-flexy:not([fullscreen]) #player-container.ytd-watch-flexy {
-  position: relative;
-}
+/* (Never re-position #player-container: YouTube sizes the player by absolutely positioning it inside
+   #player-container-inner's aspect-ratio padding. Making it relative collapses the visible video.) */
 ytd-watch-flexy:not([theater]):not([fullscreen]) #player-container-inner::after {
   /* gilded broadcast frame */
   content: ""; position: absolute; inset: -1px; pointer-events: none; z-index: 1;

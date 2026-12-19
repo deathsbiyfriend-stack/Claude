@@ -235,8 +235,10 @@ Export first (Council › Recovery › Export) if you want to keep your records.
   - Two notifications shared a title. Fixed.
   - The userscript ran inside iframes under the test harness. Now guarded.
 - **Not verified live:**
-  - *Video playback.* Headless playback is blocked by YouTube's bot check, so
-    the player area was blank.
+  - *Video playback on live YouTube.* In 1.0.0 I put the blank player down to
+    YouTube's bot check. **That was wrong**: it was a theme bug (see the
+    changelog). The fix is verified against a faithful copy of YouTube's player
+    layout, but live re-testing was blocked by YouTube's captcha.
   - *Signed-in surfaces:* subscriptions, notifications, comments posting,
     Studio links.
   - *Shorts, playlists, Watch Later and History pages.*
@@ -283,6 +285,16 @@ real WebM in the player; 41 checks, all passing):
 - Environment selection is not possible from Stylus alone.
 
 ---
+
+## Changelog
+- **1.0.1**
+  - **Fixed: videos only visible in fullscreen.** The theme re-positioned
+    YouTube's `#player-container`, which collapsed the player beneath an empty
+    frame. The same bug and fix apply to BOOSTERVISION.
+  - **Fixed: the companion, Mjolnir, ravens and the Odinsleep pill stayed on
+    screen in fullscreen** and covered the player controls (e.g. quality). All of
+    them are now removed during fullscreen.
+  - Added `@updateURL` so Tampermonkey and Stylus can update automatically.
 
 ## 8 · Repository layout
 ```

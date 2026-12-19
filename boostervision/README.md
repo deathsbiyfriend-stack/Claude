@@ -153,6 +153,15 @@ All shortcuts require a modifier, so YouTube's own single-key controls (K, J, L,
 * **Theme applied twice or looks off with Stylus.** Make sure you're using the same version of both files, or disable one.
 * **Reset.** *Control Room › About › Reset settings*, or remove the `boostervision.*` keys from `localStorage`.
 
+## Changelog
+- **1.0.1**
+  - **Fixed: videos only visible in fullscreen.** The theme re-positioned
+    YouTube's `#player-container`, which collapsed the player beneath an empty
+    gilded frame.
+  - GLINT, notifications and the other overlays are now reliably removed in
+    fullscreen.
+  - Added `@updateURL` for automatic updates.
+
 ## 6 · Credits & rights
 * Booster Gold, his insignia and the comic illustrations belong to **DC**. The model-sheet poses and the chibi belong to their **respective artists**; their marks are kept and shown in the Control Room. This is a **personal, non-commercial** customization built from artwork you supplied. Don't redistribute the embedded artwork.
 * The code, GLINT and all BOOSTERVISION copy (ads, quips, labels) are original to this project. Code licence: MIT.

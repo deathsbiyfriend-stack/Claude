@@ -1,7 +1,8 @@
 /* ==UserStyle==
 @name           THOR: THE NINE REALMS — An Asgardian Multimedia Experience
 @namespace      nine-realms.asgard
-@version        1.0.0
+@version        1.0.1
+@updateURL      https://raw.githubusercontent.com/deathsbiyfriend-stack/Claude/claude/booster-gold-youtube-0sgear/nine-realms/dist/nine-realms.user.css
 @description    YouTube as Heimdall's archive of Midgard. Editorial serif typography, Uru-and-gold design system, storm-lit atmosphere. Works alone; the companion userscript adds art, the Living Storm, the companion and the tools.
 @author         THE NINE REALMS
 @license        MIT (code only — see README for artwork credits)
@@ -495,7 +496,8 @@ ytd-ghost-grid-renderer *, yt-ghost-comments *, .skeleton-bg-color {
 ytd-watch-flexy #player-container-outer, ytd-watch-flexy #player-container-inner { background: transparent !important; }
 ytd-watch-flexy:not([theater]):not([fullscreen]) #player-container-outer #movie_player,
 ytd-watch-flexy:not([theater]):not([fullscreen]) #ytd-player { border-radius: var(--tn-r) !important; }
-ytd-watch-flexy:not([fullscreen]) #player-container.ytd-watch-flexy { position: relative; }
+/* (Never re-position #player-container: YouTube sizes the player by absolutely positioning it inside
+   #player-container-inner's aspect-ratio padding. Making it relative collapses the visible video.) */
 ytd-watch-flexy:not([theater]):not([fullscreen]) #player-container-inner::after {
   content: ""; position: absolute; inset: -1px; pointer-events: none; z-index: 1; border-radius: calc(var(--tn-r) + 1px);
   box-shadow: 0 0 0 1px var(--tn-line-strong), 0 34px 90px -34px rgba(0,0,0,.95), 0 0 120px -50px color-mix(in srgb, var(--tn-energy) 55%, transparent);

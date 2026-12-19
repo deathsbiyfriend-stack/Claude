@@ -512,7 +512,7 @@ html.tn-no-art .tn-mj__hammer, html.tn-no-art .tn-mj__frog { display: none; }
 #tn-pet[data-side="left"] { left: calc(100px + var(--tn-pet-off, 0px)); }
 #tn-pet.is-up, #tn-pet:hover, #tn-pet:focus-within { transform: translateY(6%); }
 #tn-pet.is-watching:not(.is-up):not(:hover):not(:focus-within) { transform: translateY(66%); opacity: .8; }
-html.tn-cinema[data-tn-page="watch"] #tn-pet, ytd-app[fullscreen] ~ #tn-pet, html:fullscreen #tn-pet { opacity: 0; pointer-events: none !important; }
+html.tn-cinema[data-tn-page="watch"] #tn-pet { opacity: 0 !important; visibility: hidden; pointer-events: none !important; }
 .tn-pet__figure { pointer-events: auto; display: block; width: 100%; padding: 0; border: 0; background: none; cursor: grab; touch-action: none; }
 .tn-pet__figure:active { cursor: grabbing; }
 .tn-pet__stack { position: relative; display: block; }
@@ -628,3 +628,8 @@ html.tn-motion-reduced .tn-rig__cape, html.tn-motion-reduced .tn-rig__glint, htm
 html.tn-motion-reduced .tn-arc { opacity: 0 !important; }
 @media (max-width: 760px) { #tn-pet { width: calc(96px * var(--tn-companion-scale, 1)); } #tn-mjolnir { left: 12px; bottom: 12px; } #tn-ravens { right: 10px; } }
 @media print { #tn-storm, #tn-orrery, #tn-pet, #tn-mjolnir, #tn-ravens { display: none !important; } }
+
+/* Fullscreen video: nothing of ours may sit over the picture or the player controls.
+   html.tn-fs is set from the Fullscreen API; :has() catches YouTube's own [fullscreen] flag as a fallback. */
+html.tn-fs :is(#tn-pet, #tn-mjolnir, #tn-ravens, #tn-sleep-pill, #tn-orrery, #tn-goats, #tn-onboard, #tn-chip, #tn-sb, #tn-bifrost),
+html:has(ytd-watch-flexy[fullscreen]) :is(#tn-pet, #tn-mjolnir, #tn-ravens, #tn-sleep-pill, #tn-orrery, #tn-goats, #tn-onboard, #tn-chip, #tn-sb, #tn-bifrost) { display: none !important; }

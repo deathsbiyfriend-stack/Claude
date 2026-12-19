@@ -136,6 +136,8 @@
       watch.init(); chip.init();
       window.addEventListener('keydown', onKey, true);
       doc.addEventListener('yt-navigate-start', (e) => { const u = e.detail && e.detail.url; bifrost.start(u || ''); chip.hide(); });
+      const onFs = () => root.classList.toggle('tn-fs', !!(doc.fullscreenElement || doc.webkitFullscreenElement));
+      doc.addEventListener('fullscreenchange', onFs); doc.addEventListener('webkitfullscreenchange', onFs); onFs();
       doc.addEventListener('yt-navigate-finish', () => { router.update(); bifrost.arrive(); syncAll(); setTimeout(scheduleSync, 700); searchEggs(); eggs.mischief(); eggs.goats(); });
       doc.addEventListener('yt-page-data-updated', () => { router.update(); scheduleSync(); });
       window.addEventListener('popstate', () => { router.update(); scheduleSync(); });

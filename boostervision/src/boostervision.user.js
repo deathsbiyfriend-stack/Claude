@@ -1,7 +1,9 @@
 // ==UserScript==
 // @name         BOOSTERVISION — Booster Gold Network for YouTube
 // @namespace    boostervision.network
-// @version      1.0.0
+// @version      1.0.1
+// @updateURL    https://raw.githubusercontent.com/deathsbiyfriend-stack/Claude/claude/booster-gold-youtube-0sgear/boostervision/dist/boostervision.user.js
+// @downloadURL  https://raw.githubusercontent.com/deathsbiyfriend-stack/Claude/claude/booster-gold-youtube-0sgear/boostervision/dist/boostervision.user.js
 // @description  The 25th-century broadcast network, commissioned by Booster Gold: layered character art, animated environment, control room, command palette, queue, chronomarks, cinema & focus modes, stats.
 // @author       BOOSTERVISION
 // @match        https://www.youtube.com/*
@@ -52,7 +54,7 @@ whenRoot(() => {
     chevron: 'M0.00 0.32 L50.00 11.50 L100.00 0.00 L49.04 56.87 Z',
     star: 'M49.20 15.29 L52.75 25.91 L63.95 25.81 L54.95 32.47 L58.50 43.08 L49.39 36.58 L40.39 43.24 L43.76 32.56 L34.64 26.07 L45.84 25.97 Z',
   };
-  const VERSION = '1.0.0';
+  const VERSION = '1.0.1';
 
   /* ------------------------------------------------------------------ *
    * 1 · CORE
@@ -1458,7 +1460,7 @@ whenRoot(() => {
       doc.addEventListener('submit', onSubmit, true);
       window.addEventListener('offline', () => toast.show({ art: 'alarm', tone: 'alarm', kicker: 'Signal lost', title: 'You are offline', body: 'The time stream is choppy. Reconnecting when you are back.', ms: 6000 }));
       window.addEventListener('online', () => toast.show({ art: 'thumbs', kicker: 'Signal restored', title: 'Back on air', ms: 2500 }));
-      doc.addEventListener('fullscreenchange', () => root.classList.toggle('bv-fullscreen', !!doc.fullscreenElement));
+      const onFs = () => root.classList.toggle('bv-fullscreen', !!(doc.fullscreenElement || doc.webkitFullscreenElement)); doc.addEventListener('fullscreenchange', onFs); doc.addEventListener('webkitfullscreenchange', onFs); onFs();
     }
     return { init, checkAnomalies };
   })();
