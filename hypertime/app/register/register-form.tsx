@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { api, useRequest } from "@/lib/client";
 
-export function RegisterForm({ next }: { next: string }) {
+export function RegisterForm({ next, confirms }: { next: string; confirms: boolean }) {
   const { run, pending, error, fields, setError } = useRequest();
   const [signingIn, startSignIn] = useTransition();
   const [form, setForm] = useState({ email: "", username: "", password: "" });
@@ -27,20 +27,20 @@ export function RegisterForm({ next }: { next: string }) {
       className="space-y-5"
       onSubmit={async (e) => {
         e.preventDefault();
-        const made = await run(() => api("/api/auth/register", { json: form }));
+        const made = await run(() => api<{ confirm: boolean }>("/api/auth/register", { json: form }));
         if (!made) return;
         // The new account signs straight in through the same action the login page uses.
         const data = new FormData();
         data.set("email", form.email);
         data.set("password", form.password);
-        data.set("next", next || "/characters/new");
+        data.set("next", made.confirm ? "/confirm" : next || "/characters/new");
         startSignIn(async () => {
           const result = await signInAction({ error: null, email: "" }, data);
           if (result?.error) setError(result.error);
         });
       }}
     >
-      <Field id="email" label="Email" hint="Only used to sign in. Only admins can see it." error={fields.email}>
+      <Field id="email" label="Email" hint={confirms ? "We send a link here to check it is yours. Only admins can see it." : "Only used to sign in. Only admins can see it."} error={fields.email}>
         <Input {...bind("email")} type="email" autoComplete="email" />
       </Field>
       <Field id="username" label="Username" hint="How other players know you. Your characters get their own names." error={fields.username}>

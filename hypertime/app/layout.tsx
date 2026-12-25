@@ -11,17 +11,16 @@ import { RanksProvider } from "@/components/ranks-context";
 import { SiteFooter } from "@/components/shell/site-footer";
 import { SiteHeader } from "@/components/shell/site-header";
 import { Toaster } from "@/components/toaster";
+import { ConfirmBanner } from "@/components/account/confirm";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ViewerProvider } from "@/components/viewer-context";
 import { getRanks } from "@/lib/economy";
 import { SITE } from "@/lib/site";
+import { siteUrl } from "@/lib/site-url";
 import { getViewer } from "@/lib/viewer";
 
-// Link previews need a full address. Railway supplies its own, so AUTH_URL only matters with a custom domain.
-const railway = process.env.RAILWAY_PUBLIC_DOMAIN;
-
 export const metadata: Metadata = {
-  metadataBase: new URL(process.env.AUTH_URL || (railway ? `https://${railway}` : "http://localhost:3000")),
+  metadataBase: new URL(siteUrl()),
   title: { default: `${SITE.name}: ${SITE.tagline}`, template: `%s | ${SITE.name}` },
   description: SITE.description,
   openGraph: { siteName: SITE.name, title: SITE.name, description: SITE.description, images: ["/art/assembled.webp"] },
@@ -50,6 +49,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
                 <SocketProvider>
                   <MusicProvider dark={dark}>
                     <SiteHeader />
+                    {viewer?.needsConfirm && <ConfirmBanner />}
                     <main id="main" className="flex-1">
                       {children}
                     </main>

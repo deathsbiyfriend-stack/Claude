@@ -217,6 +217,9 @@ const VERB: Record<string, string> = {
   PIN: "pinned",
   UNPIN: "unpinned",
   END_FIGHT: "ended the fight in",
+  BAN: "banned",
+  UNBAN: "lifted the ban on",
+  RESET_LINK: "made a password reset link for",
 };
 
 function Log({ log }: { log: LogEntry[] }) {

@@ -12,6 +12,7 @@ export const metadata: Metadata = { title: "Create a character" };
 export default async function NewCharacterPage() {
   const viewer = await getViewer();
   if (!viewer) redirect("/login?next=/characters/new");
+  if (viewer.needsConfirm) redirect("/confirm");
   const [ranks, data] = await Promise.all([getRanks(), characterFormData(viewer.id)]);
   return (
     <div className="page pb-16">

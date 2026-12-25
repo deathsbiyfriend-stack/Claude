@@ -14,6 +14,7 @@ export default async function EditCharacterPage({ params }: PageProps<"/characte
   const { id } = await params;
   const viewer = await getViewer();
   if (!viewer) redirect(`/login?next=${encodeURIComponent(`/characters/${id}/edit`)}`);
+  if (viewer.needsConfirm) redirect("/confirm");
   const c = z.uuid().safeParse(id).success ? await getCharacter(id, viewer) : null;
   if (!c?.mine) notFound();
   const [ranks, data] = await Promise.all([getRanks(), characterFormData(viewer.id)]);

@@ -3,6 +3,8 @@ import { redirect } from "next/navigation";
 import { PageHeader } from "@/components/page-header";
 import { db } from "@/lib/db";
 import { getViewer } from "@/lib/viewer";
+import { emailEnabled } from "@/lib/email";
+import { EmailForm, PasswordForm } from "./account-forms";
 import { ProfileForm, SettingsForm } from "./settings-form";
 
 export const metadata: Metadata = { title: "Settings" };
@@ -22,6 +24,13 @@ export default async function SettingsPage() {
         <section>
           <h2 className="mb-6 text-3xl">Your profile</h2>
           <ProfileForm user={user} />
+        </section>
+        <section id="account" className="scroll-mt-24 lg:col-span-2">
+          <h2 className="mb-6 text-3xl">Your account</h2>
+          <div className="grid grid-cols-1 gap-x-20 gap-y-12 lg:grid-cols-2">
+            <EmailForm email={viewer.email} confirms={emailEnabled() && viewer.role === "USER"} />
+            <PasswordForm email={viewer.email} />
+          </div>
         </section>
       </div>
     </div>

@@ -8,6 +8,7 @@ export type ServerEvents = {
   "thread:changed": (t: { threadId: string }) => void;
   "coins:changed": () => void;
   presence: (p: { online: number }) => void;
+  "session:changed": () => void;
 };
 export type ClientEvents = { "thread:join": (id: string) => void; "thread:leave": (id: string) => void };
 
@@ -20,3 +21,13 @@ export const setIO = (io: IO) => void (holder.io = io);
 export const getIO = () => holder.io;
 
 export const rooms = { user: (id: string) => `user:${id}`, thread: (id: string) => `thread:${id}`, mods: "mods" };
+
+/**
+ * Stops private events reaching this account's open tabs and has them reload. Each tab then finds out
+ * for itself whether its session still counts.
+ */
+export function endSessions(userId: string) {
+  const io = getIO();
+  io?.to(rooms.user(userId)).emit("session:changed");
+  io?.in(rooms.user(userId)).socketsLeave([rooms.mods, rooms.user(userId)]);
+}

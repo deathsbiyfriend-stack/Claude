@@ -24,10 +24,10 @@ if (process.env.NODE_ENV === "production" && process.env.ALLOW_DEMO_SEED !== "ye
 }
 
 const hash = await bcrypt.hash(DEMO_PASSWORD, 10);
-const as = (u: { id: string; username: string; email: string; role: Role; coins: number }): Viewer => ({ ...u, avatarUrl: null, settings: DEFAULT_SETTINGS });
+const as = (u: { id: string; username: string; email: string; role: Role; coins: number }): Viewer => ({ ...u, avatarUrl: null, settings: DEFAULT_SETTINGS, needsConfirm: false });
 
 async function user(username: string, role: Role, bio: string, avatar: string, themeSongUrl: string | null = null) {
-  const row = await db.user.create({ data: { username, email: `${username.replace(/_/g, ".")}@example.com`, passwordHash: hash, role, bio, avatarUrl: `/art/portraits/${avatar}.webp`, themeSongUrl } });
+  const row = await db.user.create({ data: { username, email: `${username.replace(/_/g, ".")}@example.com`, passwordHash: hash, role, bio, avatarUrl: `/art/portraits/${avatar}.webp`, themeSongUrl, emailConfirmedAt: new Date() } });
   return as(row);
 }
 

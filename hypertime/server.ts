@@ -5,7 +5,7 @@ import { decode } from "next-auth/jwt";
 import { Server } from "socket.io";
 import { runJobs } from "./lib/jobs";
 import { rooms, setIO, type ClientEvents, type ServerEvents } from "./lib/realtime";
-import { db } from "./lib/db";
+import { sessionAccount } from "./lib/session-account";
 
 const dev = process.env.NODE_ENV !== "production";
 const port = Number(process.env.PORT || 3000);
@@ -21,14 +21,14 @@ if (!process.env.AUTH_SECRET) {
 }
 
 /** Reads the same session cookie Auth.js sets, so a socket is signed in exactly when the page is. */
-async function userFromCookies(header: string | undefined): Promise<string | null> {
+async function userFromCookies(header: string | undefined) {
   const cookies = new Map((header ?? "").split(/;\s*/).map((c) => [c.slice(0, c.indexOf("=")), decodeURIComponent(c.slice(c.indexOf("=") + 1))] as const));
   for (const name of ["__Secure-authjs.session-token", "authjs.session-token"]) {
     // Long tokens are split into name.0, name.1 and so on.
     const token = cookies.get(name) ?? [...cookies].filter(([k]) => k.startsWith(`${name}.`)).sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true })).map(([, v]) => v).join("");
     if (!token) continue;
     const payload = await decode({ token, secret: process.env.AUTH_SECRET!, salt: name }).catch(() => null);
-    if (payload?.id) return payload.id as string;
+    if (payload?.id) return sessionAccount(payload.id, payload.version);
   }
   return null;
 }
@@ -57,8 +57,7 @@ async function main() {
     socket.on("thread:leave", (id) => typeof id === "string" && void socket.leave(rooms.thread(id)));
     socket.emit("presence", { online: online.size });
 
-    const userId = await userFromCookies(socket.handshake.headers.cookie);
-    const user = userId ? await db.user.findUnique({ where: { id: userId }, select: { id: true, role: true } }) : null;
+    const user = await userFromCookies(socket.handshake.headers.cookie);
     if (!user || !socket.connected) return;
     await socket.join(rooms.user(user.id));
     if (user.role !== "USER") await socket.join(rooms.mods);

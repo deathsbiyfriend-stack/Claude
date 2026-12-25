@@ -11,6 +11,7 @@ export const metadata: Metadata = { title: "Start a thread" };
 export default async function NewThreadPage({ searchParams }: PageProps<"/threads/new">) {
   const viewer = await getViewer();
   if (!viewer) redirect("/login?next=/threads/new");
+  if (viewer.needsConfirm) redirect("/confirm");
   const { board, faction } = await searchParams;
   const characters = await db.character.findMany({
     where: { userId: viewer.id, approved: true },

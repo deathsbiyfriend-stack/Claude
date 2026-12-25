@@ -36,19 +36,36 @@ export const loginSchema = z.object({
   password: z.string().min(1, "Enter your password.").max(200),
 });
 
+const emailAddress = z.string().trim().toLowerCase().pipe(z.email("Enter a valid email address."));
+// bcrypt only reads the first 72 bytes, so refuse anything longer instead of ignoring the rest.
+const newPassword = z
+  .string()
+  .min(8, "Passwords need at least 8 characters.")
+  .refine((v) => new TextEncoder().encode(v).length <= 72, "Passwords can be at most 72 bytes long.");
+
 export const registerSchema = z.object({
-  email: z.string().trim().toLowerCase().pipe(z.email("Enter a valid email address.")),
+  email: emailAddress,
   username: z
     .string()
     .trim()
     .min(3, "Usernames need at least 3 characters.")
     .max(24, "Usernames can be at most 24 characters.")
     .regex(/^[A-Za-z0-9_-]+$/, "Use letters, numbers, hyphens and underscores only."),
-  // bcrypt only reads the first 72 bytes, so refuse anything longer instead of ignoring the rest.
-  password: z
-    .string()
-    .min(8, "Passwords need at least 8 characters.")
-    .refine((v) => new TextEncoder().encode(v).length <= 72, "Passwords can be at most 72 bytes long."),
+  password: newPassword,
+});
+
+const token = z.string().min(20, "That link is not complete. Copy all of it.").max(100);
+export const forgotSchema = z.object({ email: emailAddress });
+export const resetSchema = z.object({ token, password: newPassword });
+export const confirmSchema = z.object({ token });
+const current = z.string().min(1, "Enter your current password.").max(200);
+export const changeEmailSchema = z.object({ email: emailAddress, current });
+export const changePasswordSchema = z.object({ current, password: newPassword });
+
+export const banSchema = z.object({
+  userId: z.uuid(),
+  days: z.number().int().min(1).max(3650).nullable(),
+  reason: trimmed(3, 500, "The reason"),
 });
 
 export const postContent = trimmed(1, 20_000, "Your post");

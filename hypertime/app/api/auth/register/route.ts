@@ -1,6 +1,8 @@
 import bcrypt from "bcryptjs";
+import { isOwnerEmail, sendConfirmation } from "@/lib/account";
 import { ApiError, clientIp, readBody, route } from "@/lib/api";
 import { db } from "@/lib/db";
+import { emailEnabled } from "@/lib/email";
 import { takeToken } from "@/lib/rate-limit";
 import { registerSchema } from "@/lib/schemas";
 
@@ -15,7 +17,10 @@ export const POST = route(async (req) => {
       : new ApiError(409, "That username is taken.", { username: "That username is taken." });
   }
   // Whoever runs the forum sets ADMIN_EMAIL, then registers with it. Emails are unique, so it works once.
-  const role = email === process.env.ADMIN_EMAIL?.trim().toLowerCase() ? "ADMIN" : "USER";
-  await db.user.create({ data: { email, username, role, passwordHash: await bcrypt.hash(password, 10) } });
-  return { ok: true };
+  // When the forum can send email, the role waits until they have confirmed the address is theirs.
+  const confirm = emailEnabled();
+  const role = isOwnerEmail(email) && !confirm ? "ADMIN" : "USER";
+  const user = await db.user.create({ data: { email, username, role, passwordHash: await bcrypt.hash(password, 10) } });
+  if (confirm) void sendConfirmation(user).catch((error) => console.error("Email failed:", (error as Error).message));
+  return { confirm };
 });

@@ -3,11 +3,14 @@ import Form from "next/form";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Announcements, NewFaction, Players, RankTable, StockList } from "@/components/admin/admin-panels";
+import { EmailPanel } from "@/components/admin/email-panel";
 import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { activeBan, banLength } from "@/lib/ban-rules";
 import { db } from "@/lib/db";
 import { getRanks } from "@/lib/economy";
+import { emailEnabled } from "@/lib/email";
 import { cn } from "@/lib/utils";
 import { getViewer } from "@/lib/viewer";
 
@@ -19,6 +22,7 @@ const TABS = [
   ["ranks", "Ranks"],
   ["shop", "Shop"],
   ["factions", "Factions"],
+  ["email", "Email"],
 ] as const;
 type Tab = (typeof TABS)[number][0];
 
@@ -26,7 +30,8 @@ const KIND = { ATTRIBUTE_UP: "Power", RANK_UP: "Power", CONSUMABLE: "Fight suppl
 const COSMETIC = { OUTFIT: "Outfits", EMBLEM: "Emblems", WEAPON: "Weapons", BANNER: "Banners" };
 
 export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
-  if ((await getViewer())?.role !== "ADMIN") notFound();
+  const viewer = await getViewer();
+  if (viewer?.role !== "ADMIN") notFound();
   const params = await searchParams;
   const tab: Tab = TABS.find(([value]) => value === params.tab)?.[0] ?? "players";
   const q = typeof params.q === "string" ? params.q.trim().slice(0, 60) : "";
@@ -46,7 +51,8 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
           </Link>
         ))}
       </nav>
-      {tab === "players" && <PlayersTab q={q} />}
+      {tab === "players" && <PlayersTab q={q} banned={params.banned === "1"} />}
+      {tab === "email" && <EmailPanel from={emailEnabled() ? process.env.EMAIL_FROM! : null} to={viewer.email} />}
       {tab === "announcements" && <Announcements items={await db.announcement.findMany({ orderBy: [{ pinned: "desc" }, { publishedAt: "desc" }], select: { id: true, title: true, content: true, pinned: true, publishedAt: true } })} />}
       {tab === "ranks" && <RankTable ranks={await getRanks()} />}
       {tab === "shop" && (
@@ -61,22 +67,33 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
 
 const PAGE = 50;
 
-async function PlayersTab({ q }: { q: string }) {
-  const where = q ? { OR: [{ username: { contains: q, mode: "insensitive" as const } }, { email: { contains: q, mode: "insensitive" as const } }] } : {};
+async function PlayersTab({ q, banned }: { q: string; banned: boolean }) {
+  const where = {
+    ...(q && { OR: [{ username: { contains: q, mode: "insensitive" as const } }, { email: { contains: q, mode: "insensitive" as const } }] }),
+    ...(banned && { bans: { some: activeBan() } }),
+  };
   const [users, total] = await Promise.all([
-    db.user.findMany({ where, orderBy: { createdAt: "desc" }, take: PAGE, select: { id: true, username: true, email: true, role: true, coins: true, avatarUrl: true, createdAt: true, _count: { select: { characters: true } } } }),
+    db.user.findMany({ where, orderBy: { createdAt: "desc" }, take: PAGE, select: { id: true, username: true, email: true, role: true, coins: true, avatarUrl: true, createdAt: true, emailConfirmedAt: true, bans: { where: activeBan(), take: 1, select: { until: true, reason: true } }, _count: { select: { characters: true } } } }),
     db.user.count({ where }),
   ]);
   return (
     <div className="space-y-5">
-      <Form action="/admin" className="flex max-w-md gap-2">
+      <Form action="/admin" className="flex max-w-xl gap-2">
         <input type="hidden" name="tab" value="players" />
         <Input name="q" type="search" defaultValue={q} placeholder="Username or email" aria-label="Find a player" />
         <Button type="submit" variant="secondary">
           Find
         </Button>
+        <Button asChild variant="ghost">
+          <Link href={banned ? "/admin?tab=players" : "/admin?tab=players&banned=1"}>{banned ? "Show everyone" : "Show banned"}</Link>
+        </Button>
       </Form>
-      {users.length === 0 ? <p className="text-lg text-muted-foreground">Nobody matches “{q}”.</p> : <Players players={users.map(({ _count, ...u }) => ({ ...u, characters: _count.characters }))} />}
+      {users.length === 0 ? <p className="text-lg text-muted-foreground">{q ? `Nobody matches “${q}”.` : "Nobody is banned."}</p> : <Players players={users.map(({ _count, bans, emailConfirmedAt, ...u }) => ({
+          ...u,
+          characters: _count.characters,
+          ban: bans[0] ? `Banned ${banLength(bans[0].until)}. ${bans[0].reason}` : null,
+          unconfirmed: emailEnabled() && !emailConfirmedAt && u.role === "USER",
+        }))} />}
       {total > users.length && (
         <p className="text-muted-foreground">
           Showing the newest {users.length} of {total}. Search to find the rest.

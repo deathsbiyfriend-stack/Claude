@@ -7,6 +7,7 @@ import { BLUR, Portrait, UserAvatar } from "@/components/avatar";
 import { Coin } from "@/components/coins";
 import { CosmeticPreview, toLoadout } from "@/components/cosmetics";
 import { EmptyState, StatusTag } from "@/components/page-header";
+import { BanButton, LiftBanButton } from "@/components/moderation/ban-tools";
 import { ProfileSong } from "@/components/profile-song";
 import { RankBadge } from "@/components/rank-badge";
 import { BannerButton } from "@/components/shop/banner-button";
@@ -14,6 +15,7 @@ import { StatStrip } from "@/components/stat-panels";
 import { TimeAgo } from "@/components/time-ago";
 import { Button } from "@/components/ui/button";
 import { ATTRIBUTE_KEYS } from "@/lib/attributes";
+import { banLength, whyNotBan } from "@/lib/ban-rules";
 import { getProfile } from "@/lib/profile";
 import { getViewer } from "@/lib/viewer";
 
@@ -29,6 +31,9 @@ const ROLE = { USER: null, MODERATOR: "Moderator", ADMIN: "Admin" };
 export default async function ProfilePage({ params }: PageProps<"/u/[username]">) {
   const user = await load((await params).username);
   if (!user) notFound();
+  const viewer = await getViewer();
+  const canBan = viewer !== null && whyNotBan(viewer, user) === null;
+  const past = user.pastBans > 0 && `Banned ${user.pastBans === 1 ? "once" : `${user.pastBans} times`} before.`;
   const scale = Math.max(40, ...user.characters.flatMap((c) => (c.stats ? ATTRIBUTE_KEYS.map((k) => c.stats![k]) : [])));
   const joined = new Intl.DateTimeFormat("en", { month: "long", year: "numeric" }).format(user.createdAt);
 
@@ -65,7 +70,25 @@ export default async function ProfilePage({ params }: PageProps<"/u/[username]">
               <Link href="/settings">Edit profile</Link>
             </Button>
           )}
+          {canBan && !user.ban && <BanButton player={{ id: user.id, username: user.username }} />}
         </div>
+
+        {/* Only moderators get this far: nobody else is sent the ban. */}
+        {user.ban ? (
+          <div className="mt-8 flex flex-wrap items-center justify-between gap-x-8 gap-y-3 rounded-md border border-crimson bg-crimson/12 px-4 py-3">
+            <div className="min-w-0 flex-1 basis-72">
+              <p className="font-bold">
+                Banned {banLength(user.ban.until)}
+                {user.ban.by && ` by ${user.ban.by.username}`}
+              </p>
+              <p className="[overflow-wrap:anywhere]">{user.ban.reason}</p>
+              {past && <p className="text-sm">{past}</p>}
+            </div>
+            {canBan && <LiftBanButton player={{ id: user.id, username: user.username }} />}
+          </div>
+        ) : (
+          past && <p className="mt-6 text-muted-foreground">{past} Only moderators see this.</p>
+        )}
 
         <div className="mt-10 grid grid-cols-1 gap-x-14 gap-y-12 lg:grid-cols-[minmax(0,1fr)_21rem]">
           <div className="min-w-0 space-y-12">

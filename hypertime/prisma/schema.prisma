@@ -69,18 +69,21 @@ enum EncounterStatus {
 }
 
 model User {
-  id           String   @id @default(uuid(7)) @db.Uuid
-  email        String   @unique
-  passwordHash String
-  username     String   @unique
-  role         Role     @default(USER)
-  coins        Int      @default(0)
-  avatarUrl    String?
-  bio          String?
-  themeSongUrl String?
-  settings     Json     @default("{}")
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  id               String    @id @default(uuid(7)) @db.Uuid
+  email            String    @unique
+  passwordHash     String
+  username         String    @unique
+  role             Role      @default(USER)
+  coins            Int       @default(0)
+  avatarUrl        String?
+  bio              String?
+  themeSongUrl     String?
+  settings         Json      @default("{}")
+  // Goes up when the password changes, which ends every session started before.
+  sessionVersion   Int       @default(0)
+  emailConfirmedAt DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
 
   characters        Character[]
   threads           Thread[]
@@ -91,8 +94,51 @@ model User {
   notifications     Notification[]
   transactions      CoinTransaction[]
   codexEntries      CodexEntry[]
+  bans              Ban[]              @relation("banned")
+  bansGiven         Ban[]              @relation("bannedBy")
+  tokens            AccountToken[]
 
   @@map("users")
+}
+
+/// Kept after they end, so moderators can see a player's history.
+model Ban {
+  id        String    @id @default(uuid(7)) @db.Uuid
+  userId    String    @db.Uuid
+  byId      String?   @db.Uuid
+  reason    String
+  until     DateTime? // empty means permanent
+  liftedAt  DateTime?
+  createdAt DateTime  @default(now())
+
+  user User  @relation("banned", fields: [userId], references: [id], onDelete: Cascade)
+  by   User? @relation("bannedBy", fields: [byId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@index([byId])
+  @@map("bans")
+}
+
+enum TokenKind {
+  RESET
+  CONFIRM
+}
+
+/// One-time links. Only a hash is stored, so reading the database is not enough to use one.
+model AccountToken {
+  id        String    @id @default(uuid(7)) @db.Uuid
+  userId    String    @db.Uuid
+  kind      TokenKind
+  tokenHash String    @unique
+  email     String? // the address it was sent to, or empty when an admin made it by hand
+  expiresAt DateTime
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("account_tokens")
 }
 
 model Character {
@@ -411,9 +457,9 @@ model RankThreshold {
 model ModerationAction {
   id          String   @id @default(uuid(7)) @db.Uuid
   moderatorId String   @db.Uuid
-  targetType  String // CHARACTER | POST | THREAD | CODEX
+  targetType  String // CHARACTER | POST | THREAD | CODEX | USER
   targetId    String   @db.Uuid
-  action      String // APPROVE | DENY | RELEASE_COMMENT | HIDE_COMMENT | LOCK | UNLOCK | PIN | UNPIN | END_FIGHT
+  action      String // APPROVE | DENY | RELEASE_COMMENT | HIDE_COMMENT | LOCK | UNLOCK | PIN | UNPIN | END_FIGHT | BAN | UNBAN | RESET_LINK
   comment     String?
   createdAt   DateTime @default(now())
 

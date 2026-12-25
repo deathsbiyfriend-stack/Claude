@@ -43,6 +43,10 @@ Register on the site, then run `npm run make-admin -- you@example.com`. After th
 | `proxy.ts` | Keeps signed-out visitors away from private pages. Next.js 16 renamed `middleware.ts` to this |
 | `lib/rules.ts` | Every tunable number in the game |
 | `lib/stats.ts`, `lib/combat.ts` | The stat and combat engine, with no database access, so it is easy to test |
+| `lib/account.ts` | One-time links, passwords and email addresses |
+| `lib/session-account.ts` | Decides on every request whether a session still counts: not banned, and no newer password |
+| `lib/bans.ts`, `lib/ban-rules.ts` | Bans, and who may ban whom |
+| `lib/email.ts` | Sends through Brevo’s web API |
 | `lib/moderation.ts` | Every review decision. Each writes a `ModerationAction` row |
 | `lib/economy.ts` | Coins, purchases and rank tokens, inside transactions |
 | `lib/codex.ts`, `lib/wikitext.ts` | DC Database search, import and clean-up |
@@ -66,6 +70,14 @@ Ranks, shop stock, announcements and factions are edited at `/admin`.
 
 Set `ANTHROPIC_API_KEY` to turn on questions answered from your published Codex entries. Without it the box is hidden and the rest works as normal. It uses Claude Opus 5.6, which requires 30-day data retention on your Anthropic account. If that model declines a question, the request falls back to another Claude model.
 
+## Accounts
+
+- **Bans.** Moderators ban players from their profile, for a set time or for good. Admins can also ban moderators, and see everyone who is banned under Players on the admin page. A ban signs the player out at once, ends their fights without a winner, and shows them the reason when they try to sign in. It is tied to the account, so it does not stop someone making a new one.
+- **Forgotten passwords.** An admin can make a one-time reset link from the Players tab and pass it on. If the only admin is the one locked out, run `npm run reset-link -- you@example.com` on the server.
+- **Email.** Off until you set it up. Turning it on adds password reset by email, and new players then have to confirm their address before they can post. Existing players are asked to confirm once too. Moderators and admins never are, so a wrong setting cannot lock you out.
+
+To turn email on, make a free [Brevo](https://www.brevo.com) account, verify a sender address there, create an API key, and set `BREVO_API_KEY` and `EMAIL_FROM`. Then press **Send me a test** in the Email tab of the admin page. If Brevo complains about an unrecognised IP address, open Security, then Authorized IPs, and turn off **Block unknown IP addresses**. Cheap hosts do not give you a fixed address to allow.
+
 ## Deploying
 
 The `Dockerfile` is all a host needs. When it starts it updates the tables, fills an empty forum with the ranks, shop, factions and Codex, and runs the site. It is tuned to fit a server with 512 MB of memory.
@@ -76,6 +88,7 @@ The `Dockerfile` is all a host needs. When it starts it updates the tables, fill
 | `AUTH_SECRET` | A long random string: `openssl rand -base64 33` |
 | `AUTH_URL` | The public address, such as `https://example.com`, with no slash at the end. Not needed on a railway.app address |
 | `AUTH_TRUST_HOST` | `true` |
+| `BREVO_API_KEY`, `EMAIL_FROM` | Optional. See Accounts above |
 | `ADMIN_EMAIL` | Your email. The account that registers with it becomes an admin, so register before you share the link |
 
 - **Use a host that runs a long-lived container**, such as Railway, Fly or a VPS. Serverless hosts such as Vercel cannot run the custom server that live updates need.

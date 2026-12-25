@@ -36,6 +36,11 @@ export function SocketProvider({ children }: { children: ReactNode }) {
       }),
     );
     client.on("coins:changed", () => router.refresh());
+    // A ban or a new password. Reconnect and reload, and the server decides whether we are still signed in.
+    client.on("session:changed", () => {
+      client.disconnect().connect();
+      router.refresh();
+    });
     // eslint-disable-next-line react-hooks/set-state-in-effect -- the socket is an external system, created here
     setSocket(client);
     return () => {

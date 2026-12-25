@@ -46,6 +46,7 @@ export async function flagStaleReviews(now = new Date()) {
 }
 
 export async function runJobs() {
+  await db.accountToken.deleteMany({ where: { expiresAt: { lt: new Date() } } });
   const [locked, flagged] = [await lockQuietThreads(), await flagStaleReviews()];
   if (locked || flagged) console.log(`Jobs: locked ${locked} quiet threads, flagged ${flagged} overdue posts.`);
   return { locked, flagged };

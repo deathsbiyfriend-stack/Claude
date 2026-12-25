@@ -44,17 +44,19 @@ export type Queue = Awaited<ReturnType<typeof getQueue>>;
 export async function getModerationLog(take = 60) {
   const actions = await db.moderationAction.findMany({ orderBy: { createdAt: "desc" }, take, include: { moderator: { select: { username: true } } } });
   const ids = (type: string) => actions.filter((a) => a.targetType === type).map((a) => a.targetId);
-  const [characters, posts, threads, codex] = await Promise.all([
+  const [characters, posts, threads, codex, users] = await Promise.all([
     db.character.findMany({ where: { id: { in: ids("CHARACTER") } }, select: { id: true, name: true, alias: true } }),
     db.post.findMany({ where: { id: { in: ids("POST") } }, select: { id: true, author: { select: { username: true } }, thread: { select: { id: true, title: true } } } }),
     db.thread.findMany({ where: { id: { in: ids("THREAD") } }, select: { id: true, title: true } }),
     db.codexEntry.findMany({ where: { id: { in: ids("CODEX") } }, select: { id: true, title: true } }),
+    db.user.findMany({ where: { id: { in: ids("USER") } }, select: { id: true, username: true } }),
   ]);
   const targets = new Map<string, { title: string; href: string }>([
     ...characters.map((c) => [c.id, { title: c.alias || c.name, href: `/characters/${c.id}` }] as const),
     ...posts.map((p) => [p.id, { title: `${p.author.username} in “${p.thread.title}”`, href: `/threads/${p.thread.id}#post-${p.id}` }] as const),
     ...threads.map((t) => [t.id, { title: t.title, href: `/threads/${t.id}` }] as const),
     ...codex.map((c) => [c.id, { title: c.title, href: `/codex/${c.id}` }] as const),
+    ...users.map((u) => [u.id, { title: u.username, href: `/u/${u.username}` }] as const),
   ]);
   return actions.map((a) => ({ id: a.id, action: a.action, targetType: a.targetType, comment: a.comment, createdAt: a.createdAt, moderator: a.moderator.username, target: targets.get(a.targetId) ?? null }));
 }

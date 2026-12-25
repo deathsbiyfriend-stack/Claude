@@ -2,6 +2,8 @@ type Bucket = { count: number; resetAt: number };
 const globalForLimits = globalThis as unknown as { rateBuckets?: Map<string, Bucket> };
 const buckets = (globalForLimits.rateBuckets ??= new Map());
 
+export const clearTokens = (key: string) => void buckets.delete(key);
+
 /**
  * Fixed-window limiter held in memory. That is enough for the single server process this app
  * runs as. Move it to Redis if you ever run more than one instance.

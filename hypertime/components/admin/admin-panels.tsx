@@ -17,6 +17,7 @@ import { Input } from "../ui/input";
 import { Switch } from "../ui/switch";
 import { Textarea } from "../ui/textarea";
 import { useViewer } from "../viewer-context";
+import { PlayerMenu } from "./player-menu";
 
 const select = "h-10 rounded-md border border-input bg-field px-3 outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:opacity-60";
 
@@ -130,7 +131,7 @@ function AnnouncementForm({ item, onDone }: { item?: Announcement; onDone: () =>
   );
 }
 
-type Player = { id: string; username: string; email: string; role: "USER" | "MODERATOR" | "ADMIN"; coins: number; avatarUrl: string | null; createdAt: Date; characters: number };
+type Player = { id: string; username: string; email: string; role: "USER" | "MODERATOR" | "ADMIN"; coins: number; avatarUrl: string | null; createdAt: Date; characters: number; ban: string | null; unconfirmed: boolean };
 
 export function Players({ players }: { players: Player[] }) {
   return (
@@ -165,7 +166,9 @@ function PlayerRow({ player }: { player: Player }) {
           </Link>
           <p className="truncate text-sm text-muted-foreground">
             {player.email}, {player.characters} {player.characters === 1 ? "character" : "characters"}
+            {player.unconfirmed && ", email not confirmed"}
           </p>
+          {player.ban && <p className="text-sm font-semibold text-destructive [overflow-wrap:anywhere]">{player.ban}</p>}
         </div>
         <select
           aria-label={`Role for ${player.username}`}
@@ -194,6 +197,7 @@ function PlayerRow({ player }: { player: Player }) {
             {amount < 0 ? "Take" : "Give"}
           </Button>
         </form>
+        <PlayerMenu player={{ id: player.id, username: player.username, role: player.role, banned: player.ban !== null, unconfirmed: player.unconfirmed }} />
       </div>
       {error && <p className="mt-2 text-sm font-semibold text-destructive">{error}</p>}
     </li>

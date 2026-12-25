@@ -3,7 +3,7 @@ import { db } from "@/lib/db";
 import { setThreadFlags } from "@/lib/moderation";
 import { threadPatchSchema } from "@/lib/schemas";
 import { getThread } from "@/lib/thread-view";
-import { getViewer, isMod, requireViewer } from "@/lib/viewer";
+import { getViewer, isMod, requireMember } from "@/lib/viewer";
 
 type Ctx = RouteContext<"/api/threads/[id]">;
 
@@ -14,7 +14,7 @@ export const GET = route<Ctx>(async (_req, { params }) => {
 });
 
 export const PATCH = route<Ctx>(async (req, { params }) => {
-  const viewer = await requireViewer();
+  const viewer = await requireMember();
   const id = uuidOr404((await params).id);
   const { themeSongUrl, ...flags } = await readBody(req, threadPatchSchema);
   const thread = await db.thread.findUnique({ where: { id }, select: { authorId: true } });
