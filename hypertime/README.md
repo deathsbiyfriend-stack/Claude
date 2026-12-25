@@ -81,7 +81,7 @@ npm run typecheck
 npm run lint
 ```
 
-After changing `prisma/schema.prisma`, run `npm run db:migrate`, then `npx prisma generate`. Prisma 7 no longer does the second step for you.
+After changing `prisma/schema.prisma`, run `npm run db:migrate`. It also regenerates the client, which Prisma 7 no longer does by itself.
 
 ## Rights
 
