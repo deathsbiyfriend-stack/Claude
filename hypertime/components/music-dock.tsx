@@ -1,7 +1,7 @@
 "use client";
 import { X } from "lucide-react";
 import { useEffect, useRef } from "react";
-import AudioPlayer, { useAudioPlayerPlayback, useAudioPlayerTrack } from "react-modern-audio-player";
+import AudioPlayer, { useAudioPlayerElement, useAudioPlayerPlayback, useAudioPlayerTrack, usePlaybackContext } from "react-modern-audio-player";
 import "react-modern-audio-player/dist/index.css";
 import type { Track } from "@/lib/tracks";
 import { cn } from "@/lib/utils";
@@ -12,6 +12,8 @@ import { Button } from "./ui/button";
 function Bridge({ request }: { request: PlayRequest | null }) {
   const { isPlaying, play, pause } = useAudioPlayerPlayback();
   const { playList, setTrack } = useAudioPlayerTrack();
+  const { audioEl } = useAudioPlayerElement();
+  const { isLoadedMetaData } = usePlaybackContext();
   const { setPlaying } = useMusic();
   const handled = useRef<number | null>(null);
 
@@ -29,6 +31,11 @@ function Bridge({ request }: { request: PlayRequest | null }) {
     setTrack(index);
     play();
   }, [request, playList, setTrack, play, pause]);
+  // The player learns a track's length from one event, and misses it when a cached file is ready
+  // before React attaches the element, or when the same file is chosen again. Send it once more.
+  useEffect(() => {
+    if (audioEl && !isLoadedMetaData && audioEl.readyState >= HTMLMediaElement.HAVE_METADATA) audioEl.dispatchEvent(new Event("loadedmetadata"));
+  }, [audioEl, isLoadedMetaData]);
   return null;
 }
 
