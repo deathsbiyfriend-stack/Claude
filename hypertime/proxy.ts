@@ -5,12 +5,12 @@ import { authConfig } from "./lib/auth.config";
 const { auth } = NextAuth(authConfig);
 
 const SIGNED_IN = ["/moderation", "/admin", "/settings", "/characters/new", "/threads/new"];
-const STAFF = ["/moderation", "/admin"];
 const under = (path: string, bases: string[]) => bases.some((b) => path === b || path.startsWith(`${b}/`));
 
 /**
- * First gate only. It reads the session token, whose role can be out of date, so every protected
- * page and route checks the role again against the database.
+ * First gate only: is anyone signed in? The role in the session token can be out of date, so the
+ * pages check that against the database. Checking it here would keep a new moderator out until they
+ * signed in again.
  */
 export const proxy = auth((req) => {
   const { pathname, search } = req.nextUrl;
@@ -20,7 +20,6 @@ export const proxy = auth((req) => {
     login.searchParams.set("next", pathname + search);
     return NextResponse.redirect(login);
   }
-  if (under(pathname, STAFF) && req.auth.user.role === "USER") return NextResponse.redirect(new URL("/", req.nextUrl));
 });
 
 export const config = { matcher: ["/moderation/:path*", "/admin/:path*", "/settings/:path*", "/characters/new", "/threads/new"] };
