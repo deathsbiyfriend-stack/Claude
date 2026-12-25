@@ -17,8 +17,11 @@ import { getRanks } from "@/lib/economy";
 import { SITE } from "@/lib/site";
 import { getViewer } from "@/lib/viewer";
 
+// Link previews need a full address. Railway supplies its own, so AUTH_URL only matters with a custom domain.
+const railway = process.env.RAILWAY_PUBLIC_DOMAIN;
+
 export const metadata: Metadata = {
-  metadataBase: new URL(process.env.AUTH_URL || "http://localhost:3000"),
+  metadataBase: new URL(process.env.AUTH_URL || (railway ? `https://${railway}` : "http://localhost:3000")),
   title: { default: `${SITE.name}: ${SITE.tagline}`, template: `%s | ${SITE.name}` },
   description: SITE.description,
   openGraph: { siteName: SITE.name, title: SITE.name, description: SITE.description, images: ["/art/assembled.webp"] },

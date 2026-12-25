@@ -440,3 +440,12 @@ model Notification {
   @@index([userId, readAt, createdAt])
   @@map("notifications")
 }
+
+/// Portraits and avatars, when UPLOAD_DIR is not set. One database is then the only thing to host and back up.
+model Upload {
+  name      String   @id
+  data      Bytes
+  createdAt DateTime @default(now())
+
+  @@map("uploads")
+}

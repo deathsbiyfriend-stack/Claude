@@ -11,6 +11,10 @@ const dev = process.env.NODE_ENV !== "production";
 const port = Number(process.env.PORT || 3000);
 const JOB_INTERVAL = 15 * 60_000;
 
+// After a form action redirects, Next fetches the next page from itself. Behind an https proxy it would
+// guess https for its own plain http port and fail, so tell it the address, as `next start` does.
+process.env.__NEXT_PRIVATE_ORIGIN ??= `http://localhost:${port}`;
+
 if (!process.env.AUTH_SECRET) {
   console.error("AUTH_SECRET is not set. Copy .env.example to .env and fill it in.");
   process.exit(1);

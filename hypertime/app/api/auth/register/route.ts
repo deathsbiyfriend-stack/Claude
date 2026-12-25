@@ -14,6 +14,8 @@ export const POST = route(async (req) => {
       ? new ApiError(409, "An account already uses that email.", { email: "An account already uses that email. Sign in instead." })
       : new ApiError(409, "That username is taken.", { username: "That username is taken." });
   }
-  await db.user.create({ data: { email, username, passwordHash: await bcrypt.hash(password, 10) } });
+  // Whoever runs the forum sets ADMIN_EMAIL, then registers with it. Emails are unique, so it works once.
+  const role = email === process.env.ADMIN_EMAIL?.trim().toLowerCase() ? "ADMIN" : "USER";
+  await db.user.create({ data: { email, username, role, passwordHash: await bcrypt.hash(password, 10) } });
   return { ok: true };
 });

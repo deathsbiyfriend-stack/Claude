@@ -3,9 +3,11 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import sharp from "sharp";
 import { ApiError } from "./api";
+import { db } from "./db";
 
 export const MAX_BYTES = 6 * 1024 * 1024;
-const dir = () => path.resolve(/* turbopackIgnore: true */ process.env.UPLOAD_DIR || "./storage/uploads");
+/** Set UPLOAD_DIR to keep images in a folder. Without it they go in the database. */
+const dir = () => (process.env.UPLOAD_DIR ? path.resolve(/* turbopackIgnore: true */ process.env.UPLOAD_DIR) : null);
 
 const SIZES = { portrait: { width: 720, height: 960 }, avatar: { width: 320, height: 320 } } as const;
 export type UploadKind = keyof typeof SIZES;
@@ -27,12 +29,19 @@ export async function storeImage(file: File, kind: UploadKind): Promise<string> 
     throw new ApiError(415, "That file could not be read as an image. Use a JPEG, PNG, WebP or GIF.");
   }
   const name = `${randomUUID()}.webp`;
-  await mkdir(dir(), { recursive: true });
-  await writeFile(path.join(dir(), name), output);
+  const folder = dir();
+  if (folder) {
+    await mkdir(folder, { recursive: true });
+    await writeFile(path.join(folder, name), output);
+  } else {
+    await db.upload.create({ data: { name, data: new Uint8Array(output) }, select: { name: true } });
+  }
   return `/api/files/${name}`;
 }
 
-export async function readImage(name: string): Promise<Buffer | null> {
+export async function readImage(name: string): Promise<Uint8Array | null> {
   if (!/^[a-f0-9-]{36}\.webp$/.test(name)) return null;
-  return readFile(path.join(dir(), name)).catch(() => null);
+  const folder = dir();
+  if (folder) return readFile(path.join(folder, name)).catch(() => null);
+  return (await db.upload.findUnique({ where: { name }, select: { data: true } }))?.data ?? null;
 }
