@@ -1,0 +1,165 @@
+import { Lock, Pin } from "lucide-react";
+import type { Metadata } from "next";
+import Image from "next/image";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { cache } from "react";
+import { z } from "zod";
+import { Portrait } from "@/components/avatar";
+import { ChallengeButton } from "@/components/combat/challenge-button";
+import { FightPanel } from "@/components/combat/fight-panel";
+import { Post } from "@/components/forum/post";
+import { ReplyBox } from "@/components/forum/reply-box";
+import { ThreadProvider } from "@/components/forum/thread-context";
+import { PlayTheme, ThreadTools } from "@/components/forum/thread-tools";
+import { StatusTag } from "@/components/page-header";
+import { ThreadTheme } from "@/components/providers/music-provider";
+import { RankBadge } from "@/components/rank-badge";
+import { TimeAgo } from "@/components/time-ago";
+import { Button } from "@/components/ui/button";
+import { getBoard } from "@/lib/boards";
+import { getOpenEncounter } from "@/lib/combat";
+import { db } from "@/lib/db";
+import { getThread, type ThreadPost } from "@/lib/thread-view";
+import { getViewer, isMod } from "@/lib/viewer";
+
+const loadThread = cache(async (id: string) => (z.uuid().safeParse(id).success ? getThread(id, await getViewer()) : null));
+
+export async function generateMetadata({ params }: PageProps<"/threads/[id]">): Promise<Metadata> {
+  const thread = await loadThread((await params).id);
+  return thread ? { title: thread.title } : {};
+}
+
+export default async function ThreadPage({ params }: PageProps<"/threads/[id]">) {
+  const viewer = await getViewer();
+  const thread = await loadThread((await params).id);
+  if (!thread) notFound();
+  const mod = isMod(viewer);
+  const board = getBoard(thread.category);
+
+  const [encounter, speakers, items] = await Promise.all([
+    getOpenEncounter(thread.id),
+    viewer ? db.character.findMany({ where: { userId: viewer.id, approved: true }, orderBy: { stats: { total: "desc" } }, select: { id: true, name: true, alias: true, portraitUrl: true } }) : [],
+    viewer ? db.inventory.findMany({ where: { userId: viewer.id, item: { type: "CONSUMABLE" } }, include: { item: true } }) : [],
+  ]);
+
+  const flat = thread.posts.flatMap((p) => [p, ...p.replies]);
+  const cast = [...new Map(flat.filter((p) => p.character).map((p) => [p.character!.id, p])).values()];
+  const others = cast.filter((p) => p.author.id !== viewer?.id).map((p) => ({ ...p.character!, player: p.author.username }));
+  const last = flat.filter((p) => p.mine).at(-1);
+  const canReply = Boolean(viewer) && (!thread.locked || mod);
+  const opening = thread.posts.find((p) => p.isOpening);
+  // eslint-disable-next-line react-hooks/purity -- a server component renders once per request
+  const now = Date.now();
+
+  return (
+    <ThreadProvider threadId={thread.id} canReply={canReply}>
+      {thread.themeSongUrl && <ThreadTheme src={thread.themeSongUrl} title={thread.title} />}
+      <div className="relative isolate overflow-hidden bg-well">
+        {board && (
+          <div className="absolute inset-y-0 right-0 hidden w-[36%] [clip-path:polygon(0_0,100%_0,100%_100%,22%_100%)] lg:block" aria-hidden>
+            <Image src={board.art} alt="" fill sizes="40vw" className="object-cover opacity-70" />
+          </div>
+        )}
+        <div className="page relative py-8 sm:py-10">
+          <div className="lg:max-w-[62%]">
+            <Link href={`/boards/${thread.category}`} className="inline-link font-semibold">
+              {board?.name}
+            </Link>
+            <h1 className="display mt-2 text-4xl [overflow-wrap:anywhere] sm:text-6xl">{thread.title}</h1>
+            <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-muted-foreground">
+              <span>
+                Started by{" "}
+                <Link href={`/u/${thread.author.username}`} className="font-semibold text-foreground hover:underline">
+                  {thread.author.username}
+                </Link>{" "}
+                <TimeAgo date={thread.createdAt} />
+              </span>
+              {thread.faction && (
+                <Link href={`/factions/${thread.faction.slug}`} className="inline-flex items-center gap-1.5 hover:underline">
+                  <span className="size-2.5 rounded-[2px]" style={{ background: thread.faction.color }} aria-hidden />
+                  {thread.faction.name}
+                </Link>
+              )}
+              {thread.pinned && (
+                <span className="inline-flex items-center gap-1.5">
+                  <Pin className="size-4" aria-hidden /> Pinned
+                </span>
+              )}
+              {thread.locked && (
+                <span className="inline-flex items-center gap-1.5">
+                  <Lock className="size-4" aria-hidden /> Locked
+                </span>
+              )}
+              {opening && opening.status !== "APPROVED" && <StatusTag status={opening.status} />}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div className="page grid gap-x-10 gap-y-8 pt-8 pb-16 lg:grid-cols-[minmax(0,1fr)_16rem]">
+        <div className="min-w-0 space-y-3">
+          {thread.posts.map((post) => (
+            <div key={post.id} className="space-y-1.5">
+              <Post post={post} now={now} locked={thread.locked} />
+              {post.replies.length > 0 && (
+                <div className="space-y-1.5 border-l-4 border-border pl-3 sm:ml-10 sm:pl-5">
+                  {post.replies.map((r: ThreadPost) => (
+                    <Post key={r.id} post={r} now={now} locked={thread.locked} parentId={post.id} nested />
+                  ))}
+                </div>
+              )}
+            </div>
+          ))}
+
+          <div className="space-y-6 pt-6">
+            {encounter && <FightPanel encounter={encounter} locked={thread.locked} items={items.map((i) => ({ id: i.itemId, name: i.item.name, value: i.item.value, quantity: i.quantity }))} />}
+            {canReply ? (
+              <ReplyBox threadId={thread.id} speakers={speakers} defaultSpeaker={last ? (last.character?.id ?? null) : board?.inCharacter ? (speakers[0]?.id ?? null) : null} />
+            ) : thread.locked ? (
+              <p className="rounded-md bg-card p-5 text-muted-foreground">This thread is locked, so it cannot take new posts.</p>
+            ) : (
+              <div className="flex flex-wrap items-center justify-between gap-4 rounded-md bg-card p-5">
+                <p className="text-lg font-semibold">Want to join in?</p>
+                <div className="flex gap-2">
+                  <Button asChild>
+                    <Link href={`/login?next=/threads/${thread.id}`}>Sign in to reply</Link>
+                  </Button>
+                  <Button asChild variant="outline">
+                    <Link href="/register">Create an account</Link>
+                  </Button>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+
+        <aside className="space-y-8 max-lg:order-first">
+          <div className="flex flex-wrap gap-2 lg:flex-col lg:[&_button]:w-full">
+            <PlayTheme />
+            {!encounter && !thread.locked && <ChallengeButton threadId={thread.id} mine={speakers} others={others} />}
+            <ThreadTools thread={{ id: thread.id, locked: thread.locked, pinned: thread.pinned, themeSongUrl: thread.themeSongUrl }} canModerate={mod} canEditTheme={mod || thread.author.id === viewer?.id} />
+          </div>
+          {cast.length > 0 && (
+            <section className="max-lg:hidden">
+              <h2 className="mb-3 text-2xl">In this thread</h2>
+              <ul className="space-y-2">
+                {cast.map((p) => (
+                  <li key={p.character!.id}>
+                    <Link href={`/characters/${p.character!.id}`} className="-mx-2 flex items-center gap-3 rounded-md px-2 py-1.5 hover:bg-accent">
+                      <Portrait src={p.character!.portraitUrl} name={p.character!.name} className="w-11" sizes="44px" />
+                      <span className="min-w-0 space-y-1">
+                        <span className="block truncate font-bold">{p.character!.alias || p.character!.name}</span>
+                        {p.character!.stats && <RankBadge rank={p.character!.stats.rank} />}
+                      </span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+        </aside>
+      </div>
+    </ThreadProvider>
+  );
+}

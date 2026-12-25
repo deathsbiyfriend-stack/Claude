@@ -1,0 +1,104 @@
+import type { Metadata } from "next";
+import Form from "next/form";
+import Link from "next/link";
+import { Portrait } from "@/components/avatar";
+import { toLoadout } from "@/components/cosmetics";
+import { EmptyState, PageHeader } from "@/components/page-header";
+import { RankBadge } from "@/components/rank-badge";
+import { StatStrip } from "@/components/stat-panels";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { ATTRIBUTE_KEYS } from "@/lib/attributes";
+import { listRoster } from "@/lib/characters";
+import { db } from "@/lib/db";
+import { getRanks } from "@/lib/economy";
+
+export const metadata: Metadata = { title: "Roster" };
+
+const one = (v: string | string[] | undefined) => (typeof v === "string" && v.trim() ? v.trim().slice(0, 60) : undefined);
+const select = "h-10 rounded-md border border-input bg-field px-3 outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50";
+
+export default async function RosterPage({ searchParams }: PageProps<"/roster">) {
+  const params = await searchParams;
+  const filter = { q: one(params.q), faction: one(params.faction), rank: one(params.rank) };
+  const [characters, factions, ranks] = await Promise.all([listRoster(filter), db.faction.findMany({ orderBy: { name: "asc" }, select: { slug: true, name: true } }), getRanks()]);
+  const filtered = Boolean(filter.q || filter.faction || filter.rank);
+  const scale = Math.max(40, ...characters.flatMap((c) => (c.stats ? ATTRIBUTE_KEYS.map((k) => c.stats![k]) : [])));
+
+  return (
+    <div className="page pb-16">
+      <PageHeader
+        title="Roster"
+        actions={
+          <Button asChild variant="gold">
+            <Link href="/characters/new">Create a character</Link>
+          </Button>
+        }
+      >
+        Every approved character, strongest first.
+      </PageHeader>
+
+      <Form action="/roster" className="mb-6 flex flex-wrap items-center gap-2">
+        <Input name="q" defaultValue={filter.q} placeholder="Name or player" aria-label="Search by character or player name" className="w-60 max-sm:w-full" />
+        <select name="faction" defaultValue={filter.faction ?? ""} aria-label="Faction" className={select} key={`f-${filter.faction}`}>
+          <option value="">Any faction</option>
+          {factions.map((f) => (
+            <option key={f.slug} value={f.slug}>
+              {f.name}
+            </option>
+          ))}
+        </select>
+        <select name="rank" defaultValue={filter.rank ?? ""} aria-label="Rank" className={select} key={`r-${filter.rank}`}>
+          <option value="">Any rank</option>
+          {ranks.map((r) => (
+            <option key={r.rankName}>{r.rankName}</option>
+          ))}
+        </select>
+        <Button type="submit" variant="secondary">
+          Filter
+        </Button>
+        {filtered && (
+          <Link href="/roster" className="inline-link ml-1">
+            Clear
+          </Link>
+        )}
+      </Form>
+
+      {characters.length === 0 ? (
+        <EmptyState title={filtered ? "No characters match" : "Nobody has been approved yet"}>{filtered ? "Try a shorter name, or clear the filters." : "The first approved character takes the top spot."}</EmptyState>
+      ) : (
+        <ol className="space-y-1.5">
+          {characters.map((c, i) => (
+            <li key={c.id} className="relative flex items-center gap-4 overflow-hidden rounded-md bg-card pr-4 transition-colors focus-within:bg-accent hover:bg-accent sm:gap-6 sm:pr-6">
+              {!filtered && <span className="num w-9 shrink-0 text-right text-2xl font-extrabold text-muted-foreground sm:w-14 sm:text-3xl">{i + 1}</span>}
+              <Portrait src={c.portraitUrl} name={c.name} loadout={toLoadout(c.cosmetics)} className="w-16 rounded-none sm:w-20" sizes="80px" />
+              <div className="min-w-0 flex-1 py-3">
+                <Link href={`/characters/${c.id}`} className="text-2xl leading-none font-extrabold [font-stretch:78%] outline-none after:absolute after:inset-0 after:rounded-md focus-visible:after:ring-3 focus-visible:after:ring-ring focus-visible:after:ring-inset sm:text-3xl">
+                  {c.alias || c.name}
+                </Link>
+                <p className="mt-1 text-sm text-muted-foreground sm:text-[0.9375rem]">
+                  {c.alias && `${c.name}. `}Played by {c.user.username}
+                </p>
+              </div>
+              {c.membership && (
+                <span className="hidden w-48 items-center gap-2 text-sm text-muted-foreground lg:flex">
+                  <span className="size-2.5 shrink-0 rounded-[2px]" style={{ background: c.membership.faction.color }} aria-hidden />
+                  {c.membership.faction.name}
+                </span>
+              )}
+              {c.stats && (
+                <>
+                  <StatStrip stats={c.stats} scale={scale} className="hidden h-11 md:flex" />
+                  <span className="hidden w-36 sm:block">
+                    <RankBadge rank={c.stats.rank} />
+                  </span>
+                  <span className="num w-12 text-right text-2xl font-extrabold sm:text-3xl">{c.stats.total}</span>
+                </>
+              )}
+            </li>
+          ))}
+        </ol>
+      )}
+    </div>
+  );
+}

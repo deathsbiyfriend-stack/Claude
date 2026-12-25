@@ -1,0 +1,220 @@
+import { ApiError } from "./api";
+import { pickStats, type StatBlock } from "./attributes";
+import { toAbilitySpecs } from "./combat";
+import { db, type Tx } from "./db";
+import { getRanks } from "./economy";
+import { queueChanged } from "./notify";
+import { isMod, type Viewer } from "./roles";
+import type { characterSchema } from "./schemas";
+import { attributeCeiling, calculateTotal, getNextRank, getRank, maxEnergy, maxHp, type Rank } from "./stats";
+import type { z } from "zod";
+import { ATTRIBUTE_KEYS, ATTRIBUTES } from "./attributes";
+import type { Attribute } from "../generated/prisma/enums";
+import type { Prisma } from "../generated/prisma/client";
+
+type CharacterData = z.output<typeof characterSchema>;
+
+const sheetInclude = {
+  user: { select: { id: true, username: true, avatarUrl: true } },
+  stats: true,
+  abilities: { orderBy: { type: "asc" } },
+  cosmetics: { include: { item: true } },
+  membership: { include: { faction: true } },
+} satisfies Prisma.CharacterInclude;
+
+export type CharacterSheet = NonNullable<Awaited<ReturnType<typeof getCharacter>>>;
+
+/** Unapproved characters are visible only to their player and to moderators. */
+export async function getCharacter(id: string, viewer: Pick<Viewer, "id" | "role"> | null) {
+  const character = await db.character.findUnique({ where: { id }, include: sheetInclude });
+  if (!character?.stats) return null;
+  const mine = character.userId === viewer?.id;
+  if (!character.approved && !mine && !isMod(viewer)) return null;
+
+  const [ranks, wins, fights, place] = await Promise.all([
+    getRanks(),
+    db.encounter.count({ where: { winnerId: id, status: "ENDED" } }),
+    db.encounter.count({ where: { status: "ENDED", winnerId: { not: null }, combatants: { some: { characterId: id } } } }),
+    character.approved ? db.characterStats.count({ where: { total: { gt: character.stats.total }, character: { approved: true } } }) : null,
+  ]);
+  const stats = pickStats(character.stats);
+  const rank = getRank(character.stats.total, ranks);
+  const { modComment, ...rest } = character;
+  return {
+    ...rest,
+    modComment: mine || isMod(viewer) ? modComment : null,
+    stats: { ...stats, total: character.stats.total, rank: rank.rankName },
+    rank,
+    nextRank: getNextRank(character.stats.total, ranks),
+    hp: maxHp(stats, rank),
+    energyPool: maxEnergy(stats, toAbilitySpecs(character.abilities)),
+    record: { wins, losses: fights - wins },
+    place: place === null ? null : place + 1,
+    mine,
+  };
+}
+
+export const rosterSelect = {
+  id: true,
+  name: true,
+  alias: true,
+  species: true,
+  portraitUrl: true,
+  user: { select: { username: true } },
+  stats: true,
+  membership: { select: { faction: { select: { slug: true, name: true, color: true } } } },
+  cosmetics: { select: { type: true, item: { select: { design: true } } } },
+} satisfies Prisma.CharacterSelect;
+export type RosterCharacter = Prisma.CharacterGetPayload<{ select: typeof rosterSelect }>;
+
+export async function listRoster(filter: { q?: string; faction?: string; rank?: string; take?: number } = {}): Promise<RosterCharacter[]> {
+  return db.character.findMany({
+    where: {
+      approved: true,
+      membership: filter.faction ? { faction: { slug: filter.faction } } : undefined,
+      stats: filter.rank ? { rank: filter.rank } : undefined,
+      OR: filter.q ? [{ name: { contains: filter.q, mode: "insensitive" } }, { alias: { contains: filter.q, mode: "insensitive" } }, { user: { username: { contains: filter.q, mode: "insensitive" } } }] : undefined,
+    },
+    orderBy: [{ stats: { total: "desc" } }, { name: "asc" }],
+    take: filter.take ?? 200,
+    select: rosterSelect,
+  });
+}
+
+/** The most points a sheet may hold: the first rank's cap, or what the character has already earned. */
+export function pointCap(ranks: Rank[], earnedTotal = 0): number {
+  return Math.max(ranks[0].maxTotal ?? 9999, earnedTotal);
+}
+
+function checkStats(stats: StatBlock, cap: number, previous?: StatBlock) {
+  const total = calculateTotal(stats);
+  if (total > cap) throw new ApiError(422, `That is ${total} points. This character can have ${cap}.`, { stats: `${total - cap} points over the limit of ${cap}.` });
+  const ceiling = attributeCeiling(cap);
+  for (const key of ATTRIBUTE_KEYS) {
+    // Points bought in the shop may already be above the ceiling, and stay legal.
+    if (stats[key] > Math.max(ceiling, previous?.[key] ?? 0))
+      throw new ApiError(422, `${ATTRIBUTES[key].label} can be at most ${ceiling} for this character.`, { [`stats.${key}`]: `At most ${ceiling}.` });
+  }
+  return total;
+}
+
+const abilityRows = (input: CharacterData) =>
+  input.abilities.map((a) => ({
+    ...a,
+    attribute: a.attribute.toUpperCase() as Attribute,
+    // Only active abilities are paid for and wait on a cooldown.
+    cost: a.type === "ACTIVE" ? a.cost : 0,
+    cooldown: a.type === "ACTIVE" ? a.cooldown : 0,
+  }));
+
+async function ownedCosmetics(tx: Tx, userId: string, itemIds: string[]) {
+  if (itemIds.length === 0) return [];
+  const held = await tx.inventory.findMany({ where: { userId, itemId: { in: itemIds }, item: { cosmeticType: { in: ["OUTFIT", "EMBLEM", "WEAPON"] } } }, include: { item: true } });
+  if (held.length !== new Set(itemIds).size) throw new ApiError(422, "You can only equip cosmetics you own.");
+  const slots = new Set(held.map((h) => h.item.cosmeticType));
+  if (slots.size !== held.length) throw new ApiError(422, "Each slot holds one cosmetic.");
+  return held.map((h) => ({ itemId: h.itemId, type: h.item.cosmeticType! }));
+}
+
+export async function createCharacter(viewer: Viewer, input: CharacterData) {
+  const created = await db.$transaction(async (tx) => {
+    const ranks = await getRanks(tx);
+    const total = checkStats(input.stats, pointCap(ranks));
+    const waiting = await tx.character.count({ where: { userId: viewer.id, moderationStatus: "PENDING" } });
+    if (waiting >= 3) throw new ApiError(409, "You already have three characters waiting for review. Give the moderators a chance to catch up.");
+    return tx.character.create({
+      data: {
+        userId: viewer.id,
+        name: input.name,
+        alias: input.alias,
+        species: input.species,
+        backstory: input.backstory,
+        portraitUrl: input.portraitUrl,
+        stats: { create: { ...input.stats, total, rank: getRank(total, ranks).rankName } },
+        abilities: { create: abilityRows(input) },
+        cosmetics: { create: await ownedCosmetics(tx, viewer.id, input.cosmetics) },
+        membership: input.factionId ? { create: { factionId: input.factionId } } : undefined,
+      },
+    });
+  });
+  queueChanged();
+  return { id: created.id };
+}
+
+/** Any edit to the sheet sends it back to review, so an approved character cannot drift. */
+export async function updateCharacter(viewer: Viewer, id: string, input: CharacterData) {
+  await db.$transaction(async (tx) => {
+    const current = await tx.character.findUnique({ where: { id }, include: { stats: true, combatants: { where: { encounter: { status: { in: ["ACTIVE", "CHALLENGED"] } } }, take: 1 } } });
+    if (!current?.stats || current.userId !== viewer.id) throw new ApiError(404, "That character does not exist.");
+    if (current.combatants.length > 0) throw new ApiError(409, `${current.name} is in a fight. Finish it before changing the sheet.`);
+    const ranks = await getRanks(tx);
+    const total = checkStats(input.stats, pointCap(ranks, current.stats.total), pickStats(current.stats));
+
+    await tx.ability.deleteMany({ where: { characterId: id } });
+    await tx.characterCosmetic.deleteMany({ where: { characterId: id } });
+    await tx.factionMember.deleteMany({ where: { characterId: id } });
+    await tx.characterStats.update({ where: { characterId: id }, data: { ...input.stats, total, rank: getRank(total, ranks).rankName } });
+    await tx.character.update({
+      where: { id },
+      data: {
+        name: input.name,
+        alias: input.alias ?? null,
+        species: input.species ?? null,
+        backstory: input.backstory,
+        portraitUrl: input.portraitUrl,
+        approved: false,
+        moderationStatus: "PENDING",
+        modComment: null,
+        submittedAt: new Date(),
+        abilities: { create: abilityRows(input) },
+        cosmetics: { create: await ownedCosmetics(tx, viewer.id, input.cosmetics) },
+        membership: input.factionId ? { create: { factionId: input.factionId } } : undefined,
+      },
+    });
+  });
+  queueChanged();
+  return { id };
+}
+
+/** Deletes a character that has never been in play. One with posts is part of someone else's story. */
+export async function withdrawCharacter(viewer: Viewer, id: string) {
+  const character = await db.character.findUnique({ where: { id }, include: { _count: { select: { posts: true, combatants: true } } } });
+  if (!character || character.userId !== viewer.id) throw new ApiError(404, "That character does not exist.");
+  if (character._count.posts > 0 || character._count.combatants > 0) throw new ApiError(409, `${character.name} has already appeared in threads, so they cannot be deleted.`);
+  await db.character.delete({ where: { id } });
+  queueChanged();
+}
+
+export async function equipCosmetic(viewer: Viewer, characterId: string, itemId: string, equipped: boolean) {
+  return db.$transaction(async (tx) => {
+    const character = await tx.character.findFirst({ where: { id: characterId, userId: viewer.id }, select: { id: true } });
+    if (!character) throw new ApiError(404, "That character does not exist.");
+    const [cosmetic] = await ownedCosmetics(tx, viewer.id, [itemId]);
+    await tx.characterCosmetic.deleteMany({ where: { characterId, type: cosmetic.type } });
+    if (equipped) await tx.characterCosmetic.create({ data: { characterId, ...cosmetic } });
+    return { slot: cosmetic.type, equipped };
+  });
+}
+
+export async function setFaction(viewer: Viewer, characterId: string, factionId: string | null) {
+  const character = await db.character.findFirst({ where: { id: characterId, userId: viewer.id } });
+  if (!character) throw new ApiError(404, "That character does not exist.");
+  if (!character.approved) throw new ApiError(409, `${character.name} has to be approved first.`);
+  if (factionId && !(await db.faction.findUnique({ where: { id: factionId } }))) throw new ApiError(404, "That faction does not exist.");
+  await db.$transaction([
+    db.factionMember.deleteMany({ where: { characterId } }),
+    ...(factionId ? [db.factionMember.create({ data: { characterId, factionId } })] : []),
+  ]);
+}
+
+/** The choices the character form offers: cosmetics this player owns, and every faction. */
+export async function characterFormData(userId: string) {
+  const [inventory, factions] = await Promise.all([
+    db.inventory.findMany({ where: { userId, item: { cosmeticType: { in: ["OUTFIT", "EMBLEM", "WEAPON"] } } }, include: { item: true }, orderBy: { createdAt: "asc" } }),
+    db.faction.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true, motto: true } }),
+  ]);
+  return {
+    owned: inventory.map((i) => ({ id: i.itemId, name: i.item.name, type: i.item.cosmeticType as "OUTFIT" | "EMBLEM" | "WEAPON", design: i.item.design as Record<string, string> })),
+    factions,
+  };
+}

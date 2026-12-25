@@ -1,0 +1,53 @@
+import { db } from "./db";
+
+const PAGE = 50;
+
+export async function getQueue() {
+  const [characters, posts, codex, totals] = await Promise.all([
+    db.character.findMany({
+      where: { moderationStatus: "PENDING" },
+      orderBy: { submittedAt: "asc" },
+      take: PAGE,
+      include: { user: { select: { id: true, username: true } }, stats: true, abilities: { orderBy: { type: "asc" } }, membership: { include: { faction: { select: { name: true } } } } },
+    }),
+    db.post.findMany({
+      where: { moderationStatus: "PENDING" },
+      orderBy: { createdAt: "asc" },
+      take: PAGE,
+      include: { author: { select: { id: true, username: true } }, character: { select: { id: true, name: true, alias: true, portraitUrl: true } }, thread: { select: { id: true, title: true, category: true } } },
+    }),
+    db.codexEntry.findMany({
+      where: { moderationStatus: "PENDING" },
+      orderBy: { createdAt: "asc" },
+      take: PAGE,
+      select: { id: true, title: true, category: true, summary: true, imageUrl: true, sourceUrl: true, createdAt: true, importedBy: { select: { id: true, username: true } } },
+    }),
+    Promise.all([
+      db.character.count({ where: { moderationStatus: "PENDING" } }),
+      db.post.count({ where: { moderationStatus: "PENDING" } }),
+      db.codexEntry.count({ where: { moderationStatus: "PENDING" } }),
+    ]),
+  ]);
+  return { characters, posts, codex, totals: { characters: totals[0], posts: totals[1], codex: totals[2] } };
+}
+export type Queue = Awaited<ReturnType<typeof getQueue>>;
+
+/** The latest actions, each with the name and address of what it was done to. Deleted targets have neither. */
+export async function getModerationLog(take = 60) {
+  const actions = await db.moderationAction.findMany({ orderBy: { createdAt: "desc" }, take, include: { moderator: { select: { username: true } } } });
+  const ids = (type: string) => actions.filter((a) => a.targetType === type).map((a) => a.targetId);
+  const [characters, posts, threads, codex] = await Promise.all([
+    db.character.findMany({ where: { id: { in: ids("CHARACTER") } }, select: { id: true, name: true, alias: true } }),
+    db.post.findMany({ where: { id: { in: ids("POST") } }, select: { id: true, author: { select: { username: true } }, thread: { select: { id: true, title: true } } } }),
+    db.thread.findMany({ where: { id: { in: ids("THREAD") } }, select: { id: true, title: true } }),
+    db.codexEntry.findMany({ where: { id: { in: ids("CODEX") } }, select: { id: true, title: true } }),
+  ]);
+  const targets = new Map<string, { title: string; href: string }>([
+    ...characters.map((c) => [c.id, { title: c.alias || c.name, href: `/characters/${c.id}` }] as const),
+    ...posts.map((p) => [p.id, { title: `${p.author.username} in “${p.thread.title}”`, href: `/threads/${p.thread.id}#post-${p.id}` }] as const),
+    ...threads.map((t) => [t.id, { title: t.title, href: `/threads/${t.id}` }] as const),
+    ...codex.map((c) => [c.id, { title: c.title, href: `/codex/${c.id}` }] as const),
+  ]);
+  return actions.map((a) => ({ id: a.id, action: a.action, targetType: a.targetType, comment: a.comment, createdAt: a.createdAt, moderator: a.moderator.username, target: targets.get(a.targetId) ?? null }));
+}
+export type LogEntry = Awaited<ReturnType<typeof getModerationLog>>[number];

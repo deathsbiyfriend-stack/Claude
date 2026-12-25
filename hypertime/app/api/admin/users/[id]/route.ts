@@ -1,0 +1,24 @@
+import { z } from "zod";
+import { ApiError, readBody, route, uuidOr404 } from "@/lib/api";
+import { db } from "@/lib/db";
+import { notify } from "@/lib/notify";
+import { requireAdmin } from "@/lib/viewer";
+
+const schema = z.object({ role: z.enum(["USER", "MODERATOR", "ADMIN"]).optional(), grant: z.number().int().min(-100_000).max(100_000).optional() });
+
+export const PATCH = route<RouteContext<"/api/admin/users/[id]">>(async (req, { params }) => {
+  const viewer = await requireAdmin();
+  const id = uuidOr404((await params).id);
+  const { role, grant } = await readBody(req, schema);
+  if (role) {
+    // Otherwise the last admin could lock everyone out, themselves included.
+    if (id === viewer.id) throw new ApiError(409, "You cannot change your own role. Ask another admin.");
+    await db.user.update({ where: { id }, data: { role } });
+  }
+  if (grant) {
+    const { count } = await db.user.updateMany({ where: { id, coins: { gte: -grant } }, data: { coins: { increment: grant } } });
+    if (count === 0) throw new ApiError(409, "That would take their balance below zero.");
+    await db.coinTransaction.create({ data: { userId: id, amount: grant, reason: `Adjusted by ${viewer.username}` } });
+    await notify(id, { type: "COINS", title: grant > 0 ? `You were given ${grant} coins` : `${-grant} coins were removed`, body: `By ${viewer.username}.`, href: "/shop" });
+  }
+});

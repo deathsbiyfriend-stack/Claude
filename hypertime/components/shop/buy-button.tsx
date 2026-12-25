@@ -1,0 +1,80 @@
+"use client";
+import { AnimatePresence, motion } from "framer-motion";
+import { Check } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
+import { toast } from "sonner";
+import { api, errorMessage } from "@/lib/client";
+import { cn } from "@/lib/utils";
+import { Coin } from "../coins";
+
+type Phase = "idle" | "buying" | "bought";
+export type BuyResult = { coins: number; item: { name: string }; upgraded: { name: string; attribute: string; from: number; to: number; rankBefore: string; rankAfter: string } | null };
+
+/** The price is the button. It gives, spins, then lands on a tick. */
+export function BuyButton({ item, coins, body, onBought, onOpen, className }: { item: { id: string; name: string; cost: number }; coins: number; body?: object; onBought?: (result: BuyResult) => void; onOpen?: () => void; className?: string }) {
+  const router = useRouter();
+  const [phase, setPhase] = useState<Phase>("idle");
+  const short = item.cost - coins;
+  useEffect(() => {
+    if (phase !== "bought") return;
+    const timer = setTimeout(() => setPhase("idle"), 1600);
+    return () => clearTimeout(timer);
+  }, [phase]);
+
+  const buy = async () => {
+    if (onOpen) return onOpen();
+    if (phase !== "idle") return;
+    setPhase("buying");
+    try {
+      const result = await api<BuyResult>("/api/shop/buy", { json: { itemId: item.id, ...body } });
+      setPhase("bought");
+      toast.success(result.upgraded ? `${result.upgraded.name}: ${result.upgraded.from} to ${result.upgraded.to} ${result.upgraded.attribute}` : `${result.item.name} is yours`, {
+        description: `${result.coins} coins left`,
+      });
+      onBought?.(result);
+      router.refresh();
+    } catch (e) {
+      setPhase("idle");
+      toast.error(errorMessage(e));
+    }
+  };
+
+  return (
+    <motion.button
+      type="button"
+      onClick={buy}
+      disabled={short > 0}
+      aria-label={short > 0 ? `${item.name} costs ${item.cost} coins. You need ${short} more.` : `Buy ${item.name} for ${item.cost} coins`}
+      whileHover={{ y: -2 }}
+      whileTap={{ scale: 0.94, y: 1 }}
+      transition={{ type: "spring", stiffness: 500, damping: 22 }}
+      className={cn(
+        "relative inline-flex h-10 min-w-28 items-center justify-center overflow-hidden rounded-md bg-gold px-4 font-bold text-[#0b1437] outline-none focus-visible:ring-3 focus-visible:ring-ring/60 disabled:pointer-events-none disabled:bg-muted disabled:text-muted-foreground",
+        className,
+      )}
+    >
+      <motion.span className="absolute inset-0 bg-[#45d17f]" initial={false} animate={{ scaleX: phase === "bought" ? 1 : 0 }} style={{ originX: 0 }} transition={{ duration: 0.25 }} />
+      <AnimatePresence mode="popLayout" initial={false}>
+        <motion.span key={phase} className="relative flex items-center gap-2" initial={{ y: 18, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: -18, opacity: 0 }} transition={{ duration: 0.18 }}>
+          {phase === "bought" ? (
+            <>
+              <Check className="size-4.5" strokeWidth={3} aria-hidden /> Bought
+            </>
+          ) : phase === "buying" ? (
+            <motion.span animate={{ rotateY: 360 }} transition={{ duration: 0.6, repeat: Infinity, ease: "linear" }} className="flex">
+              <Coin className="size-6" />
+            </motion.span>
+          ) : short > 0 ? (
+            <span className="num">{short} short</span>
+          ) : (
+            <>
+              <Coin />
+              <span className="num">{item.cost}</span>
+            </>
+          )}
+        </motion.span>
+      </AnimatePresence>
+    </motion.button>
+  );
+}

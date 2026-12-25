@@ -1,0 +1,263 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --font-sans: "Archivo Variable", system-ui, sans-serif;
+  --font-heading: "Archivo Variable", system-ui, sans-serif;
+  --font-prose: "Literata Variable", Georgia, serif;
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-well: var(--well);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  --color-field: var(--field);
+  --color-link: var(--link);
+  --color-gold: var(--gold);
+  --color-gold-ink: var(--gold-ink);
+  --color-crimson: var(--crimson);
+  --color-crimson-ink: var(--crimson-ink);
+  --color-good: var(--good);
+
+  --radius-sm: 2px;
+  --radius-md: 3px;
+  --radius-lg: 4px;
+  --radius-xl: 6px;
+
+  --breakpoint-xs: 26rem;
+}
+
+/* Daily edition: white stock and bullet blue. */
+:root {
+  color-scheme: light;
+  --background: #e6edfb;
+  --well: #d6e0f6;
+  --foreground: #0b1437;
+  --card: #ffffff;
+  --card-foreground: #0b1437;
+  --popover: #ffffff;
+  --popover-foreground: #0b1437;
+  --primary: #1a63d8;
+  --primary-foreground: #ffffff;
+  --secondary: #d9e4fb;
+  --secondary-foreground: #0b1437;
+  --muted: #edf2fc;
+  --muted-foreground: #4a5680;
+  --accent: #dfe8fb;
+  --accent-foreground: #0b1437;
+  --destructive: #b8142e;
+  --border: rgb(18 40 112 / 0.16);
+  --input: rgb(18 40 112 / 0.36);
+  --field: #ffffff;
+  --ring: #1a63d8;
+  --link: #1450b8;
+  --gold: #ffc629;
+  --gold-ink: #7a5300;
+  --crimson: #d6203a;
+  --crimson-ink: #b8142e;
+  --good: #0b6e39;
+  --mannequin: #a9b8e0;
+  --mannequin-suit: #6f83bd;
+}
+
+/* Night edition: navy, the default. */
+.dark {
+  color-scheme: dark;
+  --background: #0b1438;
+  --well: #070d28;
+  --foreground: #eef2ff;
+  --card: #121d4b;
+  --card-foreground: #eef2ff;
+  --popover: #172357;
+  --popover-foreground: #eef2ff;
+  --primary: #1d6ae5;
+  --primary-foreground: #ffffff;
+  --secondary: #213072;
+  --secondary-foreground: #eef2ff;
+  --muted: #18245a;
+  --muted-foreground: #a9b6e3;
+  --accent: #213072;
+  --accent-foreground: #eef2ff;
+  --destructive: #ff8494;
+  --border: rgb(150 176 255 / 0.18);
+  --input: rgb(150 176 255 / 0.36);
+  --field: #0a1236;
+  --ring: #7fb0ff;
+  --link: #93bbff;
+  --gold: #ffc629;
+  --gold-ink: #ffcf4d;
+  --crimson: #d6203a;
+  --crimson-ink: #ff8494;
+  --good: #58dc93;
+  --mannequin: #6d80c4;
+  --mannequin-suit: #34458c;
+}
+
+@keyframes eq {
+  from { transform: scaleY(0.25); }
+  to { transform: scaleY(1); }
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/60;
+  }
+  html {
+    @apply font-sans;
+    scroll-padding-top: 5.5rem;
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    @apply bg-background text-foreground;
+    font-size: 0.9375rem;
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+  }
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-stretch: 78%;
+    font-weight: 800;
+    line-height: 1.08;
+    text-wrap: balance;
+  }
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  summary,
+  select {
+    cursor: pointer;
+  }
+  ::selection {
+    background: var(--gold);
+    color: #0b1437;
+  }
+}
+
+@layer components {
+  .page {
+    @apply mx-auto w-full max-w-[1240px] px-4 sm:px-6;
+  }
+  .display {
+    font-stretch: 68%;
+    font-weight: 850;
+    letter-spacing: -0.012em;
+    line-height: 0.94;
+  }
+  .num {
+    font-variant-numeric: tabular-nums;
+    font-stretch: 84%;
+  }
+  .inline-link {
+    @apply text-link underline decoration-link/40 underline-offset-[3px] hover:decoration-link;
+  }
+
+  /* The falling diagonal from the World's Finest cover. Used on art, never on text or controls. */
+  .cut-right {
+    clip-path: polygon(0 0, calc(100% - 2.25rem) 0, 100% 100%, 0 100%);
+  }
+  .cut-panel {
+    clip-path: polygon(0 0, 100% 0, 100% 100%, 34% 100%);
+  }
+
+  /* Story text. Longer lines and a book face, because threads are read, not scanned. */
+  .story {
+    @apply font-prose;
+    font-size: 1.0625rem;
+    line-height: 1.72;
+    max-width: 68ch;
+    overflow-wrap: anywhere;
+  }
+  .story > * + * {
+    margin-top: 1em;
+  }
+  .story :is(h1, h2, h3, h4, h5, h6) {
+    @apply font-sans;
+    font-weight: 750;
+    font-stretch: 84%;
+    line-height: 1.2;
+    margin-top: 1.7em;
+  }
+  .story h1, .story h2 { font-size: 1.5rem; }
+  .story h3 { font-size: 1.22rem; }
+  .story :is(h4, h5, h6) { font-size: 1.05rem; }
+  .story > :first-child { margin-top: 0; }
+  .story a { @apply text-link; text-decoration: underline; text-underline-offset: 3px; }
+  .story :is(ul, ol) { padding-left: 1.4em; }
+  .story ul { list-style: disc; }
+  .story ol { list-style: decimal; }
+  .story li + li { margin-top: 0.35em; }
+  .story blockquote {
+    font-size: 1.15em;
+    font-style: italic;
+    padding-inline: 1.25em;
+    @apply text-muted-foreground;
+  }
+  .story hr { width: 5rem; margin-block: 1.8em; border-top: 2px solid var(--border); }
+  .story code { font-size: 0.9em; padding: 0.1em 0.35em; border-radius: 3px; @apply bg-muted; }
+  .story pre { overflow-x: auto; padding: 0.9em 1em; @apply bg-muted; }
+  .story table { display: block; overflow-x: auto; font-size: 0.95em; }
+  .story :is(th, td) { padding: 0.35em 0.8em 0.35em 0; text-align: left; border-bottom: 1px solid var(--border); }
+  .story.compact { font-size: 0.97rem; line-height: 1.6; }
+}
+
+/* The account setting wins over the system one in both directions: "reduced" always reduces. */
+html[data-motion="reduced"] *,
+html[data-motion="reduced"] *::before,
+html[data-motion="reduced"] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* react-modern-audio-player, dressed for the dock. */
+.rmap-player-provider {
+  --rm-audio-player-text-color: var(--foreground) !important;
+  --rm-audio-player-interface-container: var(--popover) !important;
+  --rm-audio-player-shadow: 0 0 0 !important;
+  --rm-audio-player-volume-background: var(--muted) !important;
+  --rm-audio-player-volume-panel-background: var(--popover) !important;
+  --rm-audio-player-volume-panel-border: var(--border) !important;
+  --rm-audio-player-volume-thumb: var(--gold) !important;
+  --rm-audio-player-volume-fill: var(--gold) !important;
+  --rm-audio-player-volume-track: var(--input) !important;
+  --rm-audio-player-track-current-time: var(--gold-ink) !important;
+  --rm-audio-player-track-duration: var(--muted-foreground) !important;
+  --rm-audio-player-progress-bar: var(--gold) !important;
+  --rm-audio-player-progress-bar-background: var(--input) !important;
+  --rm-audio-player-tooltip-background: var(--popover) !important;
+  --rm-audio-player-waveform-cursor: var(--foreground) !important;
+  --rm-audio-player-sortable-list: var(--popover) !important;
+  --rm-audio-player-sortable-list-button-active: var(--link) !important;
+  --rm-audio-player-selected-list-item-background: var(--accent) !important;
+  font-family: inherit !important;
+}

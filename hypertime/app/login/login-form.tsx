@@ -1,0 +1,32 @@
+"use client";
+import Link from "next/link";
+import { useActionState } from "react";
+import { signInAction } from "@/app/actions";
+import { Field, FormError } from "@/components/field";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+
+export function LoginForm({ next }: { next: string }) {
+  const [state, action, pending] = useActionState(signInAction, { error: null, email: "" });
+  return (
+    <form action={action} className="space-y-5">
+      <input type="hidden" name="next" value={next} />
+      <Field id="email" label="Email">
+        <Input id="email" name="email" type="email" autoComplete="email" required defaultValue={state.email} />
+      </Field>
+      <Field id="password" label="Password">
+        <Input id="password" name="password" type="password" autoComplete="current-password" required />
+      </Field>
+      <FormError>{state.error}</FormError>
+      <Button type="submit" size="lg" className="w-full" disabled={pending}>
+        {pending ? "Signing in" : "Sign in"}
+      </Button>
+      <p className="text-muted-foreground">
+        New here?{" "}
+        <Link className="inline-link" href={next ? `/register?next=${encodeURIComponent(next)}` : "/register"}>
+          Create an account
+        </Link>
+      </p>
+    </form>
+  );
+}

@@ -1,0 +1,110 @@
+import { ApiError } from "./api";
+import { pickStats, type AttributeKey, type StatBlock } from "./attributes";
+import { db, type Tx } from "./db";
+import { getIO, rooms } from "./realtime";
+import type { Sheet } from "./sheet-diff";
+import { calculateTotal, getNextRank, getRank, raiseToTotal, type Rank } from "./stats";
+
+export const REWARDS = { characterApproved: 50, postApproved: 5, threadMilestone: 20, moderationAction: 1 } as const;
+export const MILESTONE_REPLIES = 10;
+
+/**
+ * Adds coins and writes the ledger row in one step. `dedupeKey` is unique in the database, so the
+ * same event can never pay twice, even if two moderators approve at the same moment.
+ */
+export async function award(userId: string, amount: number, reason: string, dedupeKey: string): Promise<boolean> {
+  const paid = await db.$transaction(async (tx) => {
+    const { count } = await tx.coinTransaction.createMany({ data: [{ userId, amount, reason, dedupeKey }], skipDuplicates: true });
+    if (count === 0) return false;
+    await tx.user.update({ where: { id: userId }, data: { coins: { increment: amount } } });
+    return true;
+  });
+  if (paid) getIO()?.to(rooms.user(userId)).emit("coins:changed");
+  return paid;
+}
+
+export async function getRanks(tx: Tx | typeof db = db): Promise<Rank[]> {
+  return tx.rankThreshold.findMany({ orderBy: { order: "asc" } });
+}
+
+export async function saveStats(tx: Tx, characterId: string, stats: StatBlock, ranks: Rank[]) {
+  const total = calculateTotal(stats);
+  // Bought points are not an edit, so the last reviewed sheet moves with them.
+  const character = await tx.character.findUnique({ where: { id: characterId }, select: { reviewedSheet: true } });
+  const sheet = character?.reviewedSheet as Sheet | null | undefined;
+  if (sheet) await tx.character.update({ where: { id: characterId }, data: { reviewedSheet: { ...sheet, stats } } });
+  return tx.characterStats.update({ where: { characterId }, data: { ...stats, total, rank: getRank(total, ranks).rankName } });
+}
+
+/** The character, if it is this user's, approved, and not in the middle of a fight. */
+async function upgradeable(tx: Tx, userId: string, characterId: string) {
+  const character = await tx.character.findFirst({
+    where: { id: characterId, userId },
+    include: { stats: true, combatants: { where: { encounter: { status: "ACTIVE" } }, take: 1 } },
+  });
+  if (!character?.stats) throw new ApiError(404, "Choose one of your characters.");
+  if (!character.approved) throw new ApiError(409, `${character.name} has to be approved before you can upgrade them.`);
+  if (character.combatants.length > 0) throw new ApiError(409, `${character.name} is in a fight. Finish it before upgrading.`);
+  return { character, stats: character.stats };
+}
+
+export async function buyItem(userId: string, input: { itemId: string; characterId?: string | null; attribute?: AttributeKey | null }) {
+  return db.$transaction(async (tx) => {
+    const item = await tx.shopItem.findUnique({ where: { id: input.itemId } });
+    if (!item || !item.available) throw new ApiError(404, "That item is not for sale.");
+
+    if (item.type === "COSMETIC") {
+      const owned = await tx.inventory.findUnique({ where: { userId_itemId: { userId, itemId: item.id } } });
+      if (owned) throw new ApiError(409, `You already own ${item.name}.`);
+    }
+
+    // The balance check and the deduction are one statement, so two quick clicks cannot overspend.
+    const { count } = await tx.user.updateMany({ where: { id: userId, coins: { gte: item.cost } }, data: { coins: { decrement: item.cost } } });
+    if (count === 0) {
+      const { coins } = await tx.user.findUniqueOrThrow({ where: { id: userId }, select: { coins: true } });
+      throw new ApiError(409, `${item.name} costs ${item.cost} coins and you have ${coins}.`);
+    }
+    await tx.coinTransaction.create({ data: { userId, amount: -item.cost, reason: `Bought ${item.name}` } });
+
+    let upgraded: { name: string; attribute: AttributeKey; from: number; to: number; rankBefore: string; rankAfter: string } | null = null;
+    if (item.type === "ATTRIBUTE_UP") {
+      if (!input.characterId || !input.attribute) throw new ApiError(422, "Choose a character and an attribute.");
+      const { character, stats } = await upgradeable(tx, userId, input.characterId);
+      const next = pickStats(stats);
+      next[input.attribute] += item.value;
+      const saved = await saveStats(tx, character.id, next, await getRanks(tx));
+      upgraded = { name: character.name, attribute: input.attribute, from: stats[input.attribute], to: next[input.attribute], rankBefore: stats.rank, rankAfter: saved.rank };
+    } else {
+      await tx.inventory.upsert({
+        where: { userId_itemId: { userId, itemId: item.id } },
+        create: { userId, itemId: item.id },
+        update: { quantity: { increment: 1 } },
+      });
+    }
+
+    const { coins } = await tx.user.findUniqueOrThrow({ where: { id: userId }, select: { coins: true } });
+    return { coins, item: { id: item.id, name: item.name, type: item.type }, upgraded };
+  });
+}
+
+/** Spends one rank token: the character's build is scaled up to the first point of the next rank. */
+export async function applyRankToken(userId: string, itemId: string, characterId: string) {
+  return db.$transaction(async (tx) => {
+    const { character, stats } = await upgradeable(tx, userId, characterId);
+    const ranks = await getRanks(tx);
+    const before = pickStats(stats);
+    const next = getNextRank(calculateTotal(before), ranks);
+    if (!next) throw new ApiError(409, `${character.name} already holds the highest rank.`);
+
+    const { count } = await tx.inventory.updateMany({
+      where: { userId, itemId, quantity: { gte: 1 }, item: { type: "RANK_UP" } },
+      data: { quantity: { decrement: 1 } },
+    });
+    if (count === 0) throw new ApiError(409, "You do not have a rank token.");
+    await tx.inventory.deleteMany({ where: { userId, itemId, quantity: { lte: 0 } } });
+
+    const after = raiseToTotal(before, next.minTotal);
+    await saveStats(tx, character.id, after, ranks);
+    return { character: { id: character.id, name: character.name }, before, after, rankBefore: stats.rank, rankAfter: next.rankName };
+  });
+}

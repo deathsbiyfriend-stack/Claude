@@ -1,0 +1,208 @@
+import type { Metadata } from "next";
+import Image from "next/image";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { cache } from "react";
+import { BLUR, Portrait, UserAvatar } from "@/components/avatar";
+import { Coin } from "@/components/coins";
+import { CosmeticPreview, toLoadout } from "@/components/cosmetics";
+import { EmptyState, StatusTag } from "@/components/page-header";
+import { ProfileSong } from "@/components/profile-song";
+import { RankBadge } from "@/components/rank-badge";
+import { BannerButton } from "@/components/shop/banner-button";
+import { StatStrip } from "@/components/stat-panels";
+import { TimeAgo } from "@/components/time-ago";
+import { Button } from "@/components/ui/button";
+import { ATTRIBUTE_KEYS } from "@/lib/attributes";
+import { getProfile } from "@/lib/profile";
+import { getViewer } from "@/lib/viewer";
+
+const load = cache(async (username: string) => getProfile(decodeURIComponent(username), await getViewer()));
+
+export async function generateMetadata({ params }: PageProps<"/u/[username]">): Promise<Metadata> {
+  const user = await load((await params).username);
+  return user ? { title: user.username } : {};
+}
+
+const ROLE = { USER: null, MODERATOR: "Moderator", ADMIN: "Admin" };
+
+export default async function ProfilePage({ params }: PageProps<"/u/[username]">) {
+  const user = await load((await params).username);
+  if (!user) notFound();
+  const scale = Math.max(40, ...user.characters.flatMap((c) => (c.stats ? ATTRIBUTE_KEYS.map((k) => c.stats![k]) : [])));
+  const joined = new Intl.DateTimeFormat("en", { month: "long", year: "numeric" }).format(user.createdAt);
+
+  return (
+    <>
+      <div className={`relative overflow-hidden bg-well ${user.banner ? "h-44 sm:h-72" : "h-24 sm:h-28"}`}>
+        {user.banner && <Image src={user.banner.art} alt="" fill preload quality={88} sizes="100vw" placeholder="blur" blurDataURL={BLUR} className="object-cover" style={{ objectPosition: user.banner.position }} />}
+      </div>
+      <div className="page pb-16">
+        <div className="relative -mt-14 flex flex-wrap items-end gap-x-6 gap-y-4 sm:-mt-16">
+          <UserAvatar user={user} size={136} className="ring-6 ring-background" />
+          <div className="min-w-0 flex-1 basis-72 pb-1">
+            <h1 className="display text-4xl [overflow-wrap:anywhere] sm:text-6xl">{user.username}</h1>
+            <p className="mt-2 text-muted-foreground">
+              {ROLE[user.role] && <span className="font-bold text-gold-ink">{ROLE[user.role]}. </span>}
+              Joined {joined}
+            </p>
+          </div>
+          <dl className="flex items-end gap-8 pb-1">
+            <div>
+              <dt className="text-sm text-muted-foreground">Posts</dt>
+              <dd className="num text-3xl leading-none font-extrabold">{user._count.posts}</dd>
+            </div>
+            <div>
+              <dt className="text-sm text-muted-foreground">Coins</dt>
+              <dd className="flex items-center gap-1.5 text-3xl leading-none font-extrabold">
+                <Coin className="size-6" />
+                <span className="num">{user.coins}</span>
+              </dd>
+            </div>
+          </dl>
+          {user.mine && (
+            <Button asChild variant="outline" className="mb-1">
+              <Link href="/settings">Edit profile</Link>
+            </Button>
+          )}
+        </div>
+
+        <div className="mt-10 grid gap-x-14 gap-y-12 lg:grid-cols-[minmax(0,1fr)_21rem]">
+          <div className="min-w-0 space-y-12">
+            {user.bio && <p className="max-w-[62ch] font-prose text-lg leading-relaxed whitespace-pre-line">{user.bio}</p>}
+            <section>
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+                <h2 className="text-3xl">Characters</h2>
+                {user.mine && (
+                  <Button asChild variant="gold">
+                    <Link href="/characters/new">New character</Link>
+                  </Button>
+                )}
+              </div>
+              {user.characters.length === 0 ? (
+                <EmptyState title={user.mine ? "You have no characters yet" : "No approved characters yet"}>{user.mine ? "Create one to post in character, join a faction and fight." : undefined}</EmptyState>
+              ) : (
+                <ul className="space-y-1.5">
+                  {user.characters.map((c) => (
+                    <li key={c.id} className="group relative flex overflow-hidden rounded-md bg-card transition-colors focus-within:bg-accent hover:bg-accent">
+                      <Portrait src={c.portraitUrl} name={c.name} loadout={toLoadout(c.cosmetics)} className="w-24 shrink-0 rounded-none sm:w-28" sizes="112px" />
+                      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-8 gap-y-3 p-4 sm:px-6">
+                        <div className="min-w-0 flex-1 basis-52">
+                          <h3 className="text-2xl leading-tight [overflow-wrap:anywhere]">
+                            <Link href={`/characters/${c.id}`} className="outline-none after:absolute after:inset-0 after:rounded-md focus-visible:after:ring-3 focus-visible:after:ring-ring focus-visible:after:ring-inset">
+                              {c.alias || c.name}
+                            </Link>
+                          </h3>
+                          {c.alias && <p className="text-muted-foreground">{c.name}</p>}
+                          {!c.approved && (
+                            <div className="mt-2 space-y-1.5">
+                              <StatusTag status={c.moderationStatus} />
+                              {c.modComment && <p className="line-clamp-2 text-sm">{c.modComment}</p>}
+                            </div>
+                          )}
+                        </div>
+                        {c.stats && (
+                          <div className="flex items-center gap-6">
+                            <StatStrip stats={c.stats} scale={scale} />
+                            <div className="w-28 space-y-1.5">
+                              <RankBadge rank={c.stats.rank} />
+                              <p className="text-sm">
+                                <span className="num font-extrabold">{c.stats.total}</span> points{c.place && <span className="num text-muted-foreground">, #{c.place}</span>}
+                              </p>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+            <section>
+              <h2 className="mb-4 text-3xl">Recent posts</h2>
+              {user.posts.length === 0 ? (
+                <p className="text-lg text-muted-foreground">Nothing posted yet.</p>
+              ) : (
+                <ul className="divide-y border-y">
+                  {user.posts.map((p) => (
+                    <li key={p.id} className="flex items-baseline justify-between gap-5 py-3">
+                      <p className="min-w-0">
+                        <Link href={`/threads/${p.thread.id}#post-${p.id}`} className="font-bold hover:underline">
+                          {p.thread.title}
+                        </Link>
+                        <span className="text-muted-foreground">
+                          {p.kind === "COMBAT" ? ", a turn" : p.isOpening ? ", started" : ", a reply"}
+                          {p.character && ` as ${p.character.alias || p.character.name}`}
+                        </span>
+                      </p>
+                      <TimeAgo date={p.createdAt} className="shrink-0 text-sm text-muted-foreground" />
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          </div>
+
+          <aside className="space-y-10">
+            {user.themeSongUrl && <ProfileSong key={user.themeSongUrl} src={user.themeSongUrl} username={user.username} />}
+            {user.mine && (
+              <>
+                <section>
+                  <h2 className="mb-3 text-3xl">Inventory</h2>
+                  {user.inventory.length === 0 ? (
+                    <p className="text-muted-foreground">
+                      Empty. The{" "}
+                      <Link className="inline-link" href="/shop">
+                        shop
+                      </Link>{" "}
+                      is open.
+                    </p>
+                  ) : (
+                    <ul className="space-y-1.5">
+                      {user.inventory.map((i) => {
+                        const design = i.item.design as { art?: string; position?: string };
+                        return (
+                          <li key={i.id} className="flex min-h-14 items-center gap-3 rounded-md bg-card px-3 py-2">
+                            {i.item.cosmeticType === "BANNER" ? (
+                              <span className="relative h-10 w-16 shrink-0 overflow-hidden rounded-sm">
+                                <Image src={design.art!} alt="" fill sizes="64px" className="object-cover" style={{ objectPosition: design.position }} />
+                              </span>
+                            ) : (
+                              i.item.cosmeticType && (
+                                <span className="flex w-10 shrink-0 justify-center">
+                                  <CosmeticPreview type={i.item.cosmeticType} design={i.item.design} className="h-10 w-auto" />
+                                </span>
+                              )
+                            )}
+                            <span className="min-w-0 flex-1 leading-tight font-semibold">{i.item.name}</span>
+                            {i.item.cosmeticType === "BANNER" ? <BannerButton itemId={i.itemId} name={i.item.name} equipped={i.equipped} /> : !i.item.cosmeticType && <span className="num font-bold">×{i.quantity}</span>}
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
+                </section>
+                {user.ledger.length > 0 && (
+                  <section>
+                    <h2 className="mb-3 text-3xl">Coins in and out</h2>
+                    <ul className="space-y-1.5">
+                      {user.ledger.map((t) => (
+                        <li key={t.id} className="flex items-baseline justify-between gap-4">
+                          <span className="min-w-0 truncate text-muted-foreground">{t.reason}</span>
+                          <span className={`num shrink-0 font-bold ${t.amount > 0 ? "text-good" : ""}`}>
+                            {t.amount > 0 ? "+" : "−"}
+                            {Math.abs(t.amount)}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                )}
+              </>
+            )}
+          </aside>
+        </div>
+      </div>
+    </>
+  );
+}

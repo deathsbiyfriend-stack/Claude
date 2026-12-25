@@ -1,0 +1,70 @@
+import { BOARDS } from "./boards";
+import { db } from "./db";
+import { visibleThreads } from "./forum";
+import type { Viewer } from "./roles";
+
+/** Thread counts and the latest activity for each board, as this viewer may see them. */
+export async function boardOverview(viewer: Viewer | null) {
+  const where = visibleThreads(viewer);
+  const [counts, latest] = await Promise.all([
+    db.thread.groupBy({ by: ["category"], where, _count: { _all: true } }),
+    db.thread.findMany({ where, distinct: ["category"], orderBy: { lastPostAt: "desc" }, select: { id: true, title: true, category: true, lastPostAt: true } }),
+  ]);
+  return BOARDS.map((board) => ({
+    ...board,
+    threads: counts.find((c) => c.category === board.slug)?._count._all ?? 0,
+    latest: latest.find((t) => t.category === board.slug) ?? null,
+  }));
+}
+export type BoardSummary = Awaited<ReturnType<typeof boardOverview>>[number];
+
+export async function latestPosts(take = 6) {
+  return db.post.findMany({
+    where: { moderationStatus: "APPROVED", thread: { posts: { some: { isOpening: true, moderationStatus: "APPROVED" } } } },
+    orderBy: { createdAt: "desc" },
+    take,
+    select: {
+      id: true,
+      createdAt: true,
+      kind: true,
+      isOpening: true,
+      author: { select: { username: true, avatarUrl: true } },
+      character: { select: { name: true, alias: true, portraitUrl: true } },
+      thread: { select: { id: true, title: true } },
+    },
+  });
+}
+
+/** What is waiting on this player: fights, challenges and work a moderator sent back. */
+export async function deskFor(viewer: Viewer) {
+  const mine = { character: { userId: viewer.id } };
+  const [encounters, characters, denied, pendingPosts] = await Promise.all([
+    db.encounter.findMany({
+      where: { status: { in: ["ACTIVE", "CHALLENGED"] }, combatants: { some: mine } },
+      orderBy: { updatedAt: "desc" },
+      select: { id: true, status: true, turnCharacterId: true, thread: { select: { id: true, title: true } }, combatants: { select: { challenger: true, characterId: true, character: { select: { name: true, alias: true, userId: true } } } } },
+    }),
+    db.character.findMany({
+      where: { userId: viewer.id },
+      orderBy: [{ approved: "desc" }, { stats: { total: "desc" } }],
+      select: { id: true, name: true, alias: true, portraitUrl: true, moderationStatus: true, modComment: true, stats: true, cosmetics: { select: { type: true, item: { select: { design: true } } } } },
+    }),
+    db.post.findMany({ where: { authorId: viewer.id, moderationStatus: "DENIED" }, orderBy: { updatedAt: "desc" }, take: 5, select: { id: true, modComment: true, thread: { select: { id: true, title: true } } } }),
+    db.post.count({ where: { authorId: viewer.id, moderationStatus: "PENDING" } }),
+  ]);
+
+  const tasks: { key: string; href: string; title: string; detail: string | null; tone: "fight" | "fix" }[] = [];
+  for (const e of encounters) {
+    const me = e.combatants.find((c) => c.character.userId === viewer.id)!;
+    const them = e.combatants.find((c) => c !== me)!;
+    const other = them.character.alias || them.character.name;
+    const own = me.character.alias || me.character.name;
+    const href = `/threads/${e.thread.id}#fight`;
+    if (e.status === "CHALLENGED" && !me.challenger) tasks.push({ key: e.id, href, title: `${other} challenged ${own}`, detail: e.thread.title, tone: "fight" });
+    if (e.status === "ACTIVE" && e.turnCharacterId === me.characterId) tasks.push({ key: e.id, href, title: `Your turn: ${own} against ${other}`, detail: e.thread.title, tone: "fight" });
+  }
+  for (const c of characters) if (c.moderationStatus === "DENIED") tasks.push({ key: c.id, href: `/characters/${c.id}/edit`, title: `${c.name} needs changes`, detail: c.modComment, tone: "fix" });
+  for (const p of denied) tasks.push({ key: p.id, href: `/threads/${p.thread.id}#post-${p.id}`, title: `Post needs changes: ${p.thread.title}`, detail: p.modComment, tone: "fix" });
+
+  return { tasks, characters, waiting: pendingPosts + characters.filter((c) => c.moderationStatus === "PENDING").length };
+}

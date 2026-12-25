@@ -1,0 +1,42 @@
+"use client";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { cn } from "@/lib/utils";
+
+export const NAV = [
+  { href: "/boards", label: "Boards", also: "/threads" },
+  { href: "/roster", label: "Roster", also: "/characters" },
+  { href: "/factions", label: "Factions" },
+  { href: "/codex", label: "Codex" },
+  { href: "/shop", label: "Shop" },
+  { href: "/rules", label: "Rules" },
+];
+
+export function useActive() {
+  const path = usePathname();
+  return (href: string, also?: string) => [href, also].some((base) => base && (path === base || path.startsWith(`${base}/`)));
+}
+
+export function NavLinks() {
+  const active = useActive();
+  return (
+    <nav aria-label="Main" className="hidden h-full lg:block">
+      <ul className="flex h-full">
+        {NAV.map(({ href, label, also }) => (
+          <li key={href} className="h-full">
+            <Link
+              href={href}
+              aria-current={active(href, also) ? "page" : undefined}
+              className={cn(
+                "flex h-full items-center border-y-[3px] border-transparent px-3.5 font-semibold transition-colors hover:text-gold-ink",
+                active(href, also) && "border-b-gold text-gold-ink",
+              )}
+            >
+              {label}
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </nav>
+  );
+}

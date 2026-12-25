@@ -1,0 +1,29 @@
+import type { Metadata } from "next";
+import { redirect } from "next/navigation";
+import { PageHeader } from "@/components/page-header";
+import { db } from "@/lib/db";
+import { getViewer } from "@/lib/viewer";
+import { ProfileForm, SettingsForm } from "./settings-form";
+
+export const metadata: Metadata = { title: "Settings" };
+
+export default async function SettingsPage() {
+  const viewer = await getViewer();
+  if (!viewer) redirect("/login?next=/settings");
+  const user = await db.user.findUniqueOrThrow({ where: { id: viewer.id }, select: { username: true, avatarUrl: true, bio: true, themeSongUrl: true } });
+  return (
+    <div className="page pb-16">
+      <PageHeader title="Settings" />
+      <div className="grid gap-x-20 gap-y-14 lg:grid-cols-2">
+        <section>
+          <h2 className="mb-6 text-3xl">How it looks and sounds</h2>
+          <SettingsForm settings={viewer.settings} />
+        </section>
+        <section>
+          <h2 className="mb-6 text-3xl">Your profile</h2>
+          <ProfileForm user={user} />
+        </section>
+      </div>
+    </div>
+  );
+}

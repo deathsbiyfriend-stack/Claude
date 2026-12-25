@@ -1,0 +1,88 @@
+import "dotenv/config";
+import { createServer } from "node:http";
+import next from "next";
+import { decode } from "next-auth/jwt";
+import { Server } from "socket.io";
+import { runJobs } from "./lib/jobs";
+import { rooms, setIO, type ClientEvents, type ServerEvents } from "./lib/realtime";
+import { db } from "./lib/db";
+
+const dev = process.env.NODE_ENV !== "production";
+const port = Number(process.env.PORT || 3000);
+const JOB_INTERVAL = 15 * 60_000;
+
+if (!process.env.AUTH_SECRET) {
+  console.error("AUTH_SECRET is not set. Copy .env.example to .env and fill it in.");
+  process.exit(1);
+}
+
+/** Reads the same session cookie Auth.js sets, so a socket is signed in exactly when the page is. */
+async function userFromCookies(header: string | undefined): Promise<string | null> {
+  const cookies = new Map((header ?? "").split(/;\s*/).map((c) => [c.slice(0, c.indexOf("=")), decodeURIComponent(c.slice(c.indexOf("=") + 1))] as const));
+  for (const name of ["__Secure-authjs.session-token", "authjs.session-token"]) {
+    // Long tokens are split into name.0, name.1 and so on.
+    const token = cookies.get(name) ?? [...cookies].filter(([k]) => k.startsWith(`${name}.`)).sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true })).map(([, v]) => v).join("");
+    if (!token) continue;
+    const payload = await decode({ token, secret: process.env.AUTH_SECRET!, salt: name }).catch(() => null);
+    if (payload?.id) return payload.id as string;
+  }
+  return null;
+}
+
+async function main() {
+  const server = createServer();
+  const app = next({ dev, port, httpServer: server });
+  const handle = app.getRequestHandler();
+  await app.prepare();
+  const upgrade = app.getUpgradeHandler();
+
+  server.on("request", (req, res) => {
+    if (!req.url?.startsWith("/api/socket")) void handle(req, res);
+  });
+  const io = new Server<ClientEvents, ServerEvents>(server, { path: "/api/socket", serveClient: false, destroyUpgrade: false });
+  server.on("upgrade", (req, socket, head) => {
+    if (!req.url?.startsWith("/api/socket")) void upgrade(req, socket, head);
+  });
+  setIO(io);
+
+  const online = new Map<string, number>(); // userId -> open tabs
+  const broadcastPresence = () => io.emit("presence", { online: online.size });
+
+  io.on("connection", async (socket) => {
+    socket.on("thread:join", (id) => typeof id === "string" && id.length <= 40 && void socket.join(rooms.thread(id)));
+    socket.on("thread:leave", (id) => typeof id === "string" && void socket.leave(rooms.thread(id)));
+    socket.emit("presence", { online: online.size });
+
+    const userId = await userFromCookies(socket.handshake.headers.cookie);
+    const user = userId ? await db.user.findUnique({ where: { id: userId }, select: { id: true, role: true } }) : null;
+    if (!user || !socket.connected) return;
+    await socket.join(rooms.user(user.id));
+    if (user.role !== "USER") await socket.join(rooms.mods);
+    online.set(user.id, (online.get(user.id) ?? 0) + 1);
+    broadcastPresence();
+    socket.on("disconnect", () => {
+      const left = (online.get(user.id) ?? 1) - 1;
+      if (left > 0) online.set(user.id, left);
+      else online.delete(user.id);
+      broadcastPresence();
+    });
+  });
+
+  server.listen(port, () => console.log(`Hypertime is running at http://localhost:${port}`));
+
+  const jobs = () => runJobs().catch((error) => console.error("Background jobs failed:", error));
+  void jobs();
+  setInterval(jobs, JOB_INTERVAL).unref();
+
+  for (const signal of ["SIGTERM", "SIGINT"] as const)
+    process.on(signal, () => {
+      io.close();
+      server.close(() => process.exit(0));
+      setTimeout(() => process.exit(0), 5000).unref();
+    });
+}
+
+main().catch((error) => {
+  console.error(error);
+  process.exit(1);
+});

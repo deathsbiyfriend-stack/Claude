@@ -1,0 +1,188 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import type { ReactNode } from "react";
+import { PageHeader } from "@/components/page-header";
+import { RankBadge } from "@/components/rank-badge";
+import { ATTRIBUTE_LIST } from "@/lib/attributes";
+import { getRanks, MILESTONE_REPLIES, REWARDS } from "@/lib/economy";
+import { RULES } from "@/lib/rules";
+import { attributeCeiling } from "@/lib/stats";
+
+export const metadata: Metadata = { title: "How play works" };
+
+const Section = ({ id, title, children }: { id: string; title: string; children: ReactNode }) => (
+  <section id={id} className="scroll-mt-24">
+    <h2 className="mb-3 text-4xl">{title}</h2>
+    <div className="max-w-[66ch] space-y-4 text-lg leading-relaxed">{children}</div>
+  </section>
+);
+
+const CONTENTS = [
+  ["characters", "Characters"],
+  ["attributes", "Attributes"],
+  ["ranks", "Ranks"],
+  ["abilities", "Abilities"],
+  ["fights", "Fights"],
+  ["posting", "Posting and review"],
+  ["coins", "Coins"],
+];
+
+export default async function RulesPage() {
+  const ranks = await getRanks();
+  const cap = (ranks[0]?.maxTotal ?? 99) as number;
+  return (
+    <div className="page pb-20">
+      <PageHeader title="How play works">Write first, count second. The numbers settle who lands the punch; you still have to make it worth reading.</PageHeader>
+      <div className="grid gap-x-14 gap-y-10 lg:grid-cols-[13rem_minmax(0,1fr)]">
+        <nav aria-label="On this page" className="lg:sticky lg:top-24 lg:self-start">
+          <ul className="flex flex-wrap gap-x-5 gap-y-1.5 lg:flex-col">
+            {CONTENTS.map(([id, label]) => (
+              <li key={id}>
+                <a href={`#${id}`} className="font-semibold text-muted-foreground hover:text-foreground hover:underline">
+                  {label}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </nav>
+        <div className="space-y-14">
+          <Section id="characters" title="Characters">
+            <p>
+              <Link className="inline-link" href="/characters/new">
+                Create a character
+              </Link>{" "}
+              with a backstory, a spread of attributes and up to five abilities. A moderator reads it, then approves it or tells you what to change. Only approved characters can post in character, join factions and fight.
+            </p>
+            <p>You can edit a sheet whenever you like. Any edit except cosmetics goes back to the moderators, who see exactly what changed.</p>
+          </Section>
+
+          <Section id="attributes" title="Attributes">
+            <p>
+              A new character has {cap} points to spend. Every attribute needs at least {RULES.attributeMin}, and none can start above {attributeCeiling(cap)}.
+            </p>
+            <dl className="space-y-1.5">
+              {ATTRIBUTE_LIST.map((a) => (
+                <div key={a.key} className="flex items-stretch overflow-hidden rounded-md bg-card">
+                  <span className="w-2 shrink-0" style={{ background: a.color }} aria-hidden />
+                  <div className="flex flex-wrap gap-x-5 px-4 py-2.5">
+                    <dt className="w-28 font-bold">{a.label}</dt>
+                    <dd className="text-muted-foreground">{a.does}</dd>
+                  </div>
+                </div>
+              ))}
+            </dl>
+          </Section>
+
+          <Section id="ranks" title="Ranks">
+            <p>Your rank follows from your total. It adds HP and attack.</p>
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-md text-base">
+                <thead>
+                  <tr className="border-b text-left text-sm text-muted-foreground">
+                    <th className="py-2 font-semibold">Rank</th>
+                    <th className="py-2 text-right font-semibold">Points</th>
+                    <th className="py-2 text-right font-semibold">HP</th>
+                    <th className="py-2 text-right font-semibold">Attack</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {ranks.map((r) => (
+                    <tr key={r.rankName} className="border-b">
+                      <td className="py-2.5">
+                        <RankBadge rank={r.rankName} />
+                      </td>
+                      <td className="num py-2.5 text-right">{r.maxTotal === null ? `${r.minTotal} and up` : `${r.minTotal} to ${r.maxTotal}`}</td>
+                      <td className="num py-2.5 text-right">+{r.hpBonus}</td>
+                      <td className="num py-2.5 text-right">+{r.attackBonus}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </Section>
+
+          <Section id="abilities" title="Abilities">
+            <p>
+              Up to {RULES.maxActive} active, {RULES.maxPassive} passive and {RULES.maxTravel} travel.
+            </p>
+            <p>
+              An <strong>active</strong> ability hits with one attribute plus its power. Power is its energy cost plus {RULES.powerPerCooldown} for each turn of cooldown, so the big ones have to be paid for.
+            </p>
+            <p>
+              A <strong>passive</strong> ability adds {RULES.passiveBonus} to one attribute for the whole fight. A <strong>travel</strong> ability is for your writing and changes no numbers.
+            </p>
+          </Section>
+
+          <Section id="fights" title="Fights">
+            <p>Challenge someone from a thread you both have a character in. Nothing happens until they accept, and either side can yield.</p>
+            <p>The faster character goes first. On your turn you write what happens and pick one of these:</p>
+            <ul className="list-disc space-y-1.5 pl-6">
+              <li>
+                <strong>Strike</strong> with Strength or Combat, whichever is higher.
+              </li>
+              <li>
+                <strong>Use an active ability</strong>, if you have the energy and it is off cooldown.
+              </li>
+              <li>
+                <strong>Defend</strong>, which multiplies your guard by {RULES.defendMultiplier} until your next turn and restores {RULES.defendRestore * 100}% of your energy.
+              </li>
+              <li>
+                <strong>Use an item</strong> from your inventory.
+              </li>
+            </ul>
+            <div className="rounded-md bg-card p-5 text-base">
+              <p className="num text-xl font-bold">Damage = attack − guard, and never less than 1</p>
+              <dl className="mt-3 space-y-2">
+                <div>
+                  <dt className="font-bold">Attack</dt>
+                  <dd className="text-muted-foreground">Your attribute, plus your rank’s attack bonus, plus ability power, plus your Speed lead divided by {RULES.speedEdgeDivisor}.</dd>
+                </div>
+                <div>
+                  <dt className="font-bold">Guard</dt>
+                  <dd className="text-muted-foreground">
+                    Their Durability divided by {RULES.guardDivisor}
+                    {RULES.rankHpInGuard && ", plus their rank’s HP bonus"}, less your Intelligence divided by {RULES.openingDivisor}.
+                  </dd>
+                </div>
+                <div>
+                  <dt className="font-bold">HP</dt>
+                  <dd className="text-muted-foreground">
+                    Durability times {RULES.hpPerDurability}, plus your rank’s HP bonus. Your Energy attribute is your energy pool.
+                  </dd>
+                </div>
+              </dl>
+            </div>
+            <p>There are no dice. Every turn’s working is printed in the thread for both sides to check.</p>
+          </Section>
+
+          <Section id="posting" title="Posting and review">
+            <p>Everything you write goes to the moderators before other players see it. In a fight, the numbers post at once and only your narration waits.</p>
+            <p>If something is sent back, the comment tells you what to change. Edit the post and it returns to the queue. Moderators can also release a comment to the whole thread when the ruling matters to everyone.</p>
+            <p>A thread nobody answers within seven days locks by itself, and its author is told.</p>
+          </Section>
+
+          <Section id="coins" title="Coins">
+            <ul className="list-disc space-y-1.5 pl-6">
+              <li>
+                <span className="num font-bold">{REWARDS.characterApproved}</span> when a character is first approved
+              </li>
+              <li>
+                <span className="num font-bold">{REWARDS.postApproved}</span> for each approved post
+              </li>
+              <li>
+                <span className="num font-bold">{REWARDS.threadMilestone}</span> to a thread’s author when it reaches {MILESTONE_REPLIES} approved replies
+              </li>
+            </ul>
+            <p>
+              Spend them in the{" "}
+              <Link className="inline-link" href="/shop">
+                shop
+              </Link>{" "}
+              on training, rank tokens, fight supplies and looks.
+            </p>
+          </Section>
+        </div>
+      </div>
+    </div>
+  );
+}

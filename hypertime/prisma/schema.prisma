@@ -1,0 +1,442 @@
+// The connection URL lives in prisma.config.ts (Prisma 7), not here.
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  USER
+  MODERATOR
+  ADMIN
+}
+
+enum ModerationStatus {
+  PENDING
+  APPROVED
+  DENIED
+}
+
+enum CosmeticType {
+  OUTFIT
+  EMBLEM
+  WEAPON
+  BANNER
+}
+
+enum ItemType {
+  RANK_UP
+  ATTRIBUTE_UP
+  COSMETIC
+  CONSUMABLE
+}
+
+enum Attribute {
+  STRENGTH
+  SPEED
+  INTELLIGENCE
+  DURABILITY
+  ENERGY
+  COMBAT
+}
+
+enum AbilityType {
+  ACTIVE
+  PASSIVE
+  TRAVEL
+}
+
+enum PostKind {
+  STORY
+  COMBAT
+}
+
+enum CodexCategory {
+  CONCEPT
+  CHARACTER
+  LOCATION
+  TEAM
+}
+
+enum EncounterStatus {
+  CHALLENGED
+  ACTIVE
+  ENDED
+  DECLINED
+}
+
+model User {
+  id           String   @id @default(uuid(7)) @db.Uuid
+  email        String   @unique
+  passwordHash String
+  username     String   @unique
+  role         Role     @default(USER)
+  coins        Int      @default(0)
+  avatarUrl    String?
+  bio          String?
+  themeSongUrl String?
+  settings     Json     @default("{}")
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  characters        Character[]
+  threads           Thread[]
+  posts             Post[]
+  announcements     Announcement[]
+  inventory         Inventory[]
+  moderationActions ModerationAction[]
+  notifications     Notification[]
+  transactions      CoinTransaction[]
+  codexEntries      CodexEntry[]
+
+  @@map("users")
+}
+
+model Character {
+  id               String           @id @default(uuid(7)) @db.Uuid
+  userId           String           @db.Uuid
+  name             String
+  alias            String?
+  species          String?
+  backstory        String           @db.Text
+  portraitUrl      String?
+  approved         Boolean          @default(false)
+  moderationStatus ModerationStatus @default(PENDING)
+  modComment       String?
+  // The sheet as a moderator last saw it, so the next review can show what changed.
+  reviewedSheet    Json?
+  submittedAt      DateTime         @default(now())
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+
+  user       User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  stats      CharacterStats?
+  abilities  Ability[]
+  cosmetics  CharacterCosmetic[]
+  membership FactionMember?
+  posts      Post[]
+  combatants Combatant[]
+
+  @@index([userId])
+  @@index([approved])
+  @@index([moderationStatus, submittedAt])
+  @@map("characters")
+}
+
+model CharacterStats {
+  id           String   @id @default(uuid(7)) @db.Uuid
+  characterId  String   @unique @db.Uuid
+  strength     Int      @default(10)
+  speed        Int      @default(10)
+  intelligence Int      @default(10)
+  durability   Int      @default(10)
+  energy       Int      @default(10)
+  combat       Int      @default(10)
+  // Both derived from the six attributes. Stored so the roster can sort and render without a join.
+  total        Int      @default(60)
+  rank         String   @default("Epic")
+  updatedAt    DateTime @updatedAt
+
+  character Character @relation(fields: [characterId], references: [id], onDelete: Cascade)
+
+  @@index([total])
+  @@map("character_stats")
+}
+
+model Ability {
+  id          String      @id @default(uuid(7)) @db.Uuid
+  characterId String      @db.Uuid
+  name        String
+  description String      @db.Text
+  type        AbilityType
+  attribute   Attribute   @default(ENERGY)
+  cost        Int         @default(0)
+  cooldown    Int         @default(0)
+
+  character Character @relation(fields: [characterId], references: [id], onDelete: Cascade)
+
+  @@index([characterId])
+  @@map("abilities")
+}
+
+model CharacterCosmetic {
+  id          String       @id @default(uuid(7)) @db.Uuid
+  characterId String       @db.Uuid
+  itemId      String       @db.Uuid
+  type        CosmeticType
+  createdAt   DateTime     @default(now())
+
+  character Character @relation(fields: [characterId], references: [id], onDelete: Cascade)
+  item      ShopItem  @relation(fields: [itemId], references: [id], onDelete: Cascade)
+
+  // One item per slot, enforced by the database.
+  @@unique([characterId, type])
+  @@index([itemId])
+  @@map("character_cosmetics")
+}
+
+model Faction {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  slug      String   @unique
+  name      String   @unique
+  motto     String
+  about     String   @db.Text
+  color     String
+  createdAt DateTime @default(now())
+
+  members FactionMember[]
+  threads Thread[]
+
+  @@map("factions")
+}
+
+model FactionMember {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  factionId   String   @db.Uuid
+  // Unique: a character belongs to one faction at a time.
+  characterId String   @unique @db.Uuid
+  joinedAt    DateTime @default(now())
+
+  faction   Faction   @relation(fields: [factionId], references: [id], onDelete: Cascade)
+  character Character @relation(fields: [characterId], references: [id], onDelete: Cascade)
+
+  @@index([factionId])
+  @@map("faction_members")
+}
+
+model Thread {
+  id           String   @id @default(uuid(7)) @db.Uuid
+  title        String
+  category     String
+  authorId     String   @db.Uuid
+  factionId    String?  @db.Uuid
+  themeSongUrl String?
+  locked       Boolean  @default(false)
+  pinned       Boolean  @default(false)
+  lastPostAt   DateTime @default(now())
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  author     User        @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  faction    Faction?    @relation(fields: [factionId], references: [id], onDelete: SetNull)
+  posts      Post[]
+  encounters Encounter[]
+
+  @@index([authorId])
+  @@index([factionId])
+  @@index([category, pinned, lastPostAt])
+  @@map("threads")
+}
+
+model Post {
+  id               String           @id @default(uuid(7)) @db.Uuid
+  threadId         String           @db.Uuid
+  authorId         String           @db.Uuid
+  // Which character is speaking. Null means the player, out of character.
+  characterId      String?          @db.Uuid
+  content          String           @db.Text
+  parentId         String?          @db.Uuid
+  kind             PostKind         @default(STORY)
+  combatLog        Json?
+  isOpening        Boolean          @default(false)
+  moderationStatus ModerationStatus @default(APPROVED)
+  modComment       String?
+  modCommentPublic Boolean          @default(false)
+  // Set once moderators have been told this post is overdue, so they are told only once.
+  staleNotifiedAt  DateTime?
+  editedAt         DateTime?
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+
+  thread    Thread     @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  author    User       @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  character Character? @relation(fields: [characterId], references: [id], onDelete: SetNull)
+  parent    Post?      @relation("PostReplies", fields: [parentId], references: [id], onDelete: SetNull)
+  replies   Post[]     @relation("PostReplies")
+
+  @@index([threadId, createdAt])
+  @@index([authorId])
+  @@index([characterId])
+  @@index([parentId])
+  @@index([moderationStatus, createdAt])
+  @@map("posts")
+}
+
+model Encounter {
+  id              String          @id @default(uuid(7)) @db.Uuid
+  threadId        String          @db.Uuid
+  status          EncounterStatus @default(CHALLENGED)
+  round           Int             @default(1)
+  turnCharacterId String?         @db.Uuid
+  winnerId        String?         @db.Uuid
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  thread     Thread      @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  combatants Combatant[]
+
+  @@index([threadId, status])
+  @@map("encounters")
+}
+
+model Combatant {
+  id          String  @id @default(uuid(7)) @db.Uuid
+  encounterId String  @db.Uuid
+  characterId String  @db.Uuid
+  challenger  Boolean @default(false)
+  hp          Int
+  maxHp       Int
+  energy      Int
+  maxEnergy   Int
+  defending   Boolean @default(false)
+  // { [abilityId]: turns until it can be used again }
+  cooldowns   Json    @default("{}")
+
+  encounter Encounter @relation(fields: [encounterId], references: [id], onDelete: Cascade)
+  character Character @relation(fields: [characterId], references: [id], onDelete: Cascade)
+
+  @@unique([encounterId, characterId])
+  @@index([characterId])
+  @@map("combatants")
+}
+
+model Announcement {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  title       String
+  content     String   @db.Text
+  authorId    String   @db.Uuid
+  pinned      Boolean  @default(false)
+  publishedAt DateTime @default(now())
+
+  author User @relation(fields: [authorId], references: [id], onDelete: Cascade)
+
+  @@index([authorId])
+  @@index([pinned, publishedAt])
+  @@map("announcements")
+}
+
+model CodexEntry {
+  id               String           @id @default(uuid(7)) @db.Uuid
+  title            String           @unique
+  category         CodexCategory
+  summary          String           @default("") @db.Text
+  content          String           @db.Text
+  infobox          Json             @default("[]")
+  imageUrl         String?
+  sourceUrl        String?
+  // A moderator's note shown beside the entry: house rulings, retcons, what the wiki gets wrong.
+  annotation       String?          @db.Text
+  moderationStatus ModerationStatus @default(PENDING)
+  importedById     String?          @db.Uuid
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+
+  importedBy User? @relation(fields: [importedById], references: [id], onDelete: SetNull)
+
+  // The full-text index on title + summary + content is created in a SQL migration.
+  @@index([category])
+  @@index([moderationStatus])
+  @@index([importedById])
+  @@map("codex_entries")
+}
+
+model ShopItem {
+  id           String        @id @default(uuid(7)) @db.Uuid
+  // Stable key so the seed can be re-run without duplicating or renaming stock.
+  sku          String        @unique
+  name         String
+  description  String
+  type         ItemType
+  cosmeticType CosmeticType?
+  cost         Int
+  value        Int           @default(1)
+  // How a cosmetic draws: colours for an outfit, glyph name for an emblem or weapon, art for a banner.
+  design       Json          @default("{}")
+  available    Boolean       @default(true)
+
+  inventory Inventory[]
+  equipped  CharacterCosmetic[]
+
+  @@map("shop_items")
+}
+
+model Inventory {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  userId    String   @db.Uuid
+  itemId    String   @db.Uuid
+  // Player-level equip, used by profile banners. Character slots live in CharacterCosmetic.
+  equipped  Boolean  @default(false)
+  quantity  Int      @default(1)
+  createdAt DateTime @default(now())
+
+  user User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  item ShopItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, itemId])
+  @@index([itemId])
+  @@map("inventory")
+}
+
+model CoinTransaction {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  userId    String   @db.Uuid
+  amount    Int
+  reason    String
+  // Unique per rewardable event, so a post approved twice still pays once.
+  dedupeKey String?  @unique
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@map("coin_transactions")
+}
+
+model RankThreshold {
+  id          String @id @default(uuid(7)) @db.Uuid
+  rankName    String @unique
+  minTotal    Int
+  // Null means no ceiling.
+  maxTotal    Int?
+  hpBonus     Int
+  attackBonus Int
+  order       Int
+
+  @@map("rank_thresholds")
+}
+
+model ModerationAction {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  moderatorId String   @db.Uuid
+  targetType  String // CHARACTER | POST | THREAD | CODEX
+  targetId    String   @db.Uuid
+  action      String // APPROVE | DENY | RELEASE_COMMENT | HIDE_COMMENT | LOCK | UNLOCK | PIN | UNPIN | END_FIGHT
+  comment     String?
+  createdAt   DateTime @default(now())
+
+  moderator User @relation(fields: [moderatorId], references: [id], onDelete: Cascade)
+
+  @@index([moderatorId])
+  @@index([targetType, targetId])
+  @@index([createdAt])
+  @@map("moderation_actions")
+}
+
+model Notification {
+  id        String    @id @default(uuid(7)) @db.Uuid
+  userId    String    @db.Uuid
+  type      String // MODERATION | REPLY | COMBAT | COINS | THREAD | QUEUE
+  title     String
+  body      String?
+  href      String?
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, readAt, createdAt])
+  @@map("notifications")
+}

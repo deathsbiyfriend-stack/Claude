@@ -1,0 +1,160 @@
+import { Clapperboard, FlaskConical, HeartPulse } from "lucide-react";
+import type { Metadata } from "next";
+import Image from "next/image";
+import Link from "next/link";
+import type { ReactNode } from "react";
+import { BLUR } from "@/components/avatar";
+import { RankUpCard } from "@/components/characters/rank-up";
+import { Coin } from "@/components/coins";
+import { toLoadout } from "@/components/cosmetics";
+import { PageHeader } from "@/components/page-header";
+import { RankInsignia } from "@/components/rank-badge";
+import { BannerButton } from "@/components/shop/banner-button";
+import { BuyButton } from "@/components/shop/buy-button";
+import { TrainingButton } from "@/components/shop/training-dialog";
+import { Wardrobe } from "@/components/shop/wardrobe";
+import { Button } from "@/components/ui/button";
+import { pickStats } from "@/lib/attributes";
+import { db } from "@/lib/db";
+import { MILESTONE_REPLIES, REWARDS } from "@/lib/economy";
+import { getViewer } from "@/lib/viewer";
+
+export const metadata: Metadata = { title: "Shop" };
+
+export default async function ShopPage() {
+  const viewer = await getViewer();
+  const [items, held, characters] = await Promise.all([
+    db.shopItem.findMany({ where: { available: true }, orderBy: [{ cost: "asc" }, { name: "asc" }] }),
+    viewer ? db.inventory.findMany({ where: { userId: viewer.id }, select: { itemId: true, quantity: true, equipped: true } }) : [],
+    viewer
+      ? db.character.findMany({ where: { userId: viewer.id, approved: true, stats: { isNot: null } }, orderBy: { stats: { total: "desc" } }, include: { stats: true, cosmetics: { select: { type: true, item: { select: { design: true } } } } } })
+      : [],
+  ]);
+  const mine = new Map(held.map((h) => [h.itemId, h]));
+  const token = items.find((i) => i.type === "RANK_UP");
+  const tokens = token ? (mine.get(token.id)?.quantity ?? 0) : 0;
+  const banners = items.filter((i) => i.cosmeticType === "BANNER");
+  const signIn = (
+    <Button asChild variant="gold">
+      <Link href="/login?next=/shop">Sign in to buy</Link>
+    </Button>
+  );
+
+  return (
+    <div className="page pb-16">
+      <PageHeader
+        title="Shop"
+        actions={
+          viewer && (
+            <p className="flex items-center gap-2.5 text-lg">
+              <Coin className="size-8" />
+              <span className="num text-4xl font-extrabold">{viewer.coins}</span>
+              <span className="text-muted-foreground">coins</span>
+            </p>
+          )
+        }
+      >
+        Coins come from playing: {REWARDS.characterApproved} for an approved character, {REWARDS.postApproved} for each approved post, {REWARDS.threadMilestone} when a thread you started reaches {MILESTONE_REPLIES} replies.
+      </PageHeader>
+
+      <section aria-labelledby="power">
+        <h2 id="power" className="mb-4 text-3xl">
+          Power
+        </h2>
+        <ul className="grid gap-1.5 sm:grid-cols-2">
+          {items
+            .filter((i) => i.type !== "COSMETIC")
+            .map((i) => {
+              const quantity = mine.get(i.id)?.quantity ?? 0;
+              return (
+                <Ware key={i.id} icon={ICONS[i.sku]} name={i.name} description={i.description} note={quantity > 0 && i.type !== "ATTRIBUTE_UP" ? `You have ${quantity}` : null}>
+                  {!viewer ? (
+                    signIn
+                  ) : i.type === "ATTRIBUTE_UP" ? (
+                    <TrainingButton item={i} coins={viewer.coins} characters={characters.map((c) => ({ id: c.id, name: c.alias || c.name, portraitUrl: c.portraitUrl, stats: pickStats(c.stats!) }))} />
+                  ) : (
+                    <BuyButton item={i} coins={viewer.coins} />
+                  )}
+                </Ware>
+              );
+            })}
+        </ul>
+        {token && tokens > 0 && characters.length > 0 && (
+          <div className="mt-8">
+            <h3 className="mb-1 text-2xl">Use a rank token</h3>
+            <p className="mb-4 text-muted-foreground">
+              You have {tokens}. A token lifts a character to the start of the next rank, sharing the points out in proportion to what they already have.
+            </p>
+            <div className="grid gap-1.5 sm:grid-cols-2 lg:grid-cols-3">
+              {characters.map((c) => (
+                <RankUpCard key={c.id} itemId={token.id} tokens={tokens} character={{ id: c.id, name: c.alias || c.name, portraitUrl: c.portraitUrl, loadout: toLoadout(c.cosmetics), stats: pickStats(c.stats!), rank: c.stats!.rank }} />
+              ))}
+            </div>
+          </div>
+        )}
+      </section>
+
+      <section aria-labelledby="wardrobe" className="mt-16">
+        <h2 id="wardrobe" className="text-3xl">
+          Wardrobe
+        </h2>
+        <p className="mb-5 text-muted-foreground">Press anything to try it on. Once it is yours, any of your characters can wear it.</p>
+        <Wardrobe
+          coins={viewer?.coins ?? null}
+          items={items.flatMap((i) => (i.cosmeticType && i.cosmeticType !== "BANNER" ? [{ id: i.id, name: i.name, type: i.cosmeticType, cost: i.cost, design: i.design as Record<string, string>, owned: mine.has(i.id) }] : []))}
+        />
+      </section>
+
+      <section aria-labelledby="banners" className="mt-16">
+        <h2 id="banners" className="mb-4 text-3xl">
+          Profile banners
+        </h2>
+        <ul className="grid gap-x-4 gap-y-7 md:grid-cols-2">
+          {banners.map((b) => {
+            const design = b.design as { art: string; position?: string };
+            const own = mine.get(b.id);
+            return (
+              <li key={b.id}>
+                <div className="relative aspect-[3/1] overflow-hidden rounded-md bg-well">
+                  <Image src={design.art} alt="" fill sizes="(min-width: 768px) 600px, 100vw" placeholder="blur" blurDataURL={BLUR} className="object-cover" style={{ objectPosition: design.position }} />
+                </div>
+                <div className="mt-3 flex items-center justify-between gap-4">
+                  <div>
+                    <h3 className="text-xl">{b.name}</h3>
+                    <p className="text-sm text-muted-foreground">{b.description}</p>
+                  </div>
+                  {!viewer ? signIn : own ? <BannerButton itemId={b.id} name={b.name} equipped={own.equipped} /> : <BuyButton item={b} coins={viewer.coins} />}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+    </div>
+  );
+}
+
+const ICONS: Record<string, ReactNode> = {
+  "rank-token": <RankInsignia order={4} className="h-9 w-11" />,
+  "attribute-5": <Clapperboard className="size-9" />,
+  "health-pack": <HeartPulse className="size-9" />,
+  "lazarus-vial": <FlaskConical className="size-9" />,
+};
+
+function Ware({ icon, name, description, note, children }: { icon: ReactNode; name: string; description: string; note: string | null; children: ReactNode }) {
+  return (
+    <li className="flex gap-4 rounded-md bg-card p-5">
+      <span className="flex w-12 shrink-0 justify-center pt-1 text-gold-ink" aria-hidden>
+        {icon}
+      </span>
+      <div className="min-w-0 flex-1">
+        <h3 className="text-2xl">{name}</h3>
+        <p className="mt-1 text-muted-foreground">{description}</p>
+        <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2">
+          {children}
+          {note && <span className="font-semibold">{note}</span>}
+        </div>
+      </div>
+    </li>
+  );
+}
