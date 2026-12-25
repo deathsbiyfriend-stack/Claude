@@ -1,4 +1,4 @@
-/** What the Docker image runs: update the tables, fill an empty forum, then start it. */
+/** What a host runs: update the tables, fill an empty forum, then start it. */
 import "dotenv/config";
 import { spawnSync } from "node:child_process";
 import { db } from "../lib/db";

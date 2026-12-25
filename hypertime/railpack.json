@@ -1,0 +1,14 @@
+{
+  "$schema": "https://schema.railpack.com",
+  "packages": { "node": "22" },
+  "buildAptPackages": ["...", "openssl", "ca-certificates"],
+  "deploy": {
+    "startCommand": "node --import tsx scripts/start.ts",
+    "aptPackages": ["...", "openssl", "ca-certificates"],
+    "variables": {
+      "NEXT_TELEMETRY_DISABLED": "1",
+      "NODE_OPTIONS": "--max-old-space-size=256",
+      "MALLOC_ARENA_MAX": "2"
+    }
+  }
+}

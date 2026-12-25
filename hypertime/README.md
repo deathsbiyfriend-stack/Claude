@@ -50,7 +50,7 @@ Register on the site, then run `npm run make-admin -- you@example.com`. After th
 | `lib/moderation.ts` | Every review decision. Each writes a `ModerationAction` row |
 | `lib/economy.ts` | Coins, purchases and rank tokens, inside transactions |
 | `lib/codex.ts`, `lib/wikitext.ts` | DC Database search, import and clean-up |
-| `scripts/start.ts` | What the Docker image runs: tables, first-time content, then the server |
+| `scripts/start.ts` | What a host runs: tables, first-time content, then the server |
 | `lib/jobs.ts` | Runs every 15 minutes: locks threads with no replies after 7 days, flags posts waiting over 48 hours |
 | `app/api/` | The REST API. Errors are always `{ "error": "..." }` with a status code |
 
@@ -80,7 +80,7 @@ To turn email on, make a free [Brevo](https://www.brevo.com) account, verify a s
 
 ## Deploying
 
-The `Dockerfile` is all a host needs. When it starts it updates the tables, fills an empty forum with the ranks, shop, factions and Codex, and runs the site. It is tuned to fit a server with 512 MB of memory.
+Railway builds the forum with its own builder, Railpack, using `railpack.json`. For any other host, build `Dockerfile.selfhost`. It has that name because Railway always prefers a file called `Dockerfile`, and then does not see that the forum is a running server and tries to publish it as static files. Either way, when the forum starts it updates the tables, fills an empty forum with the ranks, shop, factions and Codex, and runs the site. It is tuned to fit a server with 512 MB of memory.
 
 | Variable | Value |
 | --- | --- |
