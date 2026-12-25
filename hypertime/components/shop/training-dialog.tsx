@@ -10,7 +10,7 @@ import { useRanks } from "../ranks-context";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "../ui/dialog";
 import { BuyButton } from "./buy-button";
 
-export type Trainee = { id: string; name: string; portraitUrl: string | null; stats: StatBlock };
+export type Trainee = { id: string; name: string; portraitUrl: string | null; stats: StatBlock; fighting: boolean };
 
 /** Choose who trains and what goes up, then buy. The numbers move as soon as the server says yes. */
 export function TrainingButton({ item, coins, characters }: { item: { id: string; name: string; cost: number; value: number }; coins: number; characters: Trainee[] }) {
@@ -71,7 +71,7 @@ export function TrainingButton({ item, coins, characters }: { item: { id: string
               <span className="num font-bold">{calculateTotal(after)} points</span>
               <RankBadge rank={getRank(calculateTotal(after), ranks).rankName} />
             </p>
-            <BuyButton item={item} coins={coins} body={{ characterId: character.id, attribute }} />
+            {character.fighting ? <p className="font-semibold">{character.name} has to finish their fight first.</p> : <BuyButton item={item} coins={coins} body={{ characterId: character.id, attribute }} />}
           </div>
         </DialogContent>
       </Dialog>

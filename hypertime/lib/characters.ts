@@ -31,10 +31,11 @@ export async function getCharacter(id: string, viewer: Pick<Viewer, "id" | "role
   const mine = character.userId === viewer?.id;
   if (!character.approved && !mine && !isMod(viewer)) return null;
 
-  const [ranks, wins, fights, place] = await Promise.all([
+  const [ranks, wins, fights, active, place] = await Promise.all([
     getRanks(),
     db.encounter.count({ where: { winnerId: id, status: "ENDED" } }),
     db.encounter.count({ where: { status: "ENDED", winnerId: { not: null }, combatants: { some: { characterId: id } } } }),
+    db.encounter.count({ where: { status: "ACTIVE", combatants: { some: { characterId: id } } } }),
     character.approved ? db.characterStats.count({ where: { total: { gt: character.stats.total }, character: { approved: true } } }) : null,
   ]);
   const stats = pickStats(character.stats);
@@ -49,6 +50,7 @@ export async function getCharacter(id: string, viewer: Pick<Viewer, "id" | "role
     hp: maxHp(stats, rank),
     energyPool: maxEnergy(stats, toAbilitySpecs(character.abilities)),
     record: { wins, losses: fights - wins },
+    fighting: active > 0,
     place: place === null ? null : place + 1,
     mine,
   };

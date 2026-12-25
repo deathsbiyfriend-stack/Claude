@@ -1,0 +1,92 @@
+# Hypertime
+
+A DC roleplay forum. Players write characters, moderators review them, and fights are settled by stats anyone can check.
+
+Next.js 16, PostgreSQL with Prisma 7, Auth.js, Socket.io, Tailwind 4, Framer Motion and GSAP.
+
+## Run it
+
+You need Node 22 or later and PostgreSQL 14 or later (`docker compose up -d` starts one that matches `.env.example`).
+
+```bash
+npm install
+cp .env.example .env        # then set AUTH_SECRET: openssl rand -base64 33
+npm run db:deploy           # create the tables
+npm run db:seed             # ranks, shop, factions, Codex
+npm run db:demo             # optional: players, characters, threads and a fight in progress
+npm run dev                 # http://localhost:3000
+```
+
+### Demo accounts
+
+`npm run db:demo` creates these, all with the password `hypertime-demo`. Never run it on a public site: the password is written here.
+
+| Email | Role | Good for |
+| --- | --- | --- |
+| keystone.kid@example.com | Player | The Flash, whose turn it is in a fight, and Cyborg, who was sent back with a comment |
+| lanternlight@example.com | Player | Green Lantern, the other side of that fight |
+| the.narrows@example.com | Player | Batman, with a rank token to spend |
+| clocktower@example.com | Moderator | The review queue |
+| oracle.desk@example.com | Admin | Everything, plus `/admin` |
+
+To see it live, sign in as The Flash in one browser and Green Lantern in another, and open "First one to Keystone buys lunch".
+
+### Your own admin account
+
+Register on the site, then run `npm run make-admin -- you@example.com`. After that, change roles at `/admin`.
+
+## How it fits together
+
+| Path | What is there |
+| --- | --- |
+| `server.ts` | The custom server: Next.js, Socket.io at `/api/socket`, and the scheduled jobs |
+| `proxy.ts` | Keeps signed-out visitors away from private pages. Next.js 16 renamed `middleware.ts` to this |
+| `lib/rules.ts` | Every tunable number in the game |
+| `lib/stats.ts`, `lib/combat.ts` | The stat and combat engine, with no database access, so it is easy to test |
+| `lib/moderation.ts` | Every review decision. Each writes a `ModerationAction` row |
+| `lib/economy.ts` | Coins, purchases and rank tokens, inside transactions |
+| `lib/codex.ts`, `lib/wikitext.ts` | DC Database search, import and clean-up |
+| `lib/jobs.ts` | Runs every 15 minutes: locks threads with no replies after 7 days, flags posts waiting over 48 hours |
+| `app/api/` | The REST API. Errors are always `{ "error": "..." }` with a status code |
+
+The forum's name and tagline are in `lib/site.ts`.
+
+## Rules worth knowing
+
+- **Damage** = (attribute + rank attack bonus + ability power + speed edge) − (guard − opening), and never less than 1. There are no dice.
+- **Guard is a third of Durability.** Subtracting all of Durability plus the rank HP bonus made nearly every hit between equals land for exactly 1. To go back to that version, set `guardDivisor: 1` and `rankHpInGuard: true` in `lib/rules.ts`.
+- **Fights need consent.** One player challenges, the other accepts, and a thread holds one open fight at a time.
+- **Moves count at once, words wait for review.** Holding the numbers for a moderator would stall every fight.
+- **Editing sends work back to the queue.** Moderators see what changed, and cannot review their own work. Admins can.
+
+Ranks, shop stock, announcements and factions are edited at `/admin`.
+
+## Ask the Codex
+
+Set `ANTHROPIC_API_KEY` to turn on questions answered from your published Codex entries. Without it the box is hidden and the rest works as normal. It uses Claude Opus 5.6, which requires 30-day data retention on your Anthropic account. If that model declines a question, the request falls back to another Claude model.
+
+## Deploying
+
+- **Use a host that runs a long-lived Node process**, such as Railway, Fly or a VPS. Serverless hosts such as Vercel cannot run the custom server that live updates need.
+- **Run one instance.** Live updates and rate limits are held in memory. To run several, add the Socket.io Redis adapter and a shared rate limiter first.
+- **Keep uploads on a persistent volume** and point `UPLOAD_DIR` at it, or portraits disappear on each deploy.
+- Set `DATABASE_URL`, `AUTH_SECRET` and `AUTH_URL` (your public address).
+- Build with `npm ci && npm run build`, run `npm run db:deploy` on each release, and start with `npm start`.
+
+## Checks
+
+```bash
+npm test             # stat engine, combat, wiki text, sheet comparison
+npm run typecheck
+npm run lint
+```
+
+After changing `prisma/schema.prisma`, run `npm run db:migrate`, then `npx prisma generate`. Prisma 7 no longer does the second step for you.
+
+## Rights
+
+This is a fan project and is not affiliated with DC. The characters, logo and artwork in `public/art` belong to DC and their artists and are not licensed for reuse. Get permission, or replace them, before opening the site to the public or earning money from it.
+
+Imported Codex text comes from the [DC Database](https://dc.fandom.com) under [CC BY-SA](https://creativecommons.org/licenses/by-sa/3.0/), and each entry links to its source. Images on that wiki are not covered by that licence.
+
+The four tracks in `public/audio` were generated by `scripts/make-audio.py`.

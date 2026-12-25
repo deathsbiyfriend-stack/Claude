@@ -39,7 +39,7 @@ export default async function CodexEntryPage({ params }: PageProps<"/codex/[id]"
         {entry.moderationStatus !== "APPROVED" && <StatusTag status={entry.moderationStatus} label={entry.moderationStatus === "PENDING" ? "Draft" : "Denied"} />}
       </div>
 
-      <div className="mt-8 grid gap-x-14 gap-y-10 lg:grid-cols-[minmax(0,1fr)_20rem]">
+      <div className="mt-8 grid grid-cols-1 gap-x-14 gap-y-10 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="min-w-0 space-y-8">
           {isMod(viewer) && (
             <EntryTools entry={{ id: entry.id, title: entry.title, category: entry.category, summary: entry.summary, content: entry.content, annotation: entry.annotation, pending: entry.moderationStatus === "PENDING" }} />

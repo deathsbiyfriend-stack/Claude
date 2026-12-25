@@ -27,7 +27,7 @@ export default async function ShopPage() {
     db.shopItem.findMany({ where: { available: true }, orderBy: [{ cost: "asc" }, { name: "asc" }] }),
     viewer ? db.inventory.findMany({ where: { userId: viewer.id }, select: { itemId: true, quantity: true, equipped: true } }) : [],
     viewer
-      ? db.character.findMany({ where: { userId: viewer.id, approved: true, stats: { isNot: null } }, orderBy: { stats: { total: "desc" } }, include: { stats: true, cosmetics: { select: { type: true, item: { select: { design: true } } } } } })
+      ? db.character.findMany({ where: { userId: viewer.id, approved: true, stats: { isNot: null } }, orderBy: { stats: { total: "desc" } }, include: { stats: true, cosmetics: { select: { type: true, item: { select: { design: true } } } }, combatants: { where: { encounter: { status: "ACTIVE" } }, take: 1, select: { id: true } } } })
       : [],
   ]);
   const mine = new Map(held.map((h) => [h.itemId, h]));
@@ -61,7 +61,7 @@ export default async function ShopPage() {
         <h2 id="power" className="mb-4 text-3xl">
           Power
         </h2>
-        <ul className="grid gap-1.5 sm:grid-cols-2">
+        <ul className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
           {items
             .filter((i) => i.type !== "COSMETIC")
             .map((i) => {
@@ -71,7 +71,7 @@ export default async function ShopPage() {
                   {!viewer ? (
                     signIn
                   ) : i.type === "ATTRIBUTE_UP" ? (
-                    <TrainingButton item={i} coins={viewer.coins} characters={characters.map((c) => ({ id: c.id, name: c.alias || c.name, portraitUrl: c.portraitUrl, stats: pickStats(c.stats!) }))} />
+                    <TrainingButton item={i} coins={viewer.coins} characters={characters.map((c) => ({ id: c.id, name: c.alias || c.name, portraitUrl: c.portraitUrl, stats: pickStats(c.stats!), fighting: c.combatants.length > 0 }))} />
                   ) : (
                     <BuyButton item={i} coins={viewer.coins} />
                   )}
@@ -85,9 +85,9 @@ export default async function ShopPage() {
             <p className="mb-4 text-muted-foreground">
               You have {tokens}. A token lifts a character to the start of the next rank, sharing the points out in proportion to what they already have.
             </p>
-            <div className="grid gap-1.5 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2 lg:grid-cols-3">
               {characters.map((c) => (
-                <RankUpCard key={c.id} itemId={token.id} tokens={tokens} character={{ id: c.id, name: c.alias || c.name, portraitUrl: c.portraitUrl, loadout: toLoadout(c.cosmetics), stats: pickStats(c.stats!), rank: c.stats!.rank }} />
+                <RankUpCard key={c.id} itemId={token.id} tokens={tokens} character={{ id: c.id, name: c.alias || c.name, portraitUrl: c.portraitUrl, loadout: toLoadout(c.cosmetics), stats: pickStats(c.stats!), rank: c.stats!.rank, fighting: c.combatants.length > 0 }} />
               ))}
             </div>
           </div>
@@ -109,7 +109,7 @@ export default async function ShopPage() {
         <h2 id="banners" className="mb-4 text-3xl">
           Profile banners
         </h2>
-        <ul className="grid gap-x-4 gap-y-7 md:grid-cols-2">
+        <ul className="grid grid-cols-1 gap-x-4 gap-y-7 md:grid-cols-2">
           {banners.map((b) => {
             const design = b.design as { art: string; position?: string };
             const own = mine.get(b.id);

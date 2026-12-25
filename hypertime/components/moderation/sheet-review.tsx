@@ -47,8 +47,8 @@ export function SheetReview({ character }: { character: Queue["characters"][numb
             </Link>
             {character.membership && `, with ${character.membership.faction.name}`}.
           </p>
-          <p className="mt-3 font-semibold">{diff.resubmitted ? "Sent back in. Changes since the last review are marked." : "First submission."}</p>
-          {character.modComment && <p className="mt-2 border-l-4 border-gold pl-3 text-sm">Asked for last time: {character.modComment}</p>}
+          <p className="mt-3 font-semibold">{diff.resubmitted ? "Resubmitted. Changes since the last review are marked." : "First submission."}</p>
+          {character.lastRequest && <p className="mt-2 text-muted-foreground">Asked for last time: <span className="text-foreground">{character.lastRequest}</span></p>}
         </div>
       </div>
 

@@ -16,7 +16,7 @@ const PAGES = [
 async function main() {
   const drafts = await Promise.all(PAGES.map(async (title) => ({ title, draft: await importCodexPage(title).catch((e: Error) => (console.warn(title, e.message), null)) })));
   for (const { title, draft } of drafts) console.log(draft ? `ok   ${title} -> ${draft.title} [${draft.category}] ${draft.content.length} chars, ${draft.infobox.length} facts${draft.imageUrl ? "" : ", no image"}` : `skip ${title}`);
-  const entries = drafts.flatMap((d) => (d.draft ? [d.draft] : [])).map(({ truncated: _t, ...e }) => (e.title === "Multiverse" ? { ...e, category: "CONCEPT" as const } : e));
+  const entries = drafts.flatMap((d) => (d.draft ? [d.draft] : [])).map((e) => ({ ...e, truncated: undefined, category: e.title === "Multiverse" ? ("CONCEPT" as const) : e.category }));
   await writeFile("prisma/data/codex.json", `${JSON.stringify(entries, null, 1)}\n`);
   await db.$disconnect();
 }

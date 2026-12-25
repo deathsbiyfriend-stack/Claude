@@ -14,7 +14,7 @@ export default async function SettingsPage() {
   return (
     <div className="page pb-16">
       <PageHeader title="Settings" />
-      <div className="grid gap-x-20 gap-y-14 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-x-20 gap-y-14 lg:grid-cols-2">
         <section>
           <h2 className="mb-6 text-3xl">How it looks and sounds</h2>
           <SettingsForm settings={viewer.settings} />

@@ -207,6 +207,8 @@ async function main() {
     if (characterId && item.cosmeticType) await db.characterCosmetic.create({ data: { characterId, itemId: item.id, type: item.cosmeticType } });
   };
   await give(kid, "outfit-scarlet", flash.id); await give(kid, "emblem-bolt", flash.id); await give(kid, "health-pack"); await give(kid, "rank-token");
+  // The Flash starts mid-fight and cannot rank up yet, so Batman has a token to try it with.
+  await give(narrows, "rank-token");
   await give(lantern, "outfit-emerald", hal.id); await give(lantern, "emblem-ring", hal.id); await give(lantern, "banner-oa");
   await give(narrows, "outfit-night", bruce.id); await give(narrows, "banner-gotham");
   await give(isle, "outfit-amazon", diana.id); await give(isle, "weapon-sword", diana.id); await give(isle, "emblem-star", diana.id);

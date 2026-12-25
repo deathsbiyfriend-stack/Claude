@@ -1,6 +1,6 @@
 "use client";
 import { Pause, Play } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { useMusic } from "./providers/music-provider";
 import { Button } from "./ui/button";
 
@@ -9,7 +9,7 @@ const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60))
 /** A player's own theme song. Starts only when pressed. */
 export function ProfileSong({ src, username }: { src: string; username: string }) {
   const audio = useRef<HTMLAudioElement>(null);
-  const { playing: dockPlaying } = useMusic();
+  const { playing: dockPlaying, stop } = useMusic();
   const [playing, setPlaying] = useState(false);
   const [time, setTime] = useState(0);
   const [length, setLength] = useState(0);
@@ -17,7 +17,6 @@ export function ProfileSong({ src, username }: { src: string; username: string }
   // The file may have loaded before React took over, in which case onLoadedMetadata never fires.
   useEffect(() => {
     const known = audio.current?.duration ?? 0;
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- reads a value the browser already has
     if (Number.isFinite(known) && known > 0) setLength(known);
   }, []);
   // One thing plays at a time: starting the forum's player stops this one.
@@ -31,7 +30,10 @@ export function ProfileSong({ src, username }: { src: string; username: string }
         ref={audio}
         src={src}
         preload="metadata"
-        onPlay={() => setPlaying(true)}
+        onPlay={() => {
+          setPlaying(true);
+          stop();
+        }}
         onPause={() => setPlaying(false)}
         onEnded={() => setPlaying(false)}
         onTimeUpdate={(e) => setTime(e.currentTarget.currentTime)}
@@ -63,7 +65,8 @@ export function ProfileSong({ src, username }: { src: string; username: string }
             onChange={(e) => {
               if (audio.current) audio.current.currentTime = Number(e.target.value);
             }}
-            className="h-5 w-full cursor-pointer accent-[var(--gold)]"
+            className="range"
+            style={{ "--fill": `${(time / (length || 1)) * 100}%`, "--tone": "var(--gold)" } as CSSProperties}
           />
         )}
       </div>

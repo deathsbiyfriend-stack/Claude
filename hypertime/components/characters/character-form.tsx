@@ -3,7 +3,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { AnimatePresence, motion } from "framer-motion";
 import { Check, Plus, X } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { useFieldArray, useForm, useWatch, type Control, type FieldErrors, type FieldPath, type UseFormRegister, type UseFormSetValue } from "react-hook-form";
 import { toast } from "sonner";
 import type { z } from "zod";
@@ -175,13 +175,13 @@ type StepProps = { register: UseFormRegister<CharacterInput>; control: Control<C
 function Identity({ register, control, setValue, errors, factions }: StepProps & { factions: { id: string; name: string; motto: string }[] }) {
   const [portrait, name, story, factionId] = useWatch({ control, name: ["portraitUrl", "name", "backstory", "factionId"] });
   return (
-    <div className="grid gap-x-12 gap-y-8 md:grid-cols-[14rem_minmax(0,1fr)]">
+    <div className="grid grid-cols-1 gap-x-12 gap-y-8 md:grid-cols-[14rem_minmax(0,1fr)]">
       <div className="space-y-4 max-md:flex max-md:items-start max-md:gap-5">
         <Portrait src={portrait} name={name || "your character"} className="w-32 md:w-full" sizes="224px" />
         <ImageUpload kind="portrait" value={portrait ?? null} onChange={(url) => setValue("portraitUrl", url, { shouldDirty: true })} label="Upload a portrait" />
       </div>
       <div className="space-y-6">
-        <div className="grid gap-5 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
           <Field id="name" label="Name" hint="Barry Allen, Diana of Themyscira" error={errors.name?.message}>
             <Input id="name" {...register("name")} aria-invalid={Boolean(errors.name)} aria-describedby="name-note" />
           </Field>
@@ -239,11 +239,11 @@ function Stats({ control, setValue, errors, pointCap }: Omit<StepProps, "registe
   const set = (key: AttributeKey, value: number) => setValue("stats", { ...safe, [key]: value }, { shouldDirty: true, shouldValidate: Boolean(errors.stats) });
 
   return (
-    <div className="grid gap-x-12 gap-y-9 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+    <div className="grid grid-cols-1 gap-x-12 gap-y-9 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
       <div className="space-y-6">
         <p className="flex items-baseline gap-3" aria-live="polite">
           <AnimatedNumber value={Math.abs(left)} className={cn("display num text-7xl", left < 0 ? "text-crimson-ink" : "text-gold-ink")} />
-          <span className="text-lg text-muted-foreground">{left < 0 ? "points too many" : `of ${pointCap} points left to place`}</span>
+          <span className="text-lg text-muted-foreground">{left < 0 ? `${left === -1 ? "point" : "points"} too many` : `of ${pointCap} points left to place`}</span>
         </p>
         <div className="space-y-4">
           {ATTRIBUTE_LIST.map(({ key, label, does, color }) => {
@@ -269,7 +269,7 @@ function Stats({ control, setValue, errors, pointCap }: Omit<StepProps, "registe
                     className="num w-18 shrink-0 text-center !text-lg font-extrabold"
                   />
                 </div>
-                <input type="range" aria-label={`${label} slider`} min={RULES.attributeMin} max={ceiling} value={safe[key]} onChange={(e) => set(key, Number(e.target.value))} className="mt-1 h-6 w-full cursor-pointer" style={{ accentColor: color }} />
+                <input type="range" aria-label={`${label} slider`} min={RULES.attributeMin} max={ceiling} value={safe[key]} onChange={(e) => set(key, Number(e.target.value))} className="range mt-1" style={{ "--fill": `${((safe[key] - RULES.attributeMin) / (ceiling - RULES.attributeMin)) * 100}%`, "--tone": color } as CSSProperties} />
                 {message && (
                   <p id={`stat-${key}-error`} className="text-sm font-semibold text-destructive">
                     {message}
@@ -414,7 +414,7 @@ function Review({ control, owned, editing }: { control: StepProps["control"]; ow
   const total = calculateTotal(value.stats);
   const loadout = toLoadout(owned.filter((w) => value.cosmetics?.includes(w.id)).map((w) => ({ type: w.type, item: { design: w.design } })));
   return (
-    <div className="grid gap-x-12 gap-y-8 md:grid-cols-[14rem_minmax(0,1fr)]">
+    <div className="grid grid-cols-1 gap-x-12 gap-y-8 md:grid-cols-[14rem_minmax(0,1fr)]">
       <Portrait src={value.portraitUrl} name={value.name} loadout={loadout} className="w-40 md:w-full" sizes="224px" />
       <div className="space-y-6">
         <div>

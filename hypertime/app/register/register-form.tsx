@@ -40,7 +40,7 @@ export function RegisterForm({ next }: { next: string }) {
         });
       }}
     >
-      <Field id="email" label="Email" hint="Only used to sign in. Nobody else sees it." error={fields.email}>
+      <Field id="email" label="Email" hint="Only used to sign in. Only admins can see it." error={fields.email}>
         <Input {...bind("email")} type="email" autoComplete="email" />
       </Field>
       <Field id="username" label="Username" hint="How other players know you. Your characters get their own names." error={fields.username}>

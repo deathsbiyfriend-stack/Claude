@@ -97,7 +97,7 @@ export default async function ThreadPage({ params }: PageProps<"/threads/[id]">)
         </div>
       </div>
 
-      <div className="page grid gap-x-10 gap-y-8 pt-8 pb-16 lg:grid-cols-[minmax(0,1fr)_16rem]">
+      <div className="page grid grid-cols-1 gap-x-10 gap-y-8 pt-8 pb-16 lg:grid-cols-[minmax(0,1fr)_16rem]">
         <div className="min-w-0 space-y-3">
           {thread.posts.map((post) => (
             <div key={post.id} className="space-y-1.5">

@@ -105,7 +105,7 @@ export function Desk({ queue, log, tab }: { queue: Queue; log: LogEntry[]; tab: 
 
   return (
     <Tabs defaultValue={start}>
-      <TabsList className="mb-8">
+      <TabsList className="mb-8 max-sm:w-full max-sm:[&_button]:px-2">
         {tabs.map((t) => (
           <TabsTrigger key={t.value} value={t.value}>
             {t.label}
@@ -158,7 +158,7 @@ function Triage({ kind, items, empty }: { kind: Kind; items: Item[]; empty: stri
   const own = current.ownerId === viewer?.id && viewer?.role !== "ADMIN";
 
   return (
-    <div className="grid gap-x-10 gap-y-6 lg:grid-cols-[18rem_minmax(0,1fr)]">
+    <div className="grid grid-cols-1 gap-x-10 gap-y-6 lg:grid-cols-[18rem_minmax(0,1fr)]">
       <ul className="space-y-1.5 max-lg:flex max-lg:gap-1.5 max-lg:space-y-0 max-lg:overflow-x-auto max-lg:pb-2" aria-label="Waiting">
         <AnimatePresence initial={false}>
           {left.map((i) => (
@@ -180,7 +180,7 @@ function Triage({ kind, items, empty }: { kind: Kind; items: Item[]; empty: stri
           ))}
         </AnimatePresence>
       </ul>
-      <article key={current.key} className="grid min-w-0 gap-x-10 gap-y-8 xl:grid-cols-[minmax(0,1fr)_19rem]">
+      <article key={current.key} className="grid grid-cols-1 min-w-0 gap-x-10 gap-y-8 xl:grid-cols-[minmax(0,1fr)_19rem]">
         <div className="min-w-0">{current.body}</div>
         <div className="xl:sticky xl:top-24 xl:self-start">
           {own ? (

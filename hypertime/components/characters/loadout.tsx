@@ -63,7 +63,7 @@ export function LoadoutEditor({ characterId, owned, initial, onChange }: { chara
   const loadout = toLoadout(Object.values(equipped).flatMap((w) => (w ? [{ type: w.type, item: { design: w.design } }] : [])));
 
   return (
-    <div className="grid gap-6 sm:grid-cols-[11rem_minmax(0,1fr)]">
+    <div className="grid grid-cols-1 gap-6 sm:grid-cols-[11rem_minmax(0,1fr)]">
       <div className="h-64 overflow-hidden rounded-md bg-well sm:h-full sm:min-h-72">
         <Figure loadout={loadout} className="[&]:object-contain" />
       </div>

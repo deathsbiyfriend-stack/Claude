@@ -116,6 +116,6 @@ export async function retrieveForQuestion(question: string, limit = 5) {
 export async function saveDraft(draft: CodexDraft, importedById: string) {
   const existing = await db.codexEntry.findUnique({ where: { title: draft.title }, select: { id: true } });
   if (existing) throw new ApiError(409, `The Codex already has an entry for ${draft.title}.`);
-  const { truncated: _truncated, infobox, ...data } = draft;
-  return db.codexEntry.create({ data: { ...data, infobox: infobox as unknown as Prisma.InputJsonValue, importedById } });
+  const { title, category, summary, content, imageUrl, sourceUrl, infobox } = draft;
+  return db.codexEntry.create({ data: { title, category, summary, content, imageUrl, sourceUrl, infobox: infobox as unknown as Prisma.InputJsonValue, importedById } });
 }

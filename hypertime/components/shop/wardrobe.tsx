@@ -19,7 +19,7 @@ export function Wardrobe({ items, coins }: { items: WardrobeItem[]; coins: numbe
   const trying = RAILS.flatMap(({ type }) => worn[type] ?? []);
 
   return (
-    <div className="grid gap-x-12 gap-y-8 lg:grid-cols-[18rem_minmax(0,1fr)]">
+    <div className="grid grid-cols-1 gap-x-12 gap-y-8 lg:grid-cols-[18rem_minmax(0,1fr)]">
       <div className="lg:sticky lg:top-24 lg:self-start">
         <div className="flex justify-center overflow-hidden rounded-md bg-well px-6 pt-8">
           <Figure loadout={toLoadout(trying.map((i) => ({ type: i.type, item: i })))} className="h-auto w-48 lg:w-56" />

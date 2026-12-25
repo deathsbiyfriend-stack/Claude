@@ -57,7 +57,7 @@ export function ThreadForm({ speakers, initialBoard, initialFaction }: { speaker
         });
       }}
     >
-      <div className="grid gap-6 sm:grid-cols-[1fr_16rem]">
+      <div className="grid grid-cols-1 gap-6 sm:grid-cols-[1fr_16rem]">
         <Field id="title" label="Title" error={fields.title}>
           <Input id="title" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} className="h-12 !text-xl font-bold" aria-describedby="title-note" required />
         </Field>

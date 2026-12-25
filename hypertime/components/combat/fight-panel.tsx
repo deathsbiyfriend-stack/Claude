@@ -195,7 +195,7 @@ function TurnForm({ encounter, me, them, items, myTurn }: { encounter: OpenEncou
         >
           <fieldset>
             <legend className="mb-2 font-bold">Your move</legend>
-            <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
               {moves.map((m) => (
                 <label
                   key={m.key}

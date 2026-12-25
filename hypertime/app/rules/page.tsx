@@ -33,7 +33,7 @@ export default async function RulesPage() {
   return (
     <div className="page pb-20">
       <PageHeader title="How play works">Write first, count second. The numbers settle who lands the punch; you still have to make it worth reading.</PageHeader>
-      <div className="grid gap-x-14 gap-y-10 lg:grid-cols-[13rem_minmax(0,1fr)]">
+      <div className="grid grid-cols-1 gap-x-14 gap-y-10 lg:grid-cols-[13rem_minmax(0,1fr)]">
         <nav aria-label="On this page" className="lg:sticky lg:top-24 lg:self-start">
           <ul className="flex flex-wrap gap-x-5 gap-y-1.5 lg:flex-col">
             {CONTENTS.map(([id, label]) => (
@@ -62,12 +62,9 @@ export default async function RulesPage() {
             </p>
             <dl className="space-y-1.5">
               {ATTRIBUTE_LIST.map((a) => (
-                <div key={a.key} className="flex items-stretch overflow-hidden rounded-md bg-card">
-                  <span className="w-2 shrink-0" style={{ background: a.color }} aria-hidden />
-                  <div className="flex flex-wrap gap-x-5 px-4 py-2.5">
-                    <dt className="w-28 font-bold">{a.label}</dt>
-                    <dd className="text-muted-foreground">{a.does}</dd>
-                  </div>
+                <div key={a.key} className="flex flex-wrap gap-x-5 rounded-md border-l-8 bg-card px-4 py-2.5" style={{ borderLeftColor: a.color }}>
+                  <dt className="w-28 font-bold">{a.label}</dt>
+                  <dd className="text-muted-foreground">{a.does}</dd>
                 </div>
               ))}
             </dl>
@@ -75,7 +72,7 @@ export default async function RulesPage() {
 
           <Section id="ranks" title="Ranks">
             <p>Your rank follows from your total. It adds HP and attack.</p>
-            <div className="overflow-x-auto">
+            <div className="relative overflow-x-auto outline-none focus-visible:ring-3 focus-visible:ring-ring/60" tabIndex={0} role="region" aria-label="Ranks table">
               <table className="w-full min-w-md text-base">
                 <thead>
                   <tr className="border-b text-left text-sm text-muted-foreground">

@@ -67,7 +67,7 @@ export default async function ProfilePage({ params }: PageProps<"/u/[username]">
           )}
         </div>
 
-        <div className="mt-10 grid gap-x-14 gap-y-12 lg:grid-cols-[minmax(0,1fr)_21rem]">
+        <div className="mt-10 grid grid-cols-1 gap-x-14 gap-y-12 lg:grid-cols-[minmax(0,1fr)_21rem]">
           <div className="min-w-0 space-y-12">
             {user.bio && <p className="max-w-[62ch] font-prose text-lg leading-relaxed whitespace-pre-line">{user.bio}</p>}
             <section>

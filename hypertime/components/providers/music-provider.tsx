@@ -1,13 +1,14 @@
 "use client";
 import dynamic from "next/dynamic";
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AMBIENT_TRACKS, type Track } from "@/lib/tracks";
 import { useViewer } from "../viewer-context";
 
 // The player reads browser audio APIs as it loads, and most visits never open it.
 const MusicDock = dynamic(() => import("../music-dock"), { ssr: false });
 
-export type PlayRequest = { trackId: number; nonce: number };
+/** A null track means stop. */
+export type PlayRequest = { trackId: number | null; nonce: number };
 type Music = {
   /** The dock is on screen. Music keeps playing when it is hidden. */
   open: boolean;
@@ -15,8 +16,10 @@ type Music = {
   playing: boolean;
   setPlaying: (playing: boolean) => void;
   theme: Track | null;
-  setTheme: (theme: Track | null) => void;
+  /** Offers a thread's theme, and starts it if asked to. Returns what to call on the way out. */
+  enterTheme: (theme: Track, autoplay: boolean) => () => void;
   play: (trackId: number) => void;
+  stop: () => void;
 };
 const MusicContext = createContext<Music | null>(null);
 export function useMusic(): Music {
@@ -44,8 +47,30 @@ export function MusicProvider({ children, dark }: { children: ReactNode; dark: b
     setRequest({ trackId, nonce: Date.now() });
   }, []);
 
+  const stop = useCallback(() => setRequest({ trackId: null, nonce: Date.now() }), []);
+
+  const now = useRef({ playing, open });
+  useEffect(() => {
+    now.current = { playing, open };
+  });
+  const enterTheme = useCallback(
+    (next: Track, autoplay: boolean) => {
+      const before = now.current;
+      setTheme(next);
+      if (autoplay) play(next.id);
+      return () => {
+        setTheme(null);
+        // Leave things as they were: a theme that started by itself also stops by itself.
+        if (!autoplay || before.playing) return;
+        stop();
+        if (!before.open) setOpen(false);
+      };
+    },
+    [play, stop, setOpen],
+  );
+
   const tracks = useMemo(() => (theme ? [theme, ...AMBIENT_TRACKS] : AMBIENT_TRACKS), [theme]);
-  const value = useMemo(() => ({ open, setOpen, playing, setPlaying, theme, setTheme, play }), [open, setOpen, playing, theme, play]);
+  const value = useMemo(() => ({ open, setOpen, playing, setPlaying, theme, enterTheme, play, stop }), [open, setOpen, playing, theme, enterTheme, play, stop]);
 
   return (
     <MusicContext.Provider value={value}>
@@ -60,12 +85,8 @@ export function MusicProvider({ children, dark }: { children: ReactNode; dark: b
  * players who left "Play thread themes" on. Browsers may still wait for a first click on the page.
  */
 export function ThreadTheme({ src, title }: { src: string; title: string }) {
-  const { setTheme, play } = useMusic();
+  const { enterTheme } = useMusic();
   const autoplay = useViewer()?.settings.musicAutoplay ?? false;
-  useEffect(() => {
-    setTheme({ id: THEME_TRACK_ID, name: "Thread theme", writer: title, src, img: "/art/boards/watchtower.webp" });
-    if (autoplay) play(THEME_TRACK_ID);
-    return () => setTheme(null);
-  }, [src, title, autoplay, setTheme, play]);
+  useEffect(() => enterTheme({ id: THEME_TRACK_ID, name: "Thread theme", writer: title, src, img: "/art/boards/watchtower.webp" }, autoplay), [src, title, autoplay, enterTheme]);
   return null;
 }

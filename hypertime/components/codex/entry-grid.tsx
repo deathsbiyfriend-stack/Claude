@@ -23,7 +23,7 @@ function Excerpt({ text }: { text: string }): ReactNode {
 
 export function EntryGrid({ entries, showCategory }: { entries: EntryCard[]; showCategory?: boolean }) {
   return (
-    <ul className="grid gap-x-1.5 gap-y-1.5 sm:grid-cols-2 lg:grid-cols-3">
+    <ul className="grid grid-cols-1 gap-x-1.5 gap-y-1.5 sm:grid-cols-2 lg:grid-cols-3">
       {entries.map((e) => (
         <li key={e.id} className="group relative flex min-h-32 overflow-hidden rounded-md bg-card transition-colors focus-within:bg-accent hover:bg-accent">
           {e.imageUrl && (

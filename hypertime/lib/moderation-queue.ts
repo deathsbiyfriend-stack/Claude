@@ -28,7 +28,15 @@ export async function getQueue() {
       db.codexEntry.count({ where: { moderationStatus: "PENDING" } }),
     ]),
   ]);
-  return { characters, posts, codex, totals: { characters: totals[0], posts: totals[1], codex: totals[2] } };
+  // Editing a sheet clears its comment, so what was asked for last time comes from the log.
+  const asked = await db.moderationAction.findMany({
+    where: { targetType: "CHARACTER", action: "DENY", targetId: { in: characters.map((c) => c.id) } },
+    orderBy: { createdAt: "desc" },
+    distinct: ["targetId"],
+    select: { targetId: true, comment: true },
+  });
+  const requests = new Map(asked.map((a) => [a.targetId, a.comment]));
+  return { characters: characters.map((c) => ({ ...c, lastRequest: requests.get(c.id) ?? null })), posts, codex, totals: { characters: totals[0], posts: totals[1], codex: totals[2] } };
 }
 export type Queue = Awaited<ReturnType<typeof getQueue>>;
 

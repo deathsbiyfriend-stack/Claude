@@ -221,7 +221,7 @@ export function RankTable({ ranks }: { ranks: Rank[] }) {
       }}
     >
       <p className="max-w-2xl text-lg text-muted-foreground">The second rank’s starting point also sets how many points a new character gets: one less than that. Saving re-ranks every character.</p>
-      <div className="overflow-x-auto">
+      <div className="relative overflow-x-auto">
         <table className="w-full min-w-xl border-separate border-spacing-x-2 border-spacing-y-1.5">
           <thead>
             <tr className="text-left text-sm text-muted-foreground">
@@ -287,7 +287,7 @@ export function StockList({ items }: { items: Stock[] }) {
     <div className="max-w-3xl space-y-8">
       {kinds.map((kind) => (
         <section key={kind}>
-          <h3 className="mb-3 text-2xl">{kind}</h3>
+          <h2 className="mb-3 text-2xl">{kind}</h2>
           <ul className="space-y-1.5">
             {items
               .filter((i) => i.kind === kind)
@@ -351,7 +351,7 @@ export function NewFaction({ existing }: { existing: { slug: string; name: strin
   const blank = { name: "", motto: "", about: "", color: "#2f6bff" };
   const [form, setForm] = useState(blank);
   return (
-    <div className="grid gap-x-14 gap-y-10 lg:grid-cols-2">
+    <div className="grid grid-cols-1 gap-x-14 gap-y-10 lg:grid-cols-2">
       <form
         className="space-y-5"
         onSubmit={(e) => {
@@ -364,7 +364,7 @@ export function NewFaction({ existing }: { existing: { slug: string; name: strin
           });
         }}
       >
-        <h3 className="text-2xl">Add a faction</h3>
+        <h2 className="text-2xl">Add a faction</h2>
         <div className="flex gap-4">
           <Field id="faction-name" label="Name" error={fields.name} className="flex-1">
             <Input id="faction-name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
@@ -385,7 +385,7 @@ export function NewFaction({ existing }: { existing: { slug: string; name: strin
         </Button>
       </form>
       <div>
-        <h3 className="mb-4 text-2xl">Open now</h3>
+        <h2 className="mb-4 text-2xl">Open now</h2>
         <ul className="space-y-1.5">
           {existing.map((f) => (
             <li key={f.slug} className="flex items-center gap-3 rounded-md bg-card px-4 py-3">

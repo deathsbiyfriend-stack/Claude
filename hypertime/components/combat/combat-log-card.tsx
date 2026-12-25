@@ -39,7 +39,10 @@ export function CombatLogCard({ id, log, fresh }: { id: string; log: CombatLog; 
     const tl = gsap.timeline({ defaults: { ease: "power3.out" } });
     timeline.current = tl;
 
-    tl.from($("[data-headline]"), { opacity: 0, x: -24, duration: 0.35 });
+    // A turn without a hit has fewer parts, so animate only the ones on this card.
+    const reveal = (selector: string, vars: gsap.TweenVars, at?: string) => void ($(selector).length > 0 && tl.from($(selector), vars, at));
+
+    reveal("[data-headline]", { opacity: 0, x: -24, duration: 0.35 });
     const count = (selector: string, to: number, at?: string) => {
       const node = $(selector)[0];
       if (!node) return;
@@ -47,18 +50,18 @@ export function CombatLogCard({ id, log, fresh }: { id: string; log: CombatLog; 
       tl.to(n, { v: to, duration: 0.6, ease: "power2.out", onUpdate: () => (node.textContent = String(Math.round(n.v))), onComplete: () => (node.textContent = String(to)) }, at);
     };
     if (attack) {
-      tl.from($("[data-lead]"), { opacity: 0, duration: 0.25 });
+      reveal("[data-lead]", { opacity: 0, duration: 0.25 });
       count("[data-lead-value]", attack.attributeValue, "<");
-      tl.from($("[data-term]"), { opacity: 0, y: 10, stagger: 0.16, duration: 0.3 }, "-=0.1");
+      reveal("[data-term]", { opacity: 0, y: 10, stagger: 0.16, duration: 0.3 }, "-=0.1");
     }
     if (log.damage > 0) {
-      tl.from($("[data-damage]"), { opacity: 0, scale: 2.1, duration: 0.3, ease: "power4.in" });
+      reveal("[data-damage]", { opacity: 0, scale: 2.1, duration: 0.3, ease: "power4.in" });
       tl.fromTo($("[data-flash]"), { opacity: 0.85 }, { opacity: 0, duration: 0.7, ease: "power2.out" });
       tl.fromTo(el, { x: -7 }, { x: 0, duration: 0.45, ease: "elastic.out(1.4, 0.25)" }, "<");
     }
-    tl.from($("[data-hp-bar]"), { scaleX: (target.hpBefore || 1) / Math.max(1, target.hp), duration: 0.6, ease: "power2.inOut" }, "<");
+    reveal("[data-hp-bar]", { scaleX: (target.hpBefore || 1) / Math.max(1, target.hp), duration: 0.6, ease: "power2.inOut" }, "<");
     count("[data-hp]", target.hp, "<");
-    if (log.winnerId) tl.from($("[data-winner]"), { opacity: 0, y: 14, duration: 0.45 });
+    if (log.winnerId) reveal("[data-winner]", { opacity: 0, y: 14, duration: 0.45 });
   }, [attack, log.damage, log.winnerId, target.hp, target.hpBefore]);
 
   // Plays by itself once, and only for a turn that has just happened.

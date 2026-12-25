@@ -16,7 +16,7 @@ import { useRanks } from "../ranks-context";
 import { StatPanels } from "../stat-panels";
 import { Button } from "../ui/button";
 
-export type RankUpCharacter = { id: string; name: string; portraitUrl: string | null; loadout: Loadout; stats: StatBlock; rank: string };
+export type RankUpCharacter = { id: string; name: string; portraitUrl: string | null; loadout: Loadout; stats: StatBlock; rank: string; fighting: boolean };
 type Result = { before: StatBlock; after: StatBlock; rankBefore: string; rankAfter: string };
 
 /** A character card with a token button. When it works, the card's portrait and badge grow into the full-screen reveal. */
@@ -45,14 +45,14 @@ export function RankUpCard({ character, itemId, tokens, className }: { character
         <Button
           variant="gold"
           className="w-full"
-          disabled={pending || tokens < 1}
+          disabled={pending || tokens < 1 || character.fighting}
           onClick={() =>
             run(async () => {
               setResult(await api<Result>("/api/shop/rank-up", { json: { itemId, characterId: character.id } }));
             })
           }
         >
-          {tokens < 1 ? "No rank tokens left" : `Raise to ${next.rankName}`}
+          {character.fighting ? "Finish the fight first" : tokens < 1 ? "No rank tokens left" : `Raise to ${next.rankName}`}
         </Button>
       )}
       <FormError>{error}</FormError>
@@ -91,7 +91,7 @@ function Reveal({ result, character, ids, onClose }: { result: Result | null; ch
               <motion.div className="fixed inset-0 z-50 bg-[#050a20]" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.3 }} />
             </DialogPrimitive.Overlay>
             <DialogPrimitive.Content forceMount className="dark fixed inset-0 z-50 overflow-y-auto text-foreground outline-none" aria-describedby={undefined}>
-              <div className="page grid min-h-full items-center gap-10 py-10 md:grid-cols-[18rem_minmax(0,1fr)] md:gap-16">
+              <div className="page grid grid-cols-1 min-h-full items-center gap-10 py-10 md:grid-cols-[18rem_minmax(0,1fr)] md:gap-16">
                 <motion.div layoutId={ids.portrait} className="w-40 md:w-72" transition={{ type: "spring", stiffness: 160, damping: 24 }}>
                   <Portrait src={character.portraitUrl} name={character.name} loadout={character.loadout} className="w-full" sizes="(min-width: 640px) 288px, 160px" />
                 </motion.div>

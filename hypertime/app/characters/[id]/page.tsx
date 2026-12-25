@@ -56,7 +56,7 @@ export default async function CharacterPage({ params }: PageProps<"/characters/[
   return (
     <>
       <section className="bg-well">
-        <div className="page grid gap-x-12 gap-y-8 py-10 md:grid-cols-[17rem_minmax(0,1fr)] lg:grid-cols-[20rem_minmax(0,1fr)]">
+        <div className="page grid grid-cols-1 gap-x-12 gap-y-8 py-10 md:grid-cols-[17rem_minmax(0,1fr)] lg:grid-cols-[20rem_minmax(0,1fr)]">
           <div className="max-md:flex max-md:items-end max-md:gap-5">
             <Portrait src={c.portraitUrl} name={display} loadout={loadout} preload className="w-36 md:w-full" sizes="(min-width: 1024px) 320px, (min-width: 768px) 272px, 144px" />
             <div className="space-y-2 md:hidden">
@@ -140,7 +140,7 @@ export default async function CharacterPage({ params }: PageProps<"/characters/[
         </div>
       </section>
 
-      <div className="page grid gap-x-14 gap-y-12 pt-10 pb-16 lg:grid-cols-[minmax(0,1fr)_23rem]">
+      <div className="page grid grid-cols-1 gap-x-14 gap-y-12 pt-10 pb-16 lg:grid-cols-[minmax(0,1fr)_23rem]">
         <div className="min-w-0 space-y-12">
           {reviewable && (
             <section className="rounded-md border-2 border-gold bg-card p-5">
@@ -178,7 +178,7 @@ export default async function CharacterPage({ params }: PageProps<"/characters/[
             )}
           </section>
 
-          {c.mine && c.approved && token && <RankUpCard itemId={token.itemId} tokens={token.quantity} character={{ id: c.id, name: display, portraitUrl: c.portraitUrl, loadout, stats: c.stats, rank: c.stats.rank }} />}
+          {c.mine && c.approved && token && <RankUpCard itemId={token.itemId} tokens={token.quantity} character={{ id: c.id, name: display, portraitUrl: c.portraitUrl, loadout, stats: c.stats, rank: c.stats.rank, fighting: c.fighting }} />}
           {c.mine && c.approved && <FactionPicker characterId={c.id} factions={factions} current={faction?.id ?? null} />}
 
           {!c.mine && c.cosmetics.length > 0 && (

@@ -83,7 +83,7 @@ export function CodexSearch({ children }: { children: ReactNode }) {
               {wiki.state === "error" ? (
                 <FormError>{wiki.message}</FormError>
               ) : pages.length > 0 ? (
-                <ul className="grid gap-1.5 sm:grid-cols-2 lg:grid-cols-3">
+                <ul className="grid grid-cols-1 gap-1.5 sm:grid-cols-2 lg:grid-cols-3">
                   {pages.map((p) => (
                     <li key={p.title}>
                       <button type="button" onClick={() => setPreview(p)} className="flex h-full w-full items-center gap-3.5 overflow-hidden rounded-md border border-input text-left outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/60">

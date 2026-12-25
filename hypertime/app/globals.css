@@ -111,6 +111,36 @@
   --mannequin-suit: #34458c;
 }
 
+/* Range inputs. Browsers pick their own track colour from accent-color, so draw it instead. */
+.range {
+  appearance: none;
+  display: block;
+  width: 100%;
+  height: 1.5rem;
+  cursor: pointer;
+  background: linear-gradient(to right, var(--tone) var(--fill), color-mix(in srgb, var(--foreground) 15%, transparent) var(--fill)) center / 100% 0.5rem no-repeat;
+  outline: none;
+}
+.range::-webkit-slider-thumb {
+  appearance: none;
+  width: 0.75rem;
+  height: 1.5rem;
+  border: 2px solid var(--background);
+  border-radius: 3px;
+  background: var(--foreground);
+}
+.range::-moz-range-thumb {
+  width: 0.5rem;
+  height: 1.25rem;
+  border: 2px solid var(--background);
+  border-radius: 3px;
+  background: var(--foreground);
+}
+.range:focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: 2px;
+}
+
 @keyframes eq {
   from { transform: scaleY(0.25); }
   to { transform: scaleY(1); }

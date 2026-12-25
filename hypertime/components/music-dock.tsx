@@ -10,7 +10,7 @@ import { Button } from "./ui/button";
 
 /** Links the player's own state to the rest of the site. Has to sit inside AudioPlayer. */
 function Bridge({ request }: { request: PlayRequest | null }) {
-  const { isPlaying, play } = useAudioPlayerPlayback();
+  const { isPlaying, play, pause } = useAudioPlayerPlayback();
   const { playList, setTrack } = useAudioPlayerTrack();
   const { setPlaying } = useMusic();
   const handled = useRef<number | null>(null);
@@ -18,12 +18,17 @@ function Bridge({ request }: { request: PlayRequest | null }) {
   useEffect(() => setPlaying(isPlaying), [isPlaying, setPlaying]);
   useEffect(() => {
     if (!request || handled.current === request.nonce) return;
+    if (request.trackId === null) {
+      handled.current = request.nonce;
+      pause();
+      return;
+    }
     const index = playList.findIndex((t) => t.id === request.trackId);
     if (index < 0) return; // the track arrives with the next playlist update
     handled.current = request.nonce;
     setTrack(index);
     play();
-  }, [request, playList, setTrack, play]);
+  }, [request, playList, setTrack, play, pause]);
   return null;
 }
 

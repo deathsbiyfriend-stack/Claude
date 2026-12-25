@@ -30,7 +30,7 @@ export default async function HomePage() {
     <>
       {viewer ? <Desk viewer={viewer} /> : <Hero />}
 
-      <div className="page grid gap-x-12 gap-y-12 pt-10 pb-16 lg:grid-cols-[minmax(0,1fr)_19rem]">
+      <div className="page grid grid-cols-1 gap-x-12 gap-y-12 pt-10 pb-16 lg:grid-cols-[minmax(0,1fr)_19rem]">
         <BoardList boards={boards} />
 
         <aside className="space-y-10">
@@ -63,7 +63,7 @@ export default async function HomePage() {
                     <p className="min-w-0 leading-snug">
                       <span className="font-bold">{p.character ? p.character.alias || p.character.name : p.author.username}</span>{" "}
                       <span className="text-muted-foreground">{p.kind === "COMBAT" ? "took a turn in" : p.isOpening ? "opened" : "replied in"}</span>{" "}
-                      <Link href={`/threads/${p.thread.id}#post-${p.id}`} className="text-link hover:underline">
+                      <Link href={`/threads/${p.thread.id}#post-${p.id}`} className="inline-link">
                         {p.thread.title}
                       </Link>
                       <TimeAgo date={p.createdAt} className="mt-0.5 block text-sm text-muted-foreground" />
@@ -151,7 +151,7 @@ async function Desk({ viewer }: { viewer: Viewer }) {
   const { tasks, characters, waiting } = await deskFor(viewer);
   return (
     <section className="bg-well">
-      <div className="page grid gap-x-12 gap-y-8 py-9 lg:grid-cols-2">
+      <div className="page grid grid-cols-1 gap-x-12 gap-y-8 py-9 lg:grid-cols-2">
         <div>
           <h1 className="display text-4xl sm:text-5xl">{tasks.length > 0 ? "Waiting on you" : `Nothing waiting, ${viewer.username}`}</h1>
           {tasks.length > 0 ? (

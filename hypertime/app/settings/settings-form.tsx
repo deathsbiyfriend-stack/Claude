@@ -20,6 +20,8 @@ export function SettingsForm({ settings }: { settings: Settings }) {
   const save = (patch: Partial<Settings>) =>
     start(async () => {
       apply(patch);
+      // The class comes from the server on the next load. Setting it here too makes the switch instant.
+      if (patch.theme) document.documentElement.classList.toggle("dark", patch.theme === "dark");
       try {
         await api("/api/users/settings", { method: "PATCH", json: patch });
         router.refresh();

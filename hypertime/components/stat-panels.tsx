@@ -15,11 +15,11 @@ export const panelClip = (i: number, count: number) =>
 /** Six hero panels that fill with colour from the bottom. `scale` is the value that fills one completely. */
 export function StatPanels({ stats, scale, className, height = "h-64 sm:h-80" }: { stats: StatBlock; scale: number; className?: string; height?: string }) {
   return (
-    <dl className={cn("flex w-full", className)}>
+    <ul className={cn("flex w-full", className)}>
       {ATTRIBUTE_LIST.map(({ key, label, art, color }, i) => {
         const empty = 100 - Math.min(100, Math.max(4, (stats[key] / scale) * 100));
         return (
-          <div key={key} className="min-w-0 flex-1" style={{ marginLeft: i === 0 ? 0 : -SLANT + 4 }}>
+          <li key={key} className="min-w-0 flex-1" style={{ marginLeft: i === 0 ? 0 : -SLANT + 4 }}>
             <div className={cn("relative bg-well", height)} style={{ clipPath: panelClip(i, 6) }}>
               <Image src={art} alt="" fill sizes="(min-width: 640px) 200px, 17vw" className="object-cover object-[50%_18%] opacity-45 grayscale" />
               <motion.div className="absolute inset-0" initial={false} animate={{ clipPath: `inset(${empty}% 0% 0% 0%)` }} transition={{ type: "spring", stiffness: 170, damping: 24 }}>
@@ -27,21 +27,21 @@ export function StatPanels({ stats, scale, className, height = "h-64 sm:h-80" }:
               </motion.div>
               <motion.div className="absolute inset-x-0 h-[3px]" style={{ background: color }} initial={false} animate={{ top: `${empty}%` }} transition={{ type: "spring", stiffness: 170, damping: 24 }} />
             </div>
-            <div className="pt-2 pl-4 first:pl-0" style={{ paddingLeft: i === 0 ? 2 : SLANT + 2 }}>
-              <dt className="truncate text-sm font-semibold text-muted-foreground">
+            <div className="pt-2" style={{ paddingLeft: i === 0 ? 2 : SLANT + 2 }}>
+              <div className="truncate text-sm font-semibold text-muted-foreground">
                 <span className="hidden sm:inline">{label}</span>
                 <abbr title={label} className="no-underline sm:hidden">
                   {SHORT[key]}
                 </abbr>
-              </dt>
-              <dd className="num text-3xl leading-none font-extrabold sm:text-4xl">
+              </div>
+              <div className="num text-3xl leading-none font-extrabold sm:text-4xl">
                 <AnimatedNumber value={stats[key]} />
-              </dd>
+              </div>
             </div>
-          </div>
+          </li>
         );
       })}
-    </dl>
+    </ul>
   );
 }
 

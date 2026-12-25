@@ -66,7 +66,7 @@ export function EntryTools({ entry }: { entry: Entry }) {
                 void save(form, "Entry saved");
               }}
             >
-              <div className="grid gap-4 sm:grid-cols-[1fr_12rem]">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-[1fr_12rem]">
                 <Field id="entry-title" label="Title" error={fields.title}>
                   <Input id="entry-title" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} />
                 </Field>
