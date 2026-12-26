@@ -59,6 +59,8 @@ Register on the site, then run `npm run make-admin -- you@example.com`. After th
 | `lib/skeets/` | The Discord bot. `relay.ts` posts what is new, `commands/` answers people, and `home.ts` finds the channels and roles |
 | `lib/discord-link.ts` | Connects a Discord account to a forum account |
 | `lib/jobs.ts` | Runs every 15 minutes: locks threads with no replies after 7 days, flags posts waiting over 48 hours |
+| `lib/warm.ts`, `lib/health.ts` | Opens one of each page every few minutes so no visitor waits for its code to load, and records any freeze at `/api/health` |
+| `components/link.tsx` | Use this for links, never `next/link`. It fetches the one page somebody points at |
 | `app/api/` | The REST API. Errors are always `{ "error": "..." }` with a status code |
 
 The forum's name and tagline are in `lib/site.ts`.

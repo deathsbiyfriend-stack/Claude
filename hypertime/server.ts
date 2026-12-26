@@ -7,6 +7,7 @@ import { watchHealth } from "./lib/health";
 import { runJobs } from "./lib/jobs";
 import { rooms, setIO, type ClientEvents, type ServerEvents } from "./lib/realtime";
 import { sessionAccount } from "./lib/session-account";
+import { keepWarm } from "./lib/warm";
 
 const dev = process.env.NODE_ENV !== "production";
 const port = Number(process.env.PORT || 3000);
@@ -73,7 +74,11 @@ async function main() {
     });
   });
 
-  server.listen(port, () => console.log(`Hypertime is running at http://localhost:${port}`));
+  let cool: (() => void) | undefined;
+  server.listen(port, () => {
+    console.log(`Hypertime is running at http://localhost:${port}`);
+    if (!dev) cool = keepWarm(`http://localhost:${port}`);
+  });
 
   const jobs = () => runJobs().catch((error) => console.error("Background jobs failed:", error));
   void jobs();
@@ -85,6 +90,7 @@ async function main() {
 
   for (const signal of ["SIGTERM", "SIGINT"] as const)
     process.on(signal, () => {
+      cool?.();
       io.close();
       // Skeets hands over properly first. Otherwise the next copy waits before it posts anything.
       const closed = new Promise((done) => server.close(done));
