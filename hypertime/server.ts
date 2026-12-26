@@ -3,6 +3,7 @@ import { createServer } from "node:http";
 import next from "next";
 import { decode } from "next-auth/jwt";
 import { Server } from "socket.io";
+import { watchHealth } from "./lib/health";
 import { runJobs } from "./lib/jobs";
 import { rooms, setIO, type ClientEvents, type ServerEvents } from "./lib/realtime";
 import { sessionAccount } from "./lib/session-account";
@@ -34,6 +35,7 @@ async function userFromCookies(header: string | undefined) {
 }
 
 async function main() {
+  watchHealth();
   const server = createServer();
   const app = next({ dev, port, httpServer: server });
   const handle = app.getRequestHandler();
