@@ -68,7 +68,7 @@ function DeleteAnnouncement({ item }: { item: Announcement }) {
       </DialogTrigger>
       <DialogContent>
         <DialogTitle className="text-2xl">Delete “{item.title}”?</DialogTitle>
-        <DialogDescription>It disappears from the front page for everyone.</DialogDescription>
+        <DialogDescription>It disappears for everyone.</DialogDescription>
         <FormError>{error}</FormError>
         <div className="flex gap-2">
           <Button

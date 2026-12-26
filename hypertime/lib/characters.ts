@@ -16,7 +16,8 @@ import type { Prisma } from "../generated/prisma/client";
 type CharacterData = z.output<typeof characterSchema>;
 
 const sheetInclude = {
-  user: { select: { id: true, username: true, avatarUrl: true } },
+  user: { select: { id: true, username: true, avatarUrl: true, role: true } },
+  _count: { select: { posts: true, combatants: true } },
   stats: true,
   abilities: { orderBy: { type: "asc" } },
   cosmetics: { include: { item: true } },
@@ -25,12 +26,13 @@ const sheetInclude = {
 
 export type CharacterSheet = NonNullable<Awaited<ReturnType<typeof getCharacter>>>;
 
-/** Unapproved characters are visible only to their player and to moderators. */
+/** Unapproved characters are visible only to their player and to moderators. One dropped while approved stays readable. */
 export async function getCharacter(id: string, viewer: Pick<Viewer, "id" | "role"> | null) {
   const character = await db.character.findUnique({ where: { id }, include: sheetInclude });
   if (!character?.stats) return null;
   const mine = character.userId === viewer?.id;
-  if (!character.approved && !mine && !isMod(viewer)) return null;
+  const retired = character.droppedAt !== null && character.moderationStatus === "APPROVED";
+  if (!character.approved && !retired && !mine && !isMod(viewer)) return null;
 
   const [ranks, wins, fights, active, place] = await Promise.all([
     getRanks(),
@@ -41,7 +43,7 @@ export async function getCharacter(id: string, viewer: Pick<Viewer, "id" | "role
   ]);
   const stats = pickStats(character.stats);
   const rank = getRank(character.stats.total, ranks);
-  const { modComment, ...rest } = character;
+  const { modComment, _count, ...rest } = character;
   return {
     ...rest,
     modComment: mine || isMod(viewer) ? modComment : null,
@@ -52,6 +54,7 @@ export async function getCharacter(id: string, viewer: Pick<Viewer, "id" | "role
     energyPool: maxEnergy(stats, toAbilitySpecs(character.abilities)),
     record: { wins, losses: fights - wins },
     fighting: active > 0,
+    played: _count.posts + _count.combatants > 0,
     place: place === null ? null : place + 1,
     mine,
   };
@@ -119,14 +122,18 @@ async function ownedCosmetics(tx: Tx, userId: string, itemIds: string[]) {
   return held.map((h) => ({ itemId: h.itemId, type: h.item.cosmeticType! }));
 }
 
+/** Which characters take up a canon slot: anyone claimed, and any application still waiting. Not one dropped or turned down. */
+const holdsSlot = { droppedAt: null, OR: [{ claimedAs: { not: null } }, { moderationStatus: { not: "DENIED" } }] } satisfies Prisma.CharacterWhereInput;
+
 /** How many canon characters this player may have, how many they do, and what they can spend on an original one. */
 export async function allowance(tx: Tx | typeof db, userId: string, exceptId?: string) {
-  const [canon, held] = await Promise.all([
-    tx.character.count({ where: { userId, kind: "CANON", id: { not: exceptId } } }),
+  const [holders, held] = await Promise.all([
+    tx.character.findMany({ where: { userId, kind: "CANON", id: { not: exceptId }, ...holdsSlot }, orderBy: { createdAt: "asc" }, select: { name: true, alias: true } }),
     tx.inventory.findMany({ where: { userId, item: { type: { in: ["CANON_SLOT", "OC_TOKEN"] } } }, select: { quantity: true, item: { select: { type: true } } } }),
   ]);
   const count = (type: string) => held.filter((h) => h.item.type === type).reduce((sum, h) => sum + h.quantity, 0);
-  return { canon, slots: Math.min(RULES.canonMax, RULES.canonFree + count("CANON_SLOT")), tokens: count("OC_TOKEN") };
+  const bought = Math.min(RULES.canonMax - RULES.canonFree, count("CANON_SLOT"));
+  return { canon: holders.length, names: holders.map((c) => c.alias || c.name), bought, slots: RULES.canonFree + bought, tokens: count("OC_TOKEN") };
 }
 export type Allowance = Awaited<ReturnType<typeof allowance>>;
 
@@ -145,13 +152,13 @@ async function claimKind(tx: Tx, userId: string, kind: CharacterKind, exceptId?:
 }
 
 /** A token is only used up once a character has been approved. Until then, giving up the application returns it. */
-async function returnToken(tx: Tx, userId: string, characterId: string) {
+export async function allowanceToken(tx: Tx, userId: string, characterId: string) {
   if (await tx.coinTransaction.findUnique({ where: { dedupeKey: `character:${characterId}:approved` } })) return;
   await tx.inventory.updateMany({ where: { userId, item: { type: "OC_TOKEN" } }, data: { quantity: { increment: 1 } } });
 }
 
 export async function createCharacter(viewer: Viewer, input: CharacterData) {
-  const kind = input.kind ?? "CANON";
+  const { kind } = input;
   const created = await db.$transaction(async (tx) => {
     const ranks = await getRanks(tx);
     const total = checkStats(input.stats, pointCap(ranks));
@@ -182,14 +189,16 @@ export async function createCharacter(viewer: Viewer, input: CharacterData) {
 export async function updateCharacter(viewer: Viewer, id: string, input: CharacterData) {
   await db.$transaction(async (tx) => {
     const current = await tx.character.findUnique({ where: { id }, include: { stats: true, combatants: { where: { encounter: { status: { in: ["ACTIVE", "CHALLENGED"] } } }, take: 1 } } });
-    if (!current?.stats || current.userId !== viewer.id) throw new ApiError(404, "That character does not exist.");
+    if (!current?.stats || current.userId !== viewer.id || current.droppedAt) throw new ApiError(404, "That character does not exist.");
     if (current.combatants.length > 0) throw new ApiError(409, `${current.name} is in a fight. Finish it before changing the sheet.`);
     const ranks = await getRanks(tx);
     const total = checkStats(input.stats, pointCap(ranks, current.stats.total), pickStats(current.stats));
-    const kind = input.kind ?? current.kind;
-    if (kind !== current.kind) {
+    const { kind } = input;
+    // A canon character who was turned down gave their slot back, so sending them in again takes one.
+    const lapsed = kind === "CANON" && !current.claimedAs && current.moderationStatus === "DENIED";
+    if (kind !== current.kind || lapsed) {
       await claimKind(tx, viewer.id, kind, id);
-      if (current.kind === "ORIGINAL") await returnToken(tx, viewer.id, id);
+      if (kind !== current.kind && current.kind === "ORIGINAL") await allowanceToken(tx, viewer.id, id);
     }
 
     await tx.ability.deleteMany({ where: { characterId: id } });
@@ -217,19 +226,6 @@ export async function updateCharacter(viewer: Viewer, id: string, input: Charact
   });
   queueChanged();
   return { id };
-}
-
-/** Deletes a character that has never been in play. One with posts is part of someone else's story. */
-export async function withdrawCharacter(viewer: Viewer, id: string) {
-  const character = await db.character.findUnique({ where: { id }, include: { _count: { select: { posts: true, combatants: true } } } });
-  if (!character || character.userId !== viewer.id) throw new ApiError(404, "That character does not exist.");
-  if (character._count.posts > 0 || character._count.combatants > 0) throw new ApiError(409, `${character.name} has already appeared in threads, so they cannot be deleted.`);
-  await db.$transaction(async (tx) => {
-    // Deleted first: of two clicks at once, only one gets this far and returns the token.
-    await tx.character.delete({ where: { id } });
-    if (character.kind === "ORIGINAL") await returnToken(tx, viewer.id, id);
-  });
-  queueChanged();
 }
 
 /** Admins only. Sets the attributes to anything they like: no point cap, no ceiling, no review. */

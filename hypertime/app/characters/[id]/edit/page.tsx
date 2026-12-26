@@ -16,7 +16,7 @@ export default async function EditCharacterPage({ params }: PageProps<"/characte
   if (!viewer) redirect(`/login?next=${encodeURIComponent(`/characters/${id}/edit`)}`);
   if (viewer.needsConfirm) redirect("/confirm");
   const c = z.uuid().safeParse(id).success ? await getCharacter(id, viewer) : null;
-  if (!c?.mine) notFound();
+  if (!c?.mine || c.droppedAt) notFound();
   const [ranks, data] = await Promise.all([getRanks(), characterFormData(viewer.id, c.id)]);
 
   return (
@@ -24,6 +24,8 @@ export default async function EditCharacterPage({ params }: PageProps<"/characte
       <PageHeader title={`Edit ${c.alias || c.name}`}>{c.approved ? "Saving sends the sheet back to the moderators. The character cannot post or fight until they approve it." : c.modComment}</PageHeader>
       <CharacterForm
         characterId={c.id}
+        // A canon character who was turned down gave their slot back.
+        holdsPlace={c.kind === "ORIGINAL" || c.claimedAs !== null || c.moderationStatus !== "DENIED"}
         pointCap={pointCap(ranks, c.stats.total)}
         defaults={{
           name: c.name,

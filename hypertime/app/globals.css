@@ -70,6 +70,7 @@
   --ring: #1a63d8;
   --link: #1450b8;
   --gold: #ffc629;
+  --on-gold: #0b1437;
   --gold-ink: #7a5300;
   --crimson: #d6203a;
   --crimson-ink: #b8142e;
@@ -139,6 +140,83 @@
 .range:focus-visible {
   outline: 3px solid var(--ring);
   outline-offset: 2px;
+}
+
+/*
+ * A player's own colour, on their profile only. It takes over from the site's gold and links, and tints
+ * the surfaces. lib/accent.ts works the values out, so that text stays readable whatever they pick.
+ */
+[data-accent] {
+  --gold: var(--fill);
+  --on-gold: var(--on-fill);
+  --gold-ink: var(--l-ink);
+  --well: var(--l-well);
+  --background: var(--l-background);
+  --accent: var(--l-accent);
+  --muted-foreground: var(--l-muted);
+  --link: var(--gold-ink);
+  --ring: var(--gold-ink);
+}
+.dark [data-accent] {
+  --gold-ink: var(--d-ink);
+  --well: var(--d-well);
+  --background: var(--d-background);
+  --card: var(--d-card);
+  --accent: var(--d-accent);
+  --muted-foreground: var(--d-muted);
+}
+
+/* Around the profile picture. Without a colour of their own the circle is only a gap in the banner. */
+.frame { background: var(--background); }
+[data-accent] .frame { background: var(--gold); }
+.frame-solid { background: var(--gold); }
+.cover-edge { display: none; }
+[data-accent] .cover-edge { display: block; background: var(--gold); }
+
+/* Treatments for a player's name. */
+.name-color { color: var(--gold-ink); }
+.name-comic {
+  --shade: color-mix(in oklab, var(--gold) 34%, #0b0b1c);
+  color: var(--gold);
+  -webkit-text-stroke: 0.07em var(--shade);
+  paint-order: stroke fill;
+  text-shadow: 0.03em 0.03em 0 var(--shade), 0.06em 0.06em 0 var(--shade), 0.09em 0.09em 0 var(--shade);
+}
+.name-glow {
+  color: color-mix(in oklab, var(--gold-ink) 35%, var(--foreground));
+  text-shadow: 0 0 0.18em var(--gold), 0 0 0.5em color-mix(in oklab, var(--gold) 70%, transparent);
+  animation: name-glow 3.2s ease-in-out infinite alternate;
+}
+.name-shine {
+  background: linear-gradient(105deg, var(--gold-ink) 42%, color-mix(in oklab, var(--gold-ink) 25%, white) 50%, var(--gold-ink) 58%) 100% 0 / 260% 100%;
+  background-clip: text;
+  color: transparent;
+  animation: name-shine 5s ease-in-out infinite;
+}
+@keyframes name-glow {
+  to { text-shadow: 0 0 0.26em var(--gold), 0 0 0.95em var(--gold); }
+}
+@keyframes name-shine {
+  0%, 25% { background-position: 100% 0; }
+  75%, 100% { background-position: 0 0; }
+}
+
+/* Patterns behind the top of a profile. */
+[class*="backdrop-"] {
+  --mark: color-mix(in oklab, var(--gold) 20%, transparent);
+  mask-image: linear-gradient(black, transparent);
+}
+/* Wide bands sit right behind the text, so they are fainter than dots and hairlines. */
+.backdrop-speed { --mark: color-mix(in oklab, var(--gold) 11%, transparent) !important; }
+:root:not(.dark) [class*="backdrop-"] { --mark: color-mix(in oklab, var(--gold-ink) 16%, transparent); }
+.backdrop-halftone {
+  background: radial-gradient(circle, var(--mark) 32%, transparent 34%) 0 0 / 14px 14px, radial-gradient(circle, var(--mark) 32%, transparent 34%) 7px 7px / 14px 14px;
+}
+.backdrop-speed {
+  background: repeating-conic-gradient(from 0deg at 85% -10%, var(--mark) 0deg 1.1deg, transparent 1.1deg 4.2deg);
+}
+.backdrop-grid {
+  background: linear-gradient(var(--mark) 1px, transparent 1px) 0 0 / 100% 32px, linear-gradient(90deg, var(--mark) 1px, transparent 1px) 0 0 / 32px 100%;
 }
 
 @keyframes eq {

@@ -1,9 +1,12 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { CharacterForm } from "@/components/characters/character-form";
 import { PageHeader } from "@/components/page-header";
+import { Button } from "@/components/ui/button";
 import { EMPTY_CHARACTER } from "@/lib/character-defaults";
 import { characterFormData, pointCap } from "@/lib/characters";
+import { db } from "@/lib/db";
 import { getRanks } from "@/lib/economy";
 import { getViewer } from "@/lib/viewer";
 
@@ -13,11 +16,23 @@ export default async function NewCharacterPage() {
   const viewer = await getViewer();
   if (!viewer) redirect("/login?next=/characters/new");
   if (viewer.needsConfirm) redirect("/confirm");
-  const [ranks, data] = await Promise.all([getRanks(), characterFormData(viewer.id)]);
+  const [ranks, data, characters] = await Promise.all([getRanks(), characterFormData(viewer.id), db.character.count({ where: { userId: viewer.id } })]);
   return (
     <div className="page pb-16">
-      <PageHeader title="Create a character" />
-      <CharacterForm defaults={{ ...EMPTY_CHARACTER, kind: data.allowed.canon < data.allowed.slots ? "CANON" : "ORIGINAL" }} pointCap={pointCap(ranks)} {...data} />
+      {/* Everyone lands here after signing up, so there has to be a way past it. */}
+      <PageHeader
+        title="Create a character"
+        actions={
+          characters === 0 && (
+            <Button asChild variant="outline" size="lg">
+              <Link href="/">Skip for now</Link>
+            </Button>
+          )
+        }
+      >
+        {characters === 0 && "Only here to read? Skip this. You can make a character whenever you like."}
+      </PageHeader>
+      <CharacterForm defaults={EMPTY_CHARACTER} pointCap={pointCap(ranks)} {...data} />
     </div>
   );
 }

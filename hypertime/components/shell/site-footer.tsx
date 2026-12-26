@@ -23,6 +23,11 @@ export function SiteFooter() {
         </div>
         <ul className="flex flex-wrap gap-x-6 gap-y-2 md:ml-auto">
           <li>
+            <Link className="inline-link" href="/announcements">
+              Announcements
+            </Link>
+          </li>
+          <li>
             <Link className="inline-link" href="/rules">
               How play works
             </Link>

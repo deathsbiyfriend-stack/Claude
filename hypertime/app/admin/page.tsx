@@ -31,7 +31,7 @@ const TABS = [
 type Tab = (typeof TABS)[number][0];
 
 const KIND = { CANON_SLOT: "Characters", OC_TOKEN: "Characters", ATTRIBUTE_UP: "Power", RANK_UP: "Power", CONSUMABLE: "Fight supplies" };
-const COSMETIC = { OUTFIT: "Outfits", EMBLEM: "Emblems", WEAPON: "Weapons", BANNER: "Banners" };
+const COSMETIC = { OUTFIT: "Outfits", EMBLEM: "Emblems", WEAPON: "Weapons", SCENE: "Animated scene", BANNER: "Banners" };
 
 export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
   const viewer = await getViewer();

@@ -12,7 +12,7 @@ import { ATTRIBUTE_KEYS, ATTRIBUTE_LIST, ATTRIBUTES, type AttributeKey, type Sta
 import type { Allowance } from "@/lib/characters";
 import { api, ClientError, errorMessage } from "@/lib/client";
 import { RULES } from "@/lib/rules";
-import { EMPTY_CHARACTER } from "@/lib/character-defaults";
+import { EMPTY_CHARACTER, type CharacterDraft } from "@/lib/character-defaults";
 import { characterSchema, type CharacterInput } from "@/lib/schemas";
 import { attributeCeiling, calculateTotal, getRank, maxHp, resolveAttack } from "@/lib/stats";
 import { cn } from "@/lib/utils";
@@ -50,7 +50,7 @@ const BUILDS: { name: string; shape: StatBlock }[] = [
 
 const DRAFT_KEY = "draft:character";
 
-export function CharacterForm({ characterId, defaults, pointCap, owned, factions, allowed }: { characterId?: string; defaults: CharacterInput; pointCap: number; owned: Wearable[]; factions: { id: string; name: string; motto: string }[]; allowed: Allowance }) {
+export function CharacterForm({ characterId, defaults, pointCap, owned, factions, allowed, holdsPlace = false }: { characterId?: string; defaults: CharacterDraft; pointCap: number; owned: Wearable[]; factions: { id: string; name: string; motto: string }[]; allowed: Allowance; /** Whether this character already has their slot or token, so sending them in again takes nothing. */ holdsPlace?: boolean }) {
   const router = useRouter();
   const [step, setStep] = useState(0);
   const [reached, setReached] = useState(characterId ? STEPS.length - 1 : 0);
@@ -80,9 +80,8 @@ export function CharacterForm({ characterId, defaults, pointCap, owned, factions
     setReached((r) => Math.max(r, next));
     top.current?.scrollIntoView({ block: "start" });
   };
-  const kind = useWatch({ control, name: "kind" }) ?? "CANON";
-  // An application already sent in has its place, whatever they have left now.
-  const blocked = characterId && kind === defaults.kind ? null : whyNot(kind, allowed);
+  const kind: CharacterInput["kind"] | undefined = useWatch({ control, name: "kind" });
+  const blocked = holdsPlace && kind === defaults.kind ? null : whyNot(kind, allowed);
   const overCap = calculateTotal(useWatch({ control, name: "stats" })) > pointCap;
 
   const submit = handleSubmit(
@@ -137,7 +136,7 @@ export function CharacterForm({ characterId, defaults, pointCap, owned, factions
           <motion.div key={step} initial={{ opacity: 0, x: 24 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -24 }} transition={{ duration: 0.18 }}>
             {step === 0 && (
               <div className="space-y-8">
-                <KindPicker value={kind} onChange={(next) => setValue("kind", next, { shouldDirty: true })} allowed={allowed} blocked={blocked} current={characterId ? defaults.kind : undefined} />
+                <KindPicker value={kind} onChange={(next) => setValue("kind", next, { shouldDirty: true, shouldValidate: true })} allowed={allowed} blocked={blocked} current={characterId ? defaults.kind : undefined} error={errors.kind?.message} />
                 <Identity register={register} control={control} setValue={setValue} errors={errors} factions={factions} />
               </div>
             )}

@@ -8,7 +8,9 @@ import { db } from "../lib/db";
 import { challenge, resolve, respond } from "../lib/combat";
 import { award, getRanks } from "../lib/economy";
 import { createPost, createThread } from "../lib/forum";
+import { dropCharacter } from "../lib/claims";
 import { review } from "../lib/moderation";
+import { DEFAULT_STYLE, type ProfileStyle } from "../lib/profile-style";
 import { DEFAULT_SETTINGS } from "../lib/settings";
 import { calculateTotal, getRank } from "../lib/stats";
 import type { StatBlock } from "../lib/attributes";
@@ -203,7 +205,7 @@ async function main() {
   const items = await db.shopItem.findMany();
   const give = async (u: Viewer, sku: string, characterId?: string) => {
     const item = items.find((i) => i.sku === sku)!;
-    await db.inventory.create({ data: { userId: u.id, itemId: item.id, equipped: item.cosmeticType === "BANNER" } });
+    await db.inventory.create({ data: { userId: u.id, itemId: item.id, equipped: item.cosmeticType === "BANNER" || item.cosmeticType === "SCENE" } });
     if (characterId && item.cosmeticType) await db.characterCosmetic.create({ data: { characterId, itemId: item.id, type: item.cosmeticType } });
   };
   await give(kid, "outfit-scarlet", flash.id); await give(kid, "emblem-bolt", flash.id); await give(kid, "health-pack"); await give(kid, "rank-token");
@@ -214,6 +216,21 @@ async function main() {
   await give(isle, "outfit-amazon", diana.id); await give(isle, "weapon-sword", diana.id); await give(isle, "emblem-star", diana.id);
   await give(daily, "outfit-metropolis", clark.id); await give(daily, "emblem-shield", clark.id); await give(daily, "banner-worlds-finest");
   await give(deep, "weapon-trident", arthur.id); await give(deep, "emblem-wave", arthur.id);
+
+  // Two profiles that show what the customize page can do.
+  await give(lantern, "scene-lantern"); await give(kid, "scene-speed");
+  const look = (u: Viewer, style: Partial<ProfileStyle>) => db.user.update({ where: { id: u.id }, data: { style: { ...DEFAULT_STYLE, ...style } } });
+  await look(lantern, { accent: "#2fae60", name: "glow", frame: "hexagon", backdrop: "grid", tagline: "In brightest day, in blackest night." });
+  await look(kid, { accent: "#e5383b", name: "comic", frame: "burst", backdrop: "speed", tagline: "Too slow." });
+
+  // And someone who was given up, for the announcements page.
+  const shayera = await character(deep, {
+    name: "Shayera Hol", alias: "Hawkgirl", species: "Thanagarian", portrait: "hawkgirl", stats: [22, 16, 12, 19, 9, 21],
+    backstory: "She came to Earth as a scout for an invasion and stayed because of the people she was meant to report on. Neither side has entirely forgiven her, and she would think less of them if they had.",
+    abilities: [["Nth metal mace", "ACTIVE", "STRENGTH", 8, 1, "It does not care whether you are magic."]],
+  });
+  await review(mod, { targetType: "CHARACTER", targetId: shayera.id, action: "APPROVE" });
+  await dropCharacter(deep, shayera.id);
 
   console.log(`Demo data ready. Sign in as keystone.kid@example.com (player), clocktower@example.com (moderator) or oracle.desk@example.com (admin). Password: ${DEMO_PASSWORD}`);
 }

@@ -153,7 +153,7 @@ function Triage({ kind, items, empty }: { kind: Kind; items: Item[]; empty: stri
       router.refresh();
     });
 
-  if (!current) return <EmptyState title={empty}>New submissions show up here by themselves.</EmptyState>;
+  if (!current) return <EmptyState title={empty}>New submissions show up here by themselves.{kind === "CHARACTER" && " To take back an approval, open the character’s page and press Reject."}</EmptyState>;
   const own = current.ownerId === viewer?.id && viewer?.role !== "ADMIN";
 
   return (
@@ -221,6 +221,7 @@ const VERB: Record<string, string> = {
   RESET_LINK: "made a password reset link for",
   SET_STATS: "set the attributes of",
   REMOVE_BANNER: "took down the banner of",
+  REJECT: "rejected",
 };
 
 function Log({ log }: { log: LogEntry[] }) {

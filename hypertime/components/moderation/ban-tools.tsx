@@ -78,7 +78,7 @@ export function BanButton({ player }: { player: Player }) {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <Button variant="outline" className="mb-1" onClick={() => setOpen(true)}>
+      <Button variant="outline" onClick={() => setOpen(true)}>
         Ban
       </Button>
       <BanDialog player={player} open={open} onOpenChange={setOpen} />

@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { PageHeader } from "@/components/page-header";
+import { Button } from "@/components/ui/button";
 import { db } from "@/lib/db";
 import { getViewer } from "@/lib/viewer";
 import { emailEnabled } from "@/lib/email";
@@ -23,6 +25,12 @@ export default async function SettingsPage() {
         </section>
         <section>
           <h2 className="mb-6 text-3xl">Your profile</h2>
+          <div className="mb-8 flex flex-wrap items-center justify-between gap-x-6 gap-y-3 rounded-md bg-card p-4">
+            <p className="min-w-0 flex-1 basis-56">Your own colour, name effects, frames and animated scenes.</p>
+            <Button asChild variant="gold">
+              <Link href="/settings/profile">Customize the look</Link>
+            </Button>
+          </div>
           <ProfileForm user={user} />
         </section>
         <section id="account" className="scroll-mt-24 lg:col-span-2">

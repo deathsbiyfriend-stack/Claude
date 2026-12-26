@@ -4,9 +4,11 @@ import Image from "next/image";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { BLUR } from "@/components/avatar";
+import { CanonSlots } from "@/components/characters/canon-slots";
 import { RankUpCard } from "@/components/characters/rank-up";
 import { Coin } from "@/components/coins";
 import { toLoadout } from "@/components/cosmetics";
+import { Scene } from "@/components/profile/scene";
 import { PageHeader } from "@/components/page-header";
 import { RankInsignia } from "@/components/rank-badge";
 import { BannerButton } from "@/components/shop/banner-button";
@@ -20,6 +22,7 @@ import { allowance } from "@/lib/characters";
 import { db } from "@/lib/db";
 import { MILESTONE_REPLIES, REWARDS } from "@/lib/economy";
 import { RULES } from "@/lib/rules";
+import { isScene } from "@/lib/scenes";
 import { getViewer } from "@/lib/viewer";
 
 export const metadata: Metadata = { title: "Shop" };
@@ -39,6 +42,7 @@ export default async function ShopPage() {
   const tokens = token ? (mine.get(token.id)?.quantity ?? 0) : 0;
   const custom = items.find((i) => i.sku === "custom-banner");
   const banners = items.filter((i) => i.cosmeticType === "BANNER" && i !== custom);
+  const scenes = items.filter((i) => i.cosmeticType === "SCENE");
   const canonSlot = items.find((i) => i.type === "CANON_SLOT");
   const ocToken = items.find((i) => i.type === "OC_TOKEN");
   const signIn = (
@@ -71,7 +75,7 @@ export default async function ShopPage() {
           </h2>
           <ul className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
             {canonSlot && (
-              <Ware icon={ICONS[canonSlot.sku]} name={canonSlot.name} description={canonSlot.description} note={allowed && `Using ${allowed.canon} of ${allowed.slots}`}>
+              <Ware icon={ICONS[canonSlot.sku]} name={canonSlot.name} description={canonSlot.description} note={allowed && allowed.slots < RULES.canonMax ? `${RULES.canonMax - allowed.slots} left to buy` : null} below={allowed && <CanonSlots allowed={allowed} className="mt-4 sm:grid-cols-2 xl:grid-cols-4" />}>
                 {!viewer ? signIn : allowed!.slots >= RULES.canonMax ? <p className="font-semibold text-muted-foreground">You have every slot.</p> : <BuyButton item={canonSlot} coins={viewer.coins} />}
               </Ware>
             )}
@@ -128,9 +132,43 @@ export default async function ShopPage() {
         <p className="mb-5 text-muted-foreground">Press anything to try it on. Once it is yours, any of your characters can wear it.</p>
         <Wardrobe
           coins={viewer?.coins ?? null}
-          items={items.flatMap((i) => (i.cosmeticType && i.cosmeticType !== "BANNER" ? [{ id: i.id, name: i.name, type: i.cosmeticType, cost: i.cost, design: i.design as Record<string, string>, owned: mine.has(i.id) }] : []))}
+          items={items.flatMap((i) => (i.cosmeticType && i.cosmeticType !== "BANNER" && i.cosmeticType !== "SCENE" ? [{ id: i.id, name: i.name, type: i.cosmeticType, cost: i.cost, design: i.design as Record<string, string>, owned: mine.has(i.id) }] : []))}
         />
       </section>
+
+      {scenes.length > 0 && (
+        <section aria-labelledby="scenes" className="mt-16 scroll-mt-24">
+          <h2 id="scenes" className="text-3xl">
+            Animated scenes
+          </h2>
+          <p className="mb-5 text-muted-foreground">
+            One plays across the top of your profile, over your banner if you have one.{" "}
+            {viewer && (
+              <Link href="/settings/profile" className="inline-link">
+                Try them on your profile
+              </Link>
+            )}
+          </p>
+          <ul className="grid grid-cols-1 gap-x-4 gap-y-7 sm:grid-cols-2 lg:grid-cols-4">
+            {scenes.map((s) => {
+              const { scene } = s.design as { scene?: string };
+              const own = mine.get(s.id);
+              return (
+                <li key={s.id}>
+                  <div className="relative aspect-[5/2] overflow-hidden rounded-md bg-well">{isScene(scene) && <Scene scene={scene} />}</div>
+                  <div className="mt-3 space-y-3">
+                    <div>
+                      <h3 className="text-xl">{s.name}</h3>
+                      <p className="text-sm text-muted-foreground">{s.description}</p>
+                    </div>
+                    {!viewer ? signIn : own ? <BannerButton itemId={s.id} name={s.name} equipped={own.equipped} kind="Scene" /> : <BuyButton item={s} coins={viewer.coins} />}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
 
       <section aria-labelledby="banners" className="mt-16 scroll-mt-24">
         <h2 id="banners" className="mb-4 text-3xl">
@@ -184,7 +222,7 @@ const ICONS: Record<string, ReactNode> = {
   "lazarus-vial": <FlaskConical className="size-9" />,
 };
 
-function Ware({ icon, name, description, note, children }: { icon: ReactNode; name: string; description: string; note: string | null; children: ReactNode }) {
+function Ware({ icon, name, description, note, below, children }: { icon: ReactNode; name: string; description: string; note: string | null; below?: ReactNode; children: ReactNode }) {
   return (
     <li className="flex gap-4 rounded-md bg-card p-5">
       <span className="flex w-12 shrink-0 justify-center pt-1 text-gold-ink" aria-hidden>
@@ -197,6 +235,7 @@ function Ware({ icon, name, description, note, children }: { icon: ReactNode; na
           {children}
           {note && <span className="font-semibold">{note}</span>}
         </div>
+        {below}
       </div>
     </li>
   );

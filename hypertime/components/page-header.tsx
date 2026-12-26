@@ -24,7 +24,7 @@ export function EmptyState({ title, children, action }: { title: string; childre
 }
 
 const STATUS = {
-  PENDING: { label: "Waiting for review", className: "bg-gold text-[#0b1437]" },
+  PENDING: { label: "Waiting for review", className: "bg-gold text-(--on-gold)" },
   DENIED: { label: "Needs changes", className: "bg-crimson text-white" },
   APPROVED: { label: "Approved", className: "bg-[#0f7a41] text-white" },
 };

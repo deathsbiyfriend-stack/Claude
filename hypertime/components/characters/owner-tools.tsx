@@ -45,17 +45,26 @@ export function FactionPicker({ characterId, factions, current }: { characterId:
   );
 }
 
-export function WithdrawButton({ characterId, name, original }: { characterId: string; name: string; original: boolean }) {
+/** Gives a character up. One who was never in play is deleted; anyone else leaves their threads behind. */
+export function DropButton({ characterId, name, original, claimed, played }: { characterId: string; name: string; original: boolean; claimed: boolean; played: boolean }) {
   const router = useRouter();
   const { run, pending, error } = useRequest();
+  const drops = claimed || played;
   return (
     <Dialog>
       <DialogTrigger asChild>
-        <Button variant="outline">Delete this character</Button>
+        <Button variant="outline">{drops ? "Drop this character" : "Delete this character"}</Button>
       </DialogTrigger>
       <DialogContent>
-        <DialogTitle className="text-2xl">Delete {name}?</DialogTitle>
-        <DialogDescription>The sheet and its review are removed. This cannot be undone. {original ? "If they were never approved, you get your OC token back." : "It frees up a canon slot."}</DialogDescription>
+        <DialogTitle className="pr-8 text-2xl [overflow-wrap:anywhere]">
+          {drops ? "Drop" : "Delete"} {name}?
+        </DialogTitle>
+        <DialogDescription>
+          {drops ? "They leave the roster and their faction, and you can no longer post or fight as them. Everything they already posted stays. " : "The sheet and its review are removed. "}
+          {claimed && (original ? "The announcements page will say they have left. " : "The announcements page will say they are free to claim. ")}
+          {original ? (drops ? "" : "You get your OC token back. ") : "It frees up a canon slot. "}
+          You cannot undo this.
+        </DialogDescription>
         <FormError>{error}</FormError>
         <div className="flex flex-wrap gap-2">
           <Button
@@ -63,14 +72,14 @@ export function WithdrawButton({ characterId, name, original }: { characterId: s
             disabled={pending}
             onClick={() =>
               run(async () => {
-                await api(`/api/characters/${characterId}`, { method: "DELETE" });
-                toast.success(`${name} was deleted`);
-                router.push("/");
+                const { deleted } = await api<{ deleted: boolean }>(`/api/characters/${characterId}`, { method: "DELETE" });
+                toast.success(deleted ? `${name} was deleted` : `You dropped ${name}`);
+                router.push(claimed ? "/announcements" : "/");
                 router.refresh();
               })
             }
           >
-            Delete
+            {pending ? "One moment" : drops ? "Drop them" : "Delete"}
           </Button>
           <DialogClose asChild>
             <Button variant="outline">Keep</Button>

@@ -35,7 +35,7 @@ export async function review(viewer: Viewer, input: Review) {
     // Only a pending row can change, so two moderators clicking at once cannot both succeed.
     const { count } = await db.character.updateMany({
       where: { id: character.id, moderationStatus: "PENDING", updatedAt: input.seen },
-      data: { moderationStatus: status, approved: status === "APPROVED", modComment: comment, reviewedSheet: toSheet(character) },
+      data: { moderationStatus: status, approved: status === "APPROVED", claimedAs: status === "APPROVED" ? character.alias || character.name : undefined, modComment: comment, reviewedSheet: toSheet(character) },
     });
     if (count === 0) throw alreadyHandled();
     owner = character.userId;

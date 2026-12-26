@@ -25,6 +25,7 @@ enum CosmeticType {
   EMBLEM
   WEAPON
   BANNER
+  SCENE
 }
 
 enum ItemType {
@@ -87,6 +88,8 @@ model User {
   bio              String?
   themeSongUrl     String?
   settings         Json      @default("{}")
+  // How their public profile looks: see lib/profile-style.ts.
+  style            Json      @default("{}")
   // Goes up when the password changes, which ends every session started before.
   sessionVersion   Int       @default(0)
   emailConfirmedAt DateTime?
@@ -159,6 +162,11 @@ model Character {
   backstory        String           @db.Text
   portraitUrl      String?
   approved         Boolean          @default(false)
+  // The name a moderator approved, from then until they are dropped or rejected. Null means unclaimed.
+  // An edit waiting for review changes neither.
+  claimedAs        String?
+  // Given up by their player. The row stays, because their posts are part of other people's stories.
+  droppedAt        DateTime?
   moderationStatus ModerationStatus @default(PENDING)
   modComment       String?
   // The sheet as a moderator last saw it, so the next review can show what changed.
@@ -174,6 +182,7 @@ model Character {
   membership FactionMember?
   posts      Post[]
   combatants Combatant[]
+  notices    Announcement[]
 
   @@index([userId])
   @@index([approved])
@@ -380,11 +389,16 @@ model Announcement {
   content     String   @db.Text
   authorId    String   @db.Uuid
   pinned      Boolean  @default(false)
+  // Written by the forum when a character is dropped or rejected: the name they went by, and which one it was.
+  dropped     String?
+  characterId String?  @db.Uuid
   publishedAt DateTime @default(now())
 
-  author User @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  author    User       @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  character Character? @relation(fields: [characterId], references: [id], onDelete: SetNull)
 
   @@index([authorId])
+  @@index([characterId])
   @@index([pinned, publishedAt])
   @@map("announcements")
 }
@@ -486,7 +500,7 @@ model ModerationAction {
   moderatorId String   @db.Uuid
   targetType  String // CHARACTER | POST | THREAD | CODEX | USER
   targetId    String   @db.Uuid
-  action      String // APPROVE | DENY | RELEASE_COMMENT | HIDE_COMMENT | LOCK | UNLOCK | PIN | UNPIN | END_FIGHT | BAN | UNBAN | RESET_LINK | SET_STATS | REMOVE_BANNER
+  action      String // APPROVE | DENY | RELEASE_COMMENT | HIDE_COMMENT | LOCK | UNLOCK | PIN | UNPIN | END_FIGHT | BAN | UNBAN | RESET_LINK | SET_STATS | REMOVE_BANNER | REJECT
   comment     String?
   createdAt   DateTime @default(now())
 

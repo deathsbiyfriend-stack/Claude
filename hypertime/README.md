@@ -50,6 +50,8 @@ Register on the site, then run `npm run make-admin -- you@example.com`. After th
 | `lib/moderation.ts` | Every review decision. Each writes a `ModerationAction` row |
 | `lib/economy.ts` | Coins, purchases and rank tokens, inside transactions |
 | `lib/characters.ts` | Sheets, canon slots, OC tokens, and attributes set by an admin |
+| `lib/claims.ts` | Dropping a character, taking back an approval, and the notices about both |
+| `lib/profile-style.ts`, `lib/accent.ts`, `lib/scenes.ts` | How a profile can look: the choices, colours that stay readable, and the animated scenes |
 | `lib/ink.ts`, `lib/writing.ts` | Coloured text, and what the buttons above the writing box do |
 | `lib/uploads.ts` | Shrinks and stores pictures, up to a total size |
 | `lib/codex.ts`, `lib/wikitext.ts` | DC Database search, import and clean-up |
@@ -68,6 +70,8 @@ The forum's name and tagline are in `lib/site.ts`.
 - **Editing sends work back to the queue.** Moderators see what changed, and cannot review their own work. Admins can.
 
 - **Two canon characters each, four at most.** The other two slots are bought in the shop. Original characters have no limit, and each application spends one OC token. The token comes back if the character is deleted before it was ever approved. The limits are in `lib/rules.ts` and the prices are in the shop tab. They apply to staff as well.
+- **A dropped character keeps their posts.** The row stays because other people's threads depend on it. It gives up its slot, faction and place on the roster, and `/announcements` says it is free to claim. A moderator rejecting an approved character does the same, except that the player keeps the sheet and can send it in again. The notice uses the name a moderator approved, so nobody can publish an unread edit by dropping it.
+- **Profiles are safe to customize.** Players choose from fixed options and one colour, never their own CSS. Text contrast is worked out from the colour and tested. Scenes stop when they are off screen, when someone pauses them, and for anyone who asks for less motion. Lightning is dim and at least seven seconds apart.
 - **Admins can set any attributes.** The button is on every character's page. It skips the point cap and the queue, tells the player, and is written to the moderation log.
 
 Boards, factions, ranks, shop stock and announcements are edited at `/admin`. A board or faction can only be deleted while nothing is in it.

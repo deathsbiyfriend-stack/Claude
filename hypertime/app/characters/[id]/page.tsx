@@ -5,10 +5,11 @@ import { cache } from "react";
 import { z } from "zod";
 import { Portrait } from "@/components/avatar";
 import { LoadoutEditor, type Wearable } from "@/components/characters/loadout";
-import { FactionPicker, WithdrawButton } from "@/components/characters/owner-tools";
+import { DropButton, FactionPicker } from "@/components/characters/owner-tools";
 import { SetAttributes } from "@/components/characters/set-attributes";
 import { RankUpCard } from "@/components/characters/rank-up";
 import { Figure, toLoadout } from "@/components/cosmetics";
+import { RejectCharacter } from "@/components/moderation/reject-character";
 import { ReviewCharacter } from "@/components/moderation/review-character";
 import { StatusTag } from "@/components/page-header";
 import { RankBadge } from "@/components/rank-badge";
@@ -52,6 +53,9 @@ export default async function CharacterPage({ params }: PageProps<"/characters/[
   const equipped = Object.fromEntries(c.cosmetics.map((x) => [x.type, { id: x.itemId, name: x.item.name, type: x.type, design: x.item.design }])) as Partial<Record<Wearable["type"], Wearable>>;
   const scale = Math.max(40, ...ATTRIBUTE_KEYS.map((k) => c.stats[k])) * 1.08;
   const display = c.alias || c.name;
+  const dropped = c.droppedAt !== null;
+  const rejectable = isMod(viewer) && c.claimedAs !== null && (viewer?.role === "ADMIN" || (!c.mine && c.user.role !== "ADMIN"));
+  const status = dropped ? <StatusTag status="DENIED" label={c.kind === "CANON" ? "Dropped" : "Left the story"} className="bg-muted text-foreground" /> : c.moderationStatus !== "APPROVED" && <StatusTag status={c.moderationStatus} />;
   const reviewable = isMod(viewer) && c.moderationStatus === "PENDING" && (!c.mine || viewer?.role === "ADMIN");
 
   return (
@@ -62,7 +66,7 @@ export default async function CharacterPage({ params }: PageProps<"/characters/[
             <Portrait src={c.portraitUrl} name={display} loadout={loadout} preload className="w-36 md:w-full" sizes="(min-width: 1024px) 320px, (min-width: 768px) 272px, 144px" />
             <div className="space-y-2 md:hidden">
               <RankBadge rank={c.stats.rank} />
-              {c.moderationStatus !== "APPROVED" && <StatusTag status={c.moderationStatus} />}
+              {status}
             </div>
           </div>
 
@@ -73,7 +77,8 @@ export default async function CharacterPage({ params }: PageProps<"/characters/[
                 <p className="mt-2 text-lg text-muted-foreground">
                   {[c.alias && c.name, c.species].filter(Boolean).join(", ")}
                   {(c.alias || c.species) && ". "}
-                  {c.kind === "ORIGINAL" && "Original character. "}Played by{" "}
+                  {c.kind === "ORIGINAL" && "Original character. "}
+                  {dropped ? "Was played by" : "Played by"}{" "}
                   <Link href={`/u/${c.user.username}`} className="font-semibold text-foreground hover:underline">
                     {c.user.username}
                   </Link>
@@ -81,8 +86,9 @@ export default async function CharacterPage({ params }: PageProps<"/characters/[
                 </p>
               </div>
               <div className="flex flex-wrap gap-2">
-                {viewer?.role === "ADMIN" && <SetAttributes character={{ id: c.id, name: display, stats: pickStats(c.stats), fighting: c.fighting }} />}
-                {c.mine && (
+                {rejectable && <RejectCharacter character={{ id: c.id, name: display }} player={c.user.username} />}
+                {viewer?.role === "ADMIN" && !dropped && <SetAttributes character={{ id: c.id, name: display, stats: pickStats(c.stats), fighting: c.fighting }} />}
+                {c.mine && !dropped && (
                   <Button asChild variant="outline">
                     <Link href={`/characters/${c.id}/edit`}>{c.moderationStatus === "DENIED" ? "Make changes" : "Edit sheet"}</Link>
                   </Button>
@@ -92,7 +98,7 @@ export default async function CharacterPage({ params }: PageProps<"/characters/[
             <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2.5">
               <span className="hidden items-center gap-2 md:flex">
                 <RankBadge rank={c.stats.rank} />
-                {c.moderationStatus !== "APPROVED" && <StatusTag status={c.moderationStatus} />}
+                {status}
               </span>
               {c.place && (
                 <Link href="/roster" className="hover:underline">
@@ -112,9 +118,9 @@ export default async function CharacterPage({ params }: PageProps<"/characters/[
               )}
             </div>
 
-            {c.modComment && c.moderationStatus !== "APPROVED" && (
+            {c.modComment && c.moderationStatus !== "APPROVED" && !dropped && (
               <div className="mt-5 max-w-2xl rounded-md border border-gold/60 bg-gold/10 px-4 py-3">
-                <p className="font-bold">What the moderator asked for</p>
+                <p className="font-bold">What the moderator said</p>
                 <p className="mt-1 whitespace-pre-line">{c.modComment}</p>
               </div>
             )}
@@ -157,7 +163,7 @@ export default async function CharacterPage({ params }: PageProps<"/characters/[
             <h2 className="mb-4 text-3xl">Story so far</h2>
             <Story>{c.backstory}</Story>
           </section>
-          {c.mine && (
+          {c.mine && !dropped && (
             <section>
               <h2 className="mb-4 text-3xl">Loadout</h2>
               <LoadoutEditor characterId={c.id} owned={wearables} initial={equipped} />
@@ -186,7 +192,7 @@ export default async function CharacterPage({ params }: PageProps<"/characters/[
           {c.mine && c.approved && token && <RankUpCard itemId={token.itemId} tokens={token.quantity} character={{ id: c.id, name: display, portraitUrl: c.portraitUrl, loadout, stats: c.stats, rank: c.stats.rank, fighting: c.fighting }} />}
           {c.mine && c.approved && <FactionPicker characterId={c.id} factions={factions} current={faction?.id ?? null} />}
 
-          {!c.mine && c.cosmetics.length > 0 && (
+          {(!c.mine || dropped) && c.cosmetics.length > 0 && (
             <section>
               <h2 className="mb-3 text-3xl">Loadout</h2>
               <div className="flex items-end gap-5 rounded-md bg-card p-4">
@@ -215,7 +221,7 @@ export default async function CharacterPage({ params }: PageProps<"/characters/[
               </ul>
             </section>
           )}
-          {c.mine && !c.approved && <WithdrawButton characterId={c.id} name={display} original={c.kind === "ORIGINAL"} />}
+          {c.mine && !dropped && <DropButton characterId={c.id} name={display} original={c.kind === "ORIGINAL"} claimed={c.claimedAs !== null} played={c.played} />}
         </aside>
       </div>
     </>

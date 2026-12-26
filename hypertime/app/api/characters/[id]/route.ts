@@ -1,5 +1,6 @@
 import { ApiError, readBody, route, uuidOr404 } from "@/lib/api";
-import { getCharacter, updateCharacter, withdrawCharacter } from "@/lib/characters";
+import { getCharacter, updateCharacter } from "@/lib/characters";
+import { dropCharacter } from "@/lib/claims";
 import { characterSchema } from "@/lib/schemas";
 import { getViewer, requireMember } from "@/lib/viewer";
 
@@ -13,4 +14,4 @@ export const GET = route<Ctx>(async (_req, { params }) => {
 
 export const PATCH = route<Ctx>(async (req, { params }) => updateCharacter(await requireMember(), uuidOr404((await params).id), await readBody(req, characterSchema)));
 
-export const DELETE = route<Ctx>(async (_req, { params }) => withdrawCharacter(await requireMember(), uuidOr404((await params).id)));
+export const DELETE = route<Ctx>(async (_req, { params }) => dropCharacter(await requireMember(), uuidOr404((await params).id)));

@@ -54,9 +54,16 @@ export default async function RulesPage() {
               with a backstory, a spread of attributes and up to five abilities. A moderator reads it, then approves it or tells you what to change. Only approved characters can post in character, join factions and fight.
             </p>
             <p>
-              You start with room for {RULES.canonFree} canon characters, and can buy slots in the shop until you have {RULES.canonMax}. You can have as many original characters as you like. Each one costs an OC token, which is spent when you send the sheet in. Changes a moderator asks for do not cost another.
+              Every character is either canon, meaning they come from DC, or an original of your own. You choose which when you make them. You start with room for {RULES.canonFree} canon characters, and can buy {RULES.canonMax - RULES.canonFree} more slots in the shop, for {RULES.canonMax} in all. You can have as many original characters as you like. Each one costs an OC token, which is spent when you send the sheet in. Changes a moderator asks for do not cost another.
             </p>
             <p>You can edit a sheet whenever you like. Any edit except cosmetics goes back to the moderators, who see exactly what changed.</p>
+            <p>
+              You can drop a character from their page. What they posted stays, a canon slot opens up again, and the{" "}
+              <Link className="inline-link" href="/announcements">
+                announcements page
+              </Link>{" "}
+              says they are free to claim. A moderator can also take back an approval. They have to say why, and you can change the sheet and send it in again.
+            </p>
           </Section>
 
           <Section id="attributes" title="Attributes">
@@ -181,7 +188,14 @@ export default async function RulesPage() {
               <Link className="inline-link" href="/shop">
                 shop
               </Link>{" "}
-              on canon slots, OC tokens, training, rank tokens, fight supplies, looks and your own banner.
+              on canon slots, OC tokens, training, rank tokens, fight supplies, looks, your own banner and animated scenes for your profile.
+            </p>
+            <p>
+              The rest of how your profile looks is free: a colour, name effects, frames and patterns, all on the{" "}
+              <Link className="inline-link" href="/settings/profile">
+                customize page
+              </Link>
+              .
             </p>
           </Section>
         </div>

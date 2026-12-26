@@ -110,8 +110,7 @@ export const abilitySchema = z.object({
 export const characterSchema = z
   .object({
     name: trimmed(2, 60, "The name"),
-    // Left out by a page opened before this existed: a new sheet is then canon, and an edit keeps what it was.
-    kind: z.enum(["CANON", "ORIGINAL"]).optional(),
+    kind: z.enum(["CANON", "ORIGINAL"], "Choose canon or original."),
     alias: optionalText(60, "The alias"),
     species: optionalText(60, "Species"),
     factionId: z.uuid().nullish(),
@@ -190,6 +189,8 @@ export const codexCreateSchema = z.object({
 export const askSchema = z.object({ question: trimmed(5, 400, "Your question") });
 
 export const announcementSchema = z.object({ title: trimmed(3, 140, "The title"), content: trimmed(1, 8000, "The announcement"), pinned: z.boolean().default(false) });
+
+export const rejectSchema = z.object({ reason: trimmed(3, 1000, "The reason") });
 
 export const profileSchema = z.object({
   bio: z.string().trim().max(1000, "Your bio can be at most 1000 characters.").optional(),

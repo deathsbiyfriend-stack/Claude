@@ -19,6 +19,9 @@ export async function boardOverview(viewer: Viewer | null) {
 }
 export type BoardSummary = Awaited<ReturnType<typeof boardOverview>>[number];
 
+/** What the admins have posted lately. Dropped characters have their own list. */
+export const latestNews = (take = 3) => db.announcement.findMany({ where: { dropped: null }, orderBy: [{ pinned: "desc" }, { publishedAt: "desc" }], take, include: { author: { select: { username: true } } } });
+
 export async function latestPosts(take = 6) {
   return db.post.findMany({
     where: { moderationStatus: "APPROVED", thread: { posts: { some: { isOpening: true, moderationStatus: "APPROVED" } } } },
@@ -46,7 +49,7 @@ export async function deskFor(viewer: Viewer) {
       select: { id: true, status: true, turnCharacterId: true, thread: { select: { id: true, title: true } }, combatants: { select: { challenger: true, characterId: true, character: { select: { name: true, alias: true, userId: true } } } } },
     }),
     db.character.findMany({
-      where: { userId: viewer.id },
+      where: { userId: viewer.id, droppedAt: null },
       orderBy: [{ approved: "desc" }, { stats: { total: "desc" } }],
       select: { id: true, name: true, alias: true, portraitUrl: true, moderationStatus: true, modComment: true, stats: true, cosmetics: { select: { type: true, item: { select: { design: true } } } } },
     }),

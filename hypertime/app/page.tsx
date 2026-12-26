@@ -12,16 +12,17 @@ import { Story } from "@/components/story";
 import { TimeAgo } from "@/components/time-ago";
 import { Button } from "@/components/ui/button";
 import { listRoster } from "@/lib/characters";
-import { db } from "@/lib/db";
-import { boardOverview, deskFor, latestPosts } from "@/lib/home";
+import { freeToClaim } from "@/lib/claims";
+import { boardOverview, deskFor, latestNews, latestPosts } from "@/lib/home";
 import type { Viewer } from "@/lib/roles";
 import { getViewer } from "@/lib/viewer";
 
 export default async function HomePage() {
   const viewer = await getViewer();
-  const [boards, announcements, posts, top] = await Promise.all([
+  const [boards, announcements, dropped, posts, top] = await Promise.all([
     boardOverview(viewer),
-    db.announcement.findMany({ orderBy: [{ pinned: "desc" }, { publishedAt: "desc" }], take: 3, include: { author: { select: { username: true } } } }),
+    latestNews(),
+    freeToClaim(),
     latestPosts(6),
     listRoster({ take: 5 }),
   ]);
@@ -51,6 +52,25 @@ export default async function HomePage() {
                   </li>
                 ))}
               </ul>
+              <Link href="/announcements" className="inline-link mt-3 inline-block">
+                All announcements
+              </Link>
+            </section>
+          )}
+          {dropped.length > 0 && (
+            <section>
+              <h2 className="mb-3 text-2xl">Free to claim</h2>
+              <ul className="space-y-1">
+                {dropped.map((n) => (
+                  <li key={n.id} className="flex items-baseline justify-between gap-4">
+                    <span className="min-w-0 truncate font-bold">{n.name}</span>
+                    <TimeAgo date={n.publishedAt} className="shrink-0 text-sm text-muted-foreground" />
+                  </li>
+                ))}
+              </ul>
+              <Link href="/announcements" className="inline-link mt-3 inline-block">
+                Who dropped them
+              </Link>
             </section>
           )}
           {posts.length > 0 && (

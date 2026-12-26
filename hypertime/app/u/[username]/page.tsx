@@ -3,12 +3,15 @@ import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { cache } from "react";
-import { BLUR, Portrait, UserAvatar } from "@/components/avatar";
+import { Portrait } from "@/components/avatar";
 import { Coin } from "@/components/coins";
 import { CosmeticPreview, toLoadout } from "@/components/cosmetics";
 import { EmptyState, StatusTag } from "@/components/page-header";
 import { BanButton, LiftBanButton } from "@/components/moderation/ban-tools";
 import { TakeDownBanner } from "@/components/moderation/banner-tools";
+import { ProfileCover } from "@/components/profile/cover";
+import { accentProps, Backdrop, ProfileHeading } from "@/components/profile/look";
+import { Scene } from "@/components/profile/scene";
 import { ProfileSong } from "@/components/profile-song";
 import { RankBadge } from "@/components/rank-badge";
 import { BannerButton } from "@/components/shop/banner-button";
@@ -17,6 +20,7 @@ import { TimeAgo } from "@/components/time-ago";
 import { Button } from "@/components/ui/button";
 import { banLength, whyNotBan } from "@/lib/ban-rules";
 import { getProfile } from "@/lib/profile";
+import { isScene } from "@/lib/scenes";
 import { sharedScale } from "@/lib/stats";
 import { getViewer, isMod } from "@/lib/viewer";
 
@@ -39,21 +43,21 @@ export default async function ProfilePage({ params }: PageProps<"/u/[username]">
   const joined = new Intl.DateTimeFormat("en", { month: "long", year: "numeric" }).format(user.createdAt);
 
   return (
-    <>
-      <div className={`relative overflow-hidden bg-well ${user.banner ? "h-44 sm:h-72" : "h-24 sm:h-28"}`}>
-        {user.banner && <Image src={user.banner.art} alt="" fill preload quality={88} sizes="100vw" placeholder="blur" blurDataURL={BLUR} className="object-cover" style={{ objectPosition: user.banner.position }} />}
-      </div>
+    <div className="@container relative isolate min-h-[calc(100dvh-4rem)] bg-background" {...accentProps(user.style.accent)}>
+      <Backdrop pattern={user.style.backdrop} className="-z-10" />
+      <ProfileCover banner={user.banner} scene={user.scene?.scene} accent={user.style.accent} preload />
       <div className="page pb-16">
-        <div className="relative -mt-14 flex flex-wrap items-end gap-x-6 gap-y-4 sm:-mt-16">
-          <UserAvatar user={user} size={136} className="ring-6 ring-background" />
-          <div className="min-w-0 flex-1 basis-72 pb-1">
-            <h1 className="display text-4xl [overflow-wrap:anywhere] sm:text-6xl">{user.username}</h1>
+        <ProfileHeading
+          user={user}
+          look={user.style}
+          below={
             <p className="mt-2 text-muted-foreground">
               {ROLE[user.role] && <span className="font-bold text-gold-ink">{ROLE[user.role]}. </span>}
               Joined {joined}
             </p>
-          </div>
-          <dl className="flex items-end gap-8 pb-1">
+          }
+        >
+          <dl className="flex items-end gap-8">
             <div>
               <dt className="text-sm text-muted-foreground">Posts</dt>
               <dd className="num text-3xl leading-none font-extrabold">{user._count.posts}</dd>
@@ -67,13 +71,18 @@ export default async function ProfilePage({ params }: PageProps<"/u/[username]">
             </div>
           </dl>
           {user.mine && (
-            <Button asChild variant="outline" className="mb-1">
-              <Link href="/settings">Edit profile</Link>
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              <Button asChild variant="gold">
+                <Link href="/settings/profile">Customize</Link>
+              </Button>
+              <Button asChild variant="outline">
+                <Link href="/settings">Edit profile</Link>
+              </Button>
+            </div>
           )}
           {isMod(viewer) && !user.mine && user.banner?.custom && <TakeDownBanner player={{ id: user.id, username: user.username }} />}
           {canBan && !user.ban && <BanButton player={{ id: user.id, username: user.username }} />}
-        </div>
+        </ProfileHeading>
 
         {/* Only moderators get this far: nobody else is sent the ban. */}
         {user.ban ? (
@@ -185,7 +194,7 @@ export default async function ProfilePage({ params }: PageProps<"/u/[username]">
                   ) : (
                     <ul className="space-y-1.5">
                       {user.inventory.map((i) => {
-                        const design = i.item.design as { art?: string; position?: string };
+                        const design = i.item.design as { art?: string; position?: string; scene?: string };
                         const art = i.art ?? design.art;
                         return (
                           <li key={i.id} className="flex min-h-14 items-center gap-3 rounded-md bg-card px-3 py-2">
@@ -193,6 +202,8 @@ export default async function ProfilePage({ params }: PageProps<"/u/[username]">
                               <span className="relative h-10 w-16 shrink-0 overflow-hidden rounded-sm bg-well">
                                 {art && <Image src={art} alt="" fill sizes="64px" className="object-cover" style={{ objectPosition: design.position }} />}
                               </span>
+                            ) : i.item.cosmeticType === "SCENE" ? (
+                              <span className="relative h-10 w-16 shrink-0 overflow-hidden rounded-sm">{isScene(design.scene) && <Scene scene={design.scene} accent={user.style.accent} />}</span>
                             ) : (
                               i.item.cosmeticType && (
                                 <span className="flex w-10 shrink-0 justify-center">
@@ -207,6 +218,8 @@ export default async function ProfilePage({ params }: PageProps<"/u/[username]">
                               </Button>
                             ) : i.item.cosmeticType === "BANNER" ? (
                               <BannerButton itemId={i.itemId} name={i.item.name} equipped={i.equipped} />
+                            ) : i.item.cosmeticType === "SCENE" ? (
+                              <BannerButton itemId={i.itemId} name={i.item.name} equipped={i.equipped} kind="Scene" />
                             ) : !i.item.cosmeticType && <span className="num font-bold">×{i.quantity}</span>}
                           </li>
                         );
@@ -235,6 +248,6 @@ export default async function ProfilePage({ params }: PageProps<"/u/[username]">
           </aside>
         </div>
       </div>
-    </>
+    </div>
   );
 }
