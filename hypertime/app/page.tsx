@@ -1,10 +1,10 @@
 import { ArrowRight, Swords, Wrench } from "lucide-react";
 import Image from "next/image";
-import Link from "next/link";
 import { Portrait, UserAvatar } from "@/components/avatar";
 import { toLoadout } from "@/components/cosmetics";
 import { BoardList } from "@/components/forum/board-list";
 import { HeroPanels } from "@/components/hero-panels";
+import Link from "@/components/link";
 import { OnlineCount } from "@/components/online-count";
 import { RankBadge } from "@/components/rank-badge";
 import { StatusTag } from "@/components/page-header";

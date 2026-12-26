@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import type { ReactNode } from "react";
+import Link from "@/components/link";
 import { PageHeader } from "@/components/page-header";
 import { RankBadge } from "@/components/rank-badge";
 import { ATTRIBUTE_LIST } from "@/lib/attributes";

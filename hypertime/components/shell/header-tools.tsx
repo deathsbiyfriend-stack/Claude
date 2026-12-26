@@ -1,8 +1,8 @@
 "use client";
 import { LogOut, Menu, Music2, Plus, Settings, Shield, UserRound, Wrench } from "lucide-react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import Link from "@/components/link";
 import { isMod } from "@/lib/roles";
 import { cn } from "@/lib/utils";
 import { signOutAction } from "@/app/actions";

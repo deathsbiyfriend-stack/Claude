@@ -1,0 +1,185 @@
+import { StringSelectMenuBuilder, type Guild, type GuildMember, type Role } from "discord.js";
+import { ApiError } from "../api";
+import { db } from "../db";
+import { at, button, COLOR, embed, hex, row, type Card } from "./cards";
+import { guild, harmless, roleNamed } from "./home";
+import { plain } from "./text";
+
+/**
+ * The roles people give themselves. Every option is a role of the same name. Skeets makes a role the
+ * first time somebody picks it, so the server's list only holds the ones in use, and none has any power.
+ */
+
+type Option = { name: string; emoji?: string; about?: string; color?: number };
+type Menu = {
+  label: string;
+  emoji: string;
+  /** What the picture in the channel is followed by. */
+  about: string;
+  color: number;
+  /** Choosing one lets go of the last. */
+  single?: boolean;
+  options: () => Option[] | Promise<Option[]>;
+};
+
+const ZONES: [name: string, zone: string][] = [
+  ["Hawaii time", "Pacific/Honolulu"], ["Alaska time", "America/Anchorage"], ["Pacific time", "America/Los_Angeles"], ["Mountain time", "America/Denver"], ["Central time", "America/Chicago"], ["Eastern time", "America/New_York"], ["Atlantic time", "America/Halifax"],
+  ["Brazil time", "America/Sao_Paulo"], ["Argentina time", "America/Argentina/Buenos_Aires"], ["UK and Ireland time", "Europe/London"], ["West Africa time", "Africa/Lagos"], ["Central Europe time", "Europe/Paris"], ["Eastern Europe time", "Europe/Athens"], ["South Africa time", "Africa/Johannesburg"], ["East Africa time", "Africa/Nairobi"],
+  ["Gulf time", "Asia/Dubai"], ["Pakistan time", "Asia/Karachi"], ["India time", "Asia/Kolkata"], ["Indochina time", "Asia/Bangkok"], ["Philippines and Singapore time", "Asia/Manila"], ["Japan and Korea time", "Asia/Tokyo"], ["Eastern Australia time", "Australia/Sydney"], ["New Zealand time", "Pacific/Auckland"],
+];
+const clock = (timeZone: string) => new Intl.DateTimeFormat("en-US", { timeZone, weekday: "long", hour: "numeric", minute: "2-digit" }).format(new Date());
+
+const COLORS: Option[] = [
+  { name: "Speed Force red", emoji: "🔴", color: 0xf04a5a }, { name: "Mercenary orange", emoji: "🟠", color: 0xf08a3c }, { name: "Amazon gold", emoji: "🟡", color: 0xffc629 }, { name: "Lantern green", emoji: "🟢", color: 0x26c268 }, { name: "Atlantean teal", emoji: "🌊", color: 0x2cc5c3 },
+  { name: "Kryptonian blue", emoji: "🔵", color: 0x4c9dff }, { name: "Star Sapphire violet", emoji: "🟣", color: 0xb27bff }, { name: "Harley pink", emoji: "🩷", color: 0xff7ab8 }, { name: "Trench coat tan", emoji: "🟤", color: 0xc9a27a }, { name: "Gotham slate", emoji: "🌑", color: 0x8f9cc9 }, { name: "Fortress ice", emoji: "🧊", color: 0xbfe6ff },
+];
+const isColor = (role: Role) => COLORS.some((c) => roleNamed(role.guild, c.name)?.id === role.id);
+
+export const MENUS = {
+  team: {
+    label: "Your team",
+    emoji: "🛡️",
+    about: "Pick every team you belong to. A team role opens that team’s channel.",
+    color: 0x19b3b1,
+    options: async () => (await db.faction.findMany({ orderBy: { name: "asc" }, select: { name: true, color: true } })).slice(0, 25).map((f) => ({ name: f.name, color: hex(f.color) })),
+  },
+  color: { label: "Name color", emoji: "🎨", about: "Pick the color of your name.", color: 0xf08a3c, single: true, options: () => COLORS },
+  pings: {
+    label: "Pings",
+    emoji: "🔔",
+    about: "Pick what you want to be called for. Nothing else will ping you.",
+    color: COLOR.gold,
+    options: () => [
+      { name: "Event pings", emoji: "🌋", about: "Site-wide stories everyone can join" },
+      { name: "Free character pings", emoji: "🎭", about: "When somebody from DC opens up again" },
+      { name: "Fight pings", emoji: "⚔️", about: "When two characters start swinging" },
+    ],
+  },
+  zone: { label: "Time zone", emoji: "🕒", about: "So your writing partners know when you are awake.", color: COLOR.gold, single: true, options: () => ZONES.map(([name, zone]) => ({ name, about: `It is ${clock(zone)} there` })) },
+  pronouns: {
+    label: "Gender and pronouns",
+    emoji: "💚",
+    about: "Pick as many as you like, or none.",
+    color: COLOR.green,
+    options: () => ["Woman", "Man", "Nonbinary", "Genderfluid", "She/her", "He/him", "They/them", "Any pronouns", "Ask my pronouns"].map((name) => ({ name })),
+  },
+  // Nobody can tag themselves as a minor. In an open server that would be a list of children for strangers.
+  age: { label: "Age", emoji: "⏳", about: "For adults who want to share it. If you are under 18, leave this one empty and keep it to yourself.", color: COLOR.blue, single: true, options: () => ["18 to 24", "25 to 34", "35 or over"].map((name) => ({ name })) },
+  messages: {
+    label: "Messages",
+    emoji: "✉️",
+    about: "Tell people whether they can message you privately.",
+    color: 0xc9a227,
+    single: true,
+    options: () => [{ name: "DMs open", emoji: "📬", about: "Message me any time" }, { name: "Ask to DM", emoji: "✋", about: "Ask me in the server first" }, { name: "DMs closed", emoji: "📪", about: "Please do not message me" }],
+  },
+  writing: {
+    label: "How you write",
+    emoji: "✍️",
+    about: "Helps you find somebody who writes the way you do.",
+    color: COLOR.red,
+    options: () => [
+      { name: "Short replies", about: "A few lines at a time" }, { name: "Long replies", about: "Several paragraphs at a time" }, { name: "Writes daily", about: "Most days" }, { name: "Writes weekly", about: "Once or twice a week" },
+      { name: "New to roleplay", about: "Still learning, and happy to be shown" }, { name: "Helps beginners", about: "Glad to write with somebody new" },
+    ],
+  },
+} satisfies Record<string, Menu>;
+export type MenuKey = keyof typeof MENUS;
+export const MENU_KEYS = Object.keys(MENUS) as MenuKey[];
+export const isMenu = (key: string | undefined): key is MenuKey => Boolean(key && Object.hasOwn(MENUS, key));
+
+const usable = (role: Role) => harmless(role) && role.editable;
+
+/** The options of a menu, each with its role if somebody has picked it before. A role with power, or one above Skeets, is left out. */
+async function optionsOf(g: Guild, key: MenuKey) {
+  const options: Option[] = await MENUS[key].options();
+  return options.map((o) => ({ ...o, role: roleNamed(g, o.name) })).filter((o) => !o.role || usable(o.role));
+}
+
+const buttonFor = (id: string, key: MenuKey) => button(`${id}:${key}`, MENUS[key].label).setEmoji(MENUS[key].emoji);
+
+/** Everything they have chosen, and a button for each menu. */
+export async function rolesHub(member: GuildMember): Promise<Card> {
+  const g = guild()!;
+  const lines = await Promise.all(
+    MENU_KEYS.map(async (key) => {
+      const has = (await optionsOf(g, key)).filter((o) => o.role && member.roles.cache.has(o.role.id)).map((o) => plain(o.name));
+      return `${MENUS[key].emoji} **${MENUS[key].label}:** ${has.join(", ") || "none yet"}`;
+    }),
+  );
+  const buttons = MENU_KEYS.map((key) => buttonFor("roles:menu", key));
+  return { content: "", embeds: [embed("Your roles").setDescription(`${lines.join("\n")}\n\nChange any of them whenever you like.`)], components: [row(...buttons.slice(0, 4)), row(...buttons.slice(4))] };
+}
+
+/** One menu, with what they already have filled in. */
+export async function roleMenu(member: GuildMember, key: MenuKey, said = ""): Promise<Card> {
+  const m: Menu = MENUS[key];
+  const options = await optionsOf(guild()!, key);
+  const back = row(button("roles:hub", "All my roles"));
+  if (options.length === 0) return { content: "There is nothing here I can hand out yet. An admin can run `/setup` to see why.", embeds: [], components: [back] };
+  let filled = false;
+  const menu = new StringSelectMenuBuilder()
+    .setCustomId(`roles:set:${key}`)
+    .setPlaceholder(m.single ? "Choose one, or none" : "Choose as many as you like")
+    .setMinValues(0)
+    .setMaxValues(m.single ? 1 : options.length)
+    .addOptions(
+      options.map((o) => {
+        const has = Boolean(o.role && member.roles.cache.has(o.role.id)) && !(m.single && filled);
+        filled ||= has;
+        return { label: o.name.slice(0, 100), value: o.name.slice(0, 100), default: has, ...(o.about && { description: o.about.slice(0, 100) }), ...(o.emoji && { emoji: o.emoji }) };
+      }),
+    );
+  return { content: said, embeds: [embed(m.label, m.color).setDescription(m.about)], components: [row(menu), back] };
+}
+
+export const artFor = (name: MenuKey | "welcome") => at(`/art/roles/${name}.webp`);
+
+/** What a channel gets: a picture, a line about it and a button. */
+export const rolePanels = (): { key: MenuKey; card: Card }[] =>
+  MENU_KEYS.map((key) => ({ key, card: { embeds: [embed(MENUS[key].label, MENUS[key].color).setDescription(MENUS[key].about).setImage(artFor(key))], components: [row(buttonFor("roles:open", key).setLabel("Choose"))] } }));
+
+// ---- Making and giving
+
+let line: Promise<unknown> = Promise.resolve();
+/** One at a time, so two people picking the same new role do not end up with one each. */
+const inTurn = <T,>(work: () => Promise<T>): Promise<T> => {
+  const mine = line.then(work, work);
+  line = mine.catch(() => null);
+  return mine;
+};
+
+const roleFor = (g: Guild, option: Option) =>
+  inTurn(async () => {
+    const found = roleNamed(g, option.name);
+    if (found) return found;
+    return g.roles.create({ name: option.name, permissions: [], mentionable: false, hoist: false, ...(option.color !== undefined && { colors: { primaryColor: option.color } }), reason: "Chosen for the first time with /roles" });
+  });
+
+/** Discord colors a name by the highest role that has one, so these go straight under Skeets, above the teams. */
+async function raiseColors(g: Guild) {
+  const top = g.members.me!.roles.highest;
+  const under = [...g.roles.cache.values()].filter((r) => r.id !== g.id && r.comparePositionTo(top) < 0).sort((a, b) => a.comparePositionTo(b));
+  const order = [...under.filter((r) => !isColor(r)), ...under.filter(isColor)];
+  if (order.every((r, i) => r === under[i])) return;
+  await g.roles.setPositions(order.map((r, i) => ({ role: r.id, position: i + 1 }))).catch((error) => console.error("Skeets could not move the color roles:", error.message));
+}
+
+export async function chooseRoles(member: GuildMember, key: MenuKey, chosen: Set<string>): Promise<string> {
+  const g = guild()!;
+  if (!g.members.me!.permissions.has("ManageRoles")) throw new ApiError(403, "I am not allowed to hand out roles yet. An admin can give the Skeets role the Manage Roles permission.");
+  const options = await optionsOf(g, key);
+  const want: Role[] = [];
+  for (const o of options) if (chosen.has(o.name)) want.push(o.role ?? (await roleFor(g, o)));
+  if (key === "color" && want.length) await inTurn(() => raiseColors(g));
+  const add = want.filter((r) => !member.roles.cache.has(r.id));
+  const remove = options.flatMap((o) => (o.role && !chosen.has(o.name) && member.roles.cache.has(o.role.id) ? [o.role] : []));
+  // Both at once: a second request would work from the list as it was before the first.
+  if (add.length || remove.length) await member.roles.set([...member.roles.cache.values()].filter((r) => r.id !== g.id && !remove.includes(r)).concat(add), "Chosen with /roles");
+
+  const names = want.map((r) => `**${plain(r.name)}**`).join(", ");
+  if (key !== "color" || !want[0]) return names ? `Done. You have ${names}.` : "Done. You have none of these now.";
+  const mine = want[0];
+  const over = [...member.roles.cache.values()].filter((r) => r.id !== mine.id && !remove.includes(r) && r.colors.primaryColor && r.comparePositionTo(mine) > 0).sort((a, b) => b.comparePositionTo(a))[0];
+  return `Done. You have ${names}.${over ? ` Your ${plain(over.name)} role is higher in the server’s list, so its color still shows.` : ""}`;
+}

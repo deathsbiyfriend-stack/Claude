@@ -1,9 +1,10 @@
-import { SlashCommandBuilder, StringSelectMenuBuilder, type GuildMember, type Role, type StringSelectMenuInteraction } from "discord.js";
+import { SlashCommandBuilder, type GuildTextBasedChannel, type StringSelectMenuInteraction } from "discord.js";
 import { db } from "../../db";
 import { CODE_MINUTES, disconnect, makeCode, setAlerts, viewerFrom, type Alerts } from "../../discord-link";
-import { act, type Module } from "../ask";
-import { button, COLOR, embed, link, row } from "../cards";
-import { getClient, guild, harmless, memberOf, PINGS, roleNamed } from "../home";
+import { act, mayPost, postable, type Module } from "../ask";
+import { COLOR, embed, link, row } from "../cards";
+import { getClient, getSettings, guild, memberOf, saveSettings } from "../home";
+import { chooseRoles, isMenu, roleMenu, rolePanels, rolesHub } from "../menus";
 import { health } from "../relay";
 import { count, plain } from "../text";
 import { voice } from "../voice";
@@ -14,32 +15,23 @@ const ALERT_TEXT: Record<Alerts, string> = {
   OFF: "I will not message you at all. Silence noted.",
 };
 
-/** Roles anyone may give themselves: the pings, and the teams on the forum. Never one with any power. */
-async function choosable(): Promise<Role[]> {
-  const g = guild()!;
-  const factions = await db.faction.findMany({ orderBy: { name: "asc" }, select: { name: true } });
-  return [...factions.map((f) => f.name), ...Object.values(PINGS)].flatMap((name) => roleNamed(g, name) ?? []).filter((r) => harmless(r) && r.editable).slice(0, 25);
-}
-
-async function roleMenu(member: GuildMember) {
-  const roles = await choosable();
-  if (roles.length === 0) return "There are no roles I can hand out yet. An admin can run `/setup` to see why.";
-  const menu = new StringSelectMenuBuilder()
-    .setCustomId("roles:set")
-    .setPlaceholder("Choose your teams and pings")
-    .setMinValues(0)
-    .setMaxValues(roles.length)
-    .addOptions(roles.map((r) => ({ label: r.name.slice(0, 100), value: r.id, default: member.roles.cache.has(r.id) })));
-  return { embeds: [embed("Your roles").setDescription("Pick every team you are on and every ping you want. A team role opens that team’s channel. Leave out what you do not want.")], components: [row(menu)] };
+/** Leaves the pictures and buttons for choosing roles in a channel, and takes away the last set. */
+async function postPanels(channel: GuildTextBasedChannel) {
+  const old = getSettings().panels;
+  const messageIds: string[] = [];
+  for (const { card } of rolePanels()) messageIds.push((await channel.send(card)).id);
+  await saveSettings({ panels: { channelId: channel.id, messageIds } });
+  const was = old && guild()!.channels.cache.get(old.channelId);
+  if (was?.isTextBased()) for (const id of old!.messageIds) await was.messages.delete(id).catch(() => null);
 }
 
 const COMMANDS: [string, string][] = [
-  ["Your account", "`/link` connects the forum, `/unlink` undoes it\n`/alerts` picks what I message you about\n`/roles` picks teams and pings\n`/coins`, `/inventory`, `/shop`, `/equip`"],
+  ["Your account", "`/link` connects the forum, `/unlink` undoes it\n`/alerts` picks what I message you about\n`/roles` picks your team, name color, pings, time zone and more\n`/coins`, `/inventory`, `/shop`, `/equip`"],
   ["Characters", "`/sheet` shows a character\n`/characters` lists a player’s\n`/claims` says who is taken\n`/free` says who opened up\n`/ranking` is the leaderboard"],
   ["Writing", "`/forum post`, `/forum reply`, `/forum search`\nHold or right-click your own message, then Apps, to send it to the forum\n`/bump` revives a quiet thread"],
   ["Fights and dice", "`/combat show` plays your turn\n`/combat start` challenges someone\n`/combat log` replays a fight\n`/roll 2d6+3`, `/roll strength`"],
   ["Lore", "`/codex search`, `/codex random`\n`/ask` answers questions\n`/wiki` links saved pages"],
-  ["Staff", "Approve and deny from the review queue\n`/event` schedules an event\n`/wiki save`, `/setup`, `/status`"],
+  ["Staff", "Approve and deny from the review queue\n`/event` schedules an event\n`/welcome` rewords the greeting for new members\n`/roles post` leaves the role menus in a channel\n`/wiki save`, `/setup`, `/status`"],
 ];
 
 export const account: Module = {
@@ -93,18 +85,18 @@ export const account: Module = {
     {
       data: new SlashCommandBuilder()
         .setName("roles")
-        .setDescription("Choose your teams and what you get pinged for")
-        .addBooleanOption((o) => o.setName("post").setDescription("Moderators: leave a button in this channel for everyone")),
+        .setDescription("Choose your team, name color, pings, time zone, pronouns and more")
+        .addBooleanOption((o) => o.setName("post").setDescription("Moderators: leave the menus in this channel for everyone")),
       actions: {
         "": act({
           who: "anyone",
           run: async (i) => {
-            if (!i.options.getBoolean("post")) return roleMenu(await memberOf(i.user.id));
-            const viewer = await viewerFrom(i.user.id);
-            if (typeof viewer !== "object" || viewer.role === "USER") return voice.notMod;
-            if (!i.channel?.isSendable()) return "I cannot post in this channel.";
-            await i.channel.send({ embeds: [embed("Choose your roles").setDescription("Pick your team and what you want to be pinged for. You can change it whenever you like.")], components: [row(button("roles:open", "Choose my roles"))] });
-            return "Posted.";
+            if (!i.options.getBoolean("post")) return rolesHub(await memberOf(i.user.id));
+            if (!(await mayPost(i))) return voice.notMod;
+            const channel = postable(i);
+            if (typeof channel === "string") return channel;
+            await postPanels(channel);
+            return "Posted. Delete any you do not want. To put them somewhere else, use this again there and I will clear these away.";
           },
         }),
       },
@@ -143,19 +135,15 @@ export const account: Module = {
     },
   ],
   presses: {
-    "roles:open": { who: "anyone", tell: async (i) => roleMenu(await memberOf(i.user.id)) },
+    "roles:open": { who: "anyone", tell: async (i, [key]) => (isMenu(key) ? roleMenu(await memberOf(i.user.id), key) : rolesHub(await memberOf(i.user.id))) },
+    "roles:hub": { who: "anyone", run: async (i) => rolesHub(await memberOf(i.user.id)) },
+    "roles:menu": { who: "anyone", run: async (i, [key]) => (isMenu(key) ? roleMenu(await memberOf(i.user.id), key) : rolesHub(await memberOf(i.user.id))) },
     "roles:set": {
       who: "anyone",
-      run: async (i) => {
-        const chosen = new Set((i as StringSelectMenuInteraction).values);
-        const member = await memberOf(i.user.id);
-        const roles = await choosable();
-        const add = roles.filter((r) => chosen.has(r.id) && !member.roles.cache.has(r.id));
-        const remove = roles.filter((r) => !chosen.has(r.id) && member.roles.cache.has(r.id));
-        if (add.length) await member.roles.add(add, "Chosen with /roles");
-        if (remove.length) await member.roles.remove(remove, "Chosen with /roles");
-        const kept = roles.filter((r) => chosen.has(r.id)).map((r) => plain(r.name));
-        return { content: kept.length ? `Done. You have: ${kept.join(", ")}.` : "Done. You have none of these roles now.", embeds: [], components: [] };
+      run: async (i, [key]) => {
+        if (!isMenu(key)) return rolesHub(await memberOf(i.user.id));
+        const said = await chooseRoles(await memberOf(i.user.id), key, new Set((i as StringSelectMenuInteraction).values));
+        return roleMenu(await memberOf(i.user.id), key, said);
       },
     },
   },

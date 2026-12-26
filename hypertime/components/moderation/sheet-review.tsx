@@ -1,5 +1,5 @@
 import { ArrowRight } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/link";
 import { ATTRIBUTES } from "@/lib/attributes";
 import type { Queue } from "@/lib/moderation-queue";
 import { describeAbility, diffSheet, toSheet, type Sheet } from "@/lib/sheet-diff";

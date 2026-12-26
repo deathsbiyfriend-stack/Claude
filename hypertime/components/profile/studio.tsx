@@ -1,9 +1,9 @@
 "use client";
 import { Check, Pipette } from "lucide-react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
+import Link from "@/components/link";
 import { api, useRequest } from "@/lib/client";
 import { PALETTE } from "@/lib/ink";
 import { BACKDROPS, DEFAULT_STYLE, FRAMES, LETTERINGS, NAME_STYLES, TAGLINE_MAX, type ProfileStyle } from "@/lib/profile-style";

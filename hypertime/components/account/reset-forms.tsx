@@ -1,6 +1,6 @@
 "use client";
-import Link from "next/link";
 import { useState } from "react";
+import Link from "@/components/link";
 import { api, useRequest } from "@/lib/client";
 import { Field, FormError } from "../field";
 import { Button } from "../ui/button";

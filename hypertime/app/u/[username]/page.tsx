@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
 import Image from "next/image";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { cache } from "react";
 import { Portrait } from "@/components/avatar";
 import { Coin } from "@/components/coins";
 import { CosmeticPreview, toLoadout } from "@/components/cosmetics";
+import Link from "@/components/link";
 import { EmptyState, StatusTag } from "@/components/page-header";
 import { BanButton, LiftBanButton } from "@/components/moderation/ban-tools";
 import { TakeDownBanner } from "@/components/moderation/banner-tools";

@@ -1,7 +1,6 @@
 import { Lock, Pin } from "lucide-react";
 import type { Metadata } from "next";
 import Image from "next/image";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { cache } from "react";
 import { z } from "zod";
@@ -12,6 +11,7 @@ import { Post } from "@/components/forum/post";
 import { ReplyBox } from "@/components/forum/reply-box";
 import { ThreadProvider } from "@/components/forum/thread-context";
 import { PlayTheme, ThreadTools } from "@/components/forum/thread-tools";
+import Link from "@/components/link";
 import { StatusTag } from "@/components/page-header";
 import { ThreadTheme } from "@/components/providers/music-provider";
 import { RankBadge } from "@/components/rank-badge";

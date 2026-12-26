@@ -1,6 +1,6 @@
 import Image from "next/image";
-import Link from "next/link";
 import type { ReactNode } from "react";
+import Link from "@/components/link";
 import { categoryLabel } from "@/lib/codex-labels";
 import type { CodexCategory } from "@/generated/prisma/enums";
 import { BLUR } from "../avatar";

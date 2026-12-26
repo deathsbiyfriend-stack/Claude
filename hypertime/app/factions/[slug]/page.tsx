@@ -1,12 +1,12 @@
 import type { Metadata } from "next";
 import Image from "next/image";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { cache } from "react";
 import { BLUR, Portrait } from "@/components/avatar";
 import { toLoadout } from "@/components/cosmetics";
 import { JoinPanel } from "@/components/factions/join-panel";
 import { ThreadList } from "@/components/forum/thread-list";
+import Link from "@/components/link";
 import { EmptyState } from "@/components/page-header";
 import { RankBadge } from "@/components/rank-badge";
 import { Story } from "@/components/story";

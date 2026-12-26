@@ -12,6 +12,8 @@ const nextConfig: NextConfig = {
     // Codex entries imported from the DC wiki keep their original image host.
     remotePatterns: [{ protocol: "https", hostname: "static.wikia.nocookie.net", pathname: "/marvel_dc/**" }],
   },
+  // How long a page fetched ahead of a click may be used (components/link.tsx). 30 seconds is the least allowed.
+  experimental: { staleTimes: { dynamic: 0, static: 30 } },
   async headers() {
     return [
       {

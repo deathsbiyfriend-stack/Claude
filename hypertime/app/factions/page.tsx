@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { Portrait } from "@/components/avatar";
+import Link from "@/components/link";
 import { EmptyState, PageHeader } from "@/components/page-header";
 import { db } from "@/lib/db";
 

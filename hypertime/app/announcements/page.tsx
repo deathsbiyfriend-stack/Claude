@@ -1,7 +1,7 @@
 import { Pin } from "lucide-react";
 import type { Metadata } from "next";
-import Link from "next/link";
 import { Portrait } from "@/components/avatar";
+import Link from "@/components/link";
 import { EmptyState, PageHeader } from "@/components/page-header";
 import { Story } from "@/components/story";
 import { TimeAgo } from "@/components/time-ago";

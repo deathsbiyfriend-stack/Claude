@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import type { ThreadPost } from "@/lib/thread-view";
 import { cn } from "@/lib/utils";
 import { Portrait, UserAvatar } from "../avatar";

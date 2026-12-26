@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { AuthFrame } from "@/components/auth-frame";
 import { ConfirmButton, SendAgain } from "@/components/account/confirm";
+import Link from "@/components/link";
 import { Button } from "@/components/ui/button";
 import { tokenWorks } from "@/lib/account";
 import { getViewer } from "@/lib/viewer";

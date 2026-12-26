@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/link";
 import { SITE } from "@/lib/site";
 import { Wordmark } from "../brand";
 import { MusicButton } from "./header-tools";

@@ -335,6 +335,17 @@
   .story.compact { font-size: 0.97rem; line-height: 1.6; }
 }
 
+/* Moves quickly at first and never quite arrives, because nobody knows how long a page will take. */
+.nav-progress {
+  position: fixed; inset: 0 0 auto; z-index: 60; height: 3px;
+  background: var(--color-gold); transform-origin: left; pointer-events: none;
+  animation: nav-progress 9s cubic-bezier(0.1, 0.7, 0.2, 1) 140ms both;
+}
+@keyframes nav-progress {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(0.94); }
+}
+
 /* The account setting wins over the system one in both directions: "reduced" always reduces. */
 html[data-motion="reduced"] *,
 html[data-motion="reduced"] *::before,

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { redirect } from "next/navigation";
+import Link from "@/components/link";
 import { PageHeader } from "@/components/page-header";
 import { ProfileStudio } from "@/components/profile/studio";
 import { db } from "@/lib/db";

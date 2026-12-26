@@ -1,8 +1,8 @@
 "use client";
-import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
+import Link from "@/components/link";
 import { api, useRequest } from "@/lib/client";
 import { FormError } from "../field";
 import { Button } from "../ui/button";

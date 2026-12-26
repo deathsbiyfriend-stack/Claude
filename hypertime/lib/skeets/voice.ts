@@ -19,6 +19,7 @@ export const voice = {
   linked: (name: string) => `Temporal signature confirmed. You are **${name}**, and I am at your service.`,
   approved: () => pick(["Approved. The timestream is intact.", "Approved. History will remember your efficiency.", "Approved, and logged."]),
   denied: () => pick(["Sent back with your comment. Firm, but fair.", "Sent back with your comment. I have logged the reason."]),
+  arrived: (who: string) => pick([`${who} has entered the timestream.`, `${who} has arrived, exactly when history said they would.`, `New arrival: ${who}. My databanks have been expecting you.`]),
   news: () => pick(["Incoming transmission.", "Priority bulletin from the forum.", "This just reached my databanks."]),
   claimed: () => pick(["The databanks have been updated.", "A new signature in the timestream.", "History has a new entry."]),
   freed: () => pick(["A role in history has opened.", "The timestream has a vacancy.", "Someone will have to fill these boots."]),

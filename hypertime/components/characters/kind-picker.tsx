@@ -1,5 +1,5 @@
 "use client";
-import Link from "next/link";
+import Link from "@/components/link";
 import type { Allowance } from "@/lib/characters";
 import { RULES } from "@/lib/rules";
 import { CanonSlots } from "./canon-slots";

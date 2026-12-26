@@ -1,11 +1,11 @@
 "use client";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Field, FormError } from "@/components/field";
 import { SpeakerPicker, type Speaker } from "@/components/forum/speaker-picker";
 import { WritingBox } from "@/components/forum/writing-box";
+import Link from "@/components/link";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -57,6 +57,7 @@ export function ThreadForm({ speakers, boards, initialBoard, initialFaction }: {
           clear();
           if (made.status === "PENDING") toast.success("Sent to the moderators", { description: "Your thread opens to everyone once it is approved." });
           router.push(`/threads/${made.id}`);
+          router.refresh();
         });
       }}
     >

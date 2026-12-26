@@ -1,9 +1,9 @@
 "use client";
 import { AnimatePresence, motion } from "framer-motion";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useOptimistic, useState, useTransition, type ReactNode } from "react";
 import { toast } from "sonner";
+import Link from "@/components/link";
 import { api, errorMessage } from "@/lib/client";
 import { categoryLabel } from "@/lib/codex-labels";
 import type { LogEntry, Queue } from "@/lib/moderation-queue";

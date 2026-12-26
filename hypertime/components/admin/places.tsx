@@ -1,10 +1,10 @@
 "use client";
 import { Plus } from "lucide-react";
 import Image from "next/image";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
+import Link from "@/components/link";
 import { bySection } from "@/lib/board-sections";
 import type { Board } from "@/lib/boards";
 import { api, useRequest } from "@/lib/client";

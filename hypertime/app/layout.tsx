@@ -8,6 +8,7 @@ import { MotionProvider } from "@/components/providers/motion-provider";
 import { MusicProvider } from "@/components/providers/music-provider";
 import { SocketProvider } from "@/components/providers/socket-provider";
 import { RanksProvider } from "@/components/ranks-context";
+import { ProgressBar } from "@/components/shell/progress";
 import { SiteFooter } from "@/components/shell/site-footer";
 import { SiteHeader } from "@/components/shell/site-header";
 import { Toaster } from "@/components/toaster";
@@ -42,6 +43,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
         <a href="#main" className="sr-only z-50 rounded-md bg-primary px-4 py-2 text-primary-foreground focus:not-sr-only focus:fixed focus:top-3 focus:left-3">
           Skip to content
         </a>
+        <ProgressBar />
         <ViewerProvider value={client}>
           <RanksProvider value={ranks}>
             <MotionProvider>

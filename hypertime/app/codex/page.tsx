@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { AskBox } from "@/components/codex/ask-box";
 import { CodexSearch } from "@/components/codex/codex-search";
 import { EntryGrid } from "@/components/codex/entry-grid";
+import Link from "@/components/link";
 import { EmptyState, PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import { CODEX_CATEGORIES } from "@/lib/codex-labels";

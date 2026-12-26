@@ -1,6 +1,6 @@
-import Link from "next/link";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
+import Link from "@/components/link";
 import { remarkInk, type MdNode as Node } from "@/lib/ink";
 import { cn } from "@/lib/utils";
 

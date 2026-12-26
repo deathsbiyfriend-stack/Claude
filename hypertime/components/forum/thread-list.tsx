@@ -1,5 +1,5 @@
 import { Lock, Pin, Swords } from "lucide-react";
-import Link from "next/link";
+import Link from "@/components/link";
 import type { ThreadListItem } from "@/lib/forum";
 import { listBoards } from "@/lib/boards";
 import { Portrait, UserAvatar } from "../avatar";

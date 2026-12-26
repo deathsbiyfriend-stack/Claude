@@ -1,6 +1,6 @@
 "use client";
-import Link from "next/link";
 import { useState } from "react";
+import Link from "@/components/link";
 import { cn } from "@/lib/utils";
 import { CosmeticPreview, Figure, toLoadout, type Slot } from "../cosmetics";
 import { Button } from "../ui/button";

@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
 import Image from "next/image";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { cache } from "react";
 import { z } from "zod";
 import { BLUR } from "@/components/avatar";
 import { EntryTools } from "@/components/codex/entry-tools";
+import Link from "@/components/link";
 import { StatusTag } from "@/components/page-header";
 import { Story } from "@/components/story";
 import type { InfoboxRow } from "@/lib/codex";

@@ -9,6 +9,7 @@ export const USES = {
   claims: { names: ["claims"], label: "Who was claimed and who is free", private: false },
   feed: { names: ["forum-feed", "new-stories"], label: "New threads", private: false },
   fights: { names: ["fight-talk", "fights"], label: "Fight scoreboards", private: false },
+  welcome: { names: ["arrivals", "new-members", "general"], label: "Greeting new members", private: false },
   review: { names: ["review-queue", "moderation-queue"], label: "The review queue", private: true },
   log: { names: ["skeets-log", "skeets-audit", "mod-log"], label: "Staff log and errors", private: true },
 } as const;
@@ -24,11 +25,17 @@ export type Settings = {
   newsPing: "nobody" | "here" | "events";
   keepOpen: string[];
   wiki: Record<string, string>;
+  /** What staff wrote with /welcome edit. An empty greeting means nobody is greeted. */
+  greeting: string | null;
+  welcome: string | null;
+  welcomeAt: { channelId: string; messageId: string } | null;
+  /** The pictures and buttons for choosing roles, so posting them again replaces them. */
+  panels: { channelId: string; messageIds: string[] } | null;
   zone: string;
 };
 
 let client: Client | null = null;
-let settings: Settings = { guildId: null, since: null, channels: {}, newsPing: "nobody", keepOpen: [], wiki: {}, zone: "America/New_York" };
+let settings: Settings = { guildId: null, since: null, channels: {}, newsPing: "nobody", keepOpen: [], wiki: {}, greeting: null, welcome: null, welcomeAt: null, panels: null, zone: "America/New_York" };
 
 export const getClient = () => client!;
 export const getSettings = () => settings;
@@ -57,6 +64,13 @@ export const harmless = (role: Role) => !role.managed && !role.permissions.any(P
 const NEEDS = [P.ViewChannel, P.SendMessages, P.EmbedLinks] as const;
 const NAMES = new Map<bigint, string>([[P.ViewChannel, "View Channel"], [P.SendMessages, "Send Messages"], [P.EmbedLinks, "Embed Links"]]);
 
+/** What Skeets still needs before he can post in a channel, or null. */
+export function shutOut(channel: GuildTextBasedChannel): string | null {
+  const mine = channel.permissionsFor(channel.guild.members.me!);
+  const missing = NEEDS.filter((n) => !mine?.has(n)).map((n) => NAMES.get(n));
+  return missing.length > 0 ? `In that channel’s permissions, add Skeets and turn on ${missing.join(", ")}.` : null;
+}
+
 type Spot = { channel: GuildTextBasedChannel | null; found: string | null; problem: string | null };
 
 export function channelFor(use: Use): Spot {
@@ -67,9 +81,8 @@ export function channelFor(use: Use): Spot {
   const text = [...g.channels.cache.values()].filter((c) => c.type === ChannelType.GuildText || c.type === ChannelType.GuildAnnouncement);
   const channel = text.find((c) => c.id === chosen) ?? names.map((n) => text.find((c) => plainName(c.name) === n)).find(Boolean) ?? null;
   if (!channel) return { channel: null, found: null, problem: `Make a channel called ${names[0]}, or pick one with \`/setup\`.` };
-  const mine = channel.permissionsFor(g.members.me!);
-  const missing = NEEDS.filter((n) => !mine.has(n)).map((n) => NAMES.get(n));
-  if (missing.length > 0) return { channel: null, found: channel.name, problem: `In that channel’s permissions, add Skeets and turn on ${missing.join(", ")}.` };
+  const shut = shutOut(channel);
+  if (shut) return { channel: null, found: channel.name, problem: shut };
   // Unread work and staff decisions must never be posted where players can see them.
   if (secret && channel.permissionsFor(g.roles.everyone).has(P.ViewChannel)) return { channel: null, found: channel.name, problem: "Everyone can see this channel, so Skeets will not post staff business there. Make it private." };
   return { channel, found: channel.name, problem: null };
@@ -88,6 +101,9 @@ export function ping(name: string) {
 export const WANTS = [P.ViewChannel, P.SendMessages, P.SendMessagesInThreads, P.EmbedLinks, P.ReadMessageHistory, P.AddReactions, P.PinMessages, P.ManageThreads, P.ManageRoles, P.MentionEveryone, P.CreateEvents];
 
 export const inviteUrl = () => (client?.application ? `https://discord.com/oauth2/authorize?client_id=${client.application.id}&scope=bot+applications.commands&permissions=${new PermissionsBitField(WANTS).bitfield}` : null);
+
+/** Whether Discord tells Skeets who joins. Set as he signs in. */
+export const sight = { arrivals: false };
 
 export async function report(): Promise<Report> {
   const online = Boolean(client?.isReady());
@@ -111,7 +127,12 @@ export async function report(): Promise<Report> {
             : undefined;
     checks.push({ ok: !fix, label: `The ${name} role`, ...(fix && { fix }) });
   }
-  for (const name of Object.values(PINGS)) if (!roleNamed(g, name)) checks.push({ ok: false, label: `The ${name.replace(/-/g, " ")} role`, fix: "Without it Skeets still posts, but nobody is pinged." });
+  checks.push({ ok: sight.arrivals, label: "Seeing who joins", ...(!sight.arrivals && { fix: "On the bot’s page at discord.com/developers, open Bot, turn on Server Members Intent and save. Then restart the website." }) });
+  if (!g.members.me!.permissions.has(P.ManageRoles)) checks.push({ ok: false, label: "Making and handing out roles", fix: "Give the Skeets role the Manage Roles permission." });
+  // Discord greets people as well unless it is told not to, and always in the same channel.
+  const { channel: hello } = channelFor("welcome");
+  if (sight.arrivals && hello && g.systemChannelId === hello.id && !g.systemChannelFlags.has("SuppressJoinNotifications"))
+    checks.push({ ok: false, label: "One greeting for each new member", fix: "Discord posts its own as well. In Server Settings, Engagement, turn off the random welcome message." });
   if (!roleNamed(g, "moderator")) checks.push({ ok: false, label: "The Moderator role", fix: "Skeets pings it when something has waited two days." });
   return { online, fault: null, server: g.name, invite: null, checks };
 }

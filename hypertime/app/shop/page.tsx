@@ -1,13 +1,13 @@
 import { Clapperboard, FlaskConical, HeartPulse, ImagePlus, PenLine, UserPlus } from "lucide-react";
 import type { Metadata } from "next";
 import Image from "next/image";
-import Link from "next/link";
 import type { ReactNode } from "react";
 import { BLUR } from "@/components/avatar";
 import { CanonSlots } from "@/components/characters/canon-slots";
 import { RankUpCard } from "@/components/characters/rank-up";
 import { Coin } from "@/components/coins";
 import { toLoadout } from "@/components/cosmetics";
+import Link from "@/components/link";
 import { Scene } from "@/components/profile/scene";
 import { PageHeader } from "@/components/page-header";
 import { RankInsignia } from "@/components/rank-badge";

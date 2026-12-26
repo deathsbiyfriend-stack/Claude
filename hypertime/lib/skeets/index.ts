@@ -15,9 +15,11 @@ import { combat, combatPages } from "./commands/combat";
 import { economy, economyPages } from "./commands/economy";
 import { lore } from "./commands/lore";
 import { staff } from "./commands/staff";
+import { welcome } from "./commands/welcome";
 import { writingCommands } from "./commands/writing";
+import { askToSeeArrivals, greet } from "./greet";
 import { setSkeets } from "./handle";
-import { getSettings, guild, openHome, report } from "./home";
+import { getSettings, guild, openHome, report, sight } from "./home";
 import { plainName } from "./names";
 import { logFault, rest, settleIn, wake } from "./relay";
 import { voice } from "./voice";
@@ -28,7 +30,7 @@ import { voice } from "./voice";
  * who is asking, and hands each request to lib/skeets/commands.
  */
 
-const MODULES: Module[] = [account, characters, economy, combat, lore, writingCommands, staff];
+const MODULES: Module[] = [account, characters, economy, combat, lore, writingCommands, staff, welcome];
 const commands = new Map<string, Command>(MODULES.flatMap((m) => m.commands.map((c) => [c.data.name, c] as const)));
 const presses: Record<string, Press> = Object.assign({}, ...MODULES.map((m) => m.presses));
 const forms: Record<string, Filled> = Object.assign({}, ...MODULES.map((m) => m.forms));
@@ -189,51 +191,61 @@ async function newPlot(thread: AnyThreadChannel) {
 const quietly = (where: string, work: Promise<unknown>) => void work.catch((error) => (error instanceof DiscordAPIError ? console.error(`Skeets, ${where}: ${error.message}`) : console.error(`Skeets, ${where}:`, error)));
 
 export function startSkeets(token: string) {
-  const client = new Client({
-    // None of these need special approval from Discord. In particular, he cannot read messages.
-    intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildScheduledEvents],
-    allowedMentions: { parse: [] },
-    // He works from the forum's database, so there is no reason to keep Discord in memory as well.
-    makeCache: Options.cacheWithLimits({ ...Options.DefaultMakeCacheSettings, MessageManager: 0, ReactionManager: 0, PresenceManager: 0, GuildMemberManager: { maxSize: 50, keepOverLimit: (m) => m.id === m.client.user.id }, UserManager: { maxSize: 100, keepOverLimit: (u) => u.id === u.client.user.id } }),
-    ...(process.env.DISCORD_API_URL && { rest: { api: process.env.DISCORD_API_URL } }),
-  });
+  let client: Client | undefined;
   let fault: string | null = null;
   let stopped = false;
   const timers: NodeJS.Timeout[] = [];
 
-  // An "error" event with nobody listening would take the whole website down with it.
-  client.on(Events.Error, (error) => console.error("Skeets lost his connection for a moment:", error.message));
-  client.on(Events.Invalidated, () => {
-    fault = "Discord ended the connection, usually because the key was changed. Save the new one as DISCORD_BOT_TOKEN.";
-    console.error(`Skeets: ${fault}`);
-  });
-  client.on(Events.InteractionCreate, (i) => void perform(i).catch((error) => (i.isRepliable() ? complain(i, error) : tooLate(error) || console.error("Skeets could not make suggestions:", error))));
-  client.on(Events.GuildCreate, (g) => quietly("joining a server", moveIn(client as Client<true>, g)));
-  client.on(Events.ThreadCreate, (thread, isNew) => void (isNew && quietly("a new plot", newPlot(thread))));
-  client.on(Events.ThreadUpdate, (_, thread) => {
-    if (thread.archived && !thread.locked && thread.parentId && getSettings().keepOpen.includes(thread.parentId)) quietly("keeping a thread open", thread.setArchived(false));
-  });
+  const build = (arrivals: boolean) => {
+    const client = new Client({
+      // Seeing who joins needs Discord's permission. He never asks to read messages.
+      intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildScheduledEvents, ...(arrivals ? [GatewayIntentBits.GuildMembers] : [])],
+      allowedMentions: { parse: [] },
+      // He works from the forum's database, so there is no reason to keep Discord in memory as well.
+      makeCache: Options.cacheWithLimits({ ...Options.DefaultMakeCacheSettings, MessageManager: 0, ReactionManager: 0, PresenceManager: 0, GuildMemberManager: { maxSize: 50, keepOverLimit: (m) => m.id === m.client.user.id }, UserManager: { maxSize: 100, keepOverLimit: (u) => u.id === u.client.user.id } }),
+      ...(process.env.DISCORD_API_URL && { rest: { api: process.env.DISCORD_API_URL } }),
+    });
 
-  client.once(Events.ClientReady, async (ready) => {
-    try {
-      console.log(`Skeets is awake as ${ready.user.tag}.`);
-      await openHome(ready);
-      const home = guild();
-      if (home) await register(home).catch((error) => console.error("Skeets could not list his commands:", error));
-      for (const g of ready.guilds.cache.values()) await moveIn(ready, g);
-      if (!guild()) console.log("Skeets is not in your server yet. Open Admin, then Discord, on the website to add him.");
-      const think = () => void ready.user.setPresence({ activities: [{ type: ActivityType.Custom, name: "status", state: voice.statuses[Math.floor(Math.random() * voice.statuses.length)] }] });
-      think();
-      timers.push(setInterval(think, 5 * 60_000), setInterval(() => (guild() ? wake(0) : ready.guilds.cache.forEach((g) => quietly("joining a server", moveIn(ready, g)))), 60_000));
-      wake();
-    } catch (error) {
-      console.error("Skeets could not settle in:", error);
-    }
-  });
+    // An "error" event with nobody listening would take the whole website down with it.
+    client.on(Events.Error, (error) => console.error("Skeets lost his connection for a moment:", error.message));
+    client.on(Events.Invalidated, () => {
+      fault = "Discord ended the connection, usually because the key was changed. Save the new one as DISCORD_BOT_TOKEN.";
+      console.error(`Skeets: ${fault}`);
+    });
+    client.on(Events.InteractionCreate, (i) => void perform(i).catch((error) => (i.isRepliable() ? complain(i, error) : tooLate(error) || console.error("Skeets could not make suggestions:", error))));
+    client.on(Events.GuildCreate, (g) => quietly("joining a server", moveIn(client as Client<true>, g)));
+    client.on(Events.GuildMemberAdd, (member) => quietly("greeting somebody", greet(member)));
+    client.on(Events.ThreadCreate, (thread, isNew) => void (isNew && quietly("a new plot", newPlot(thread))));
+    client.on(Events.ThreadUpdate, (_, thread) => {
+      if (thread.archived && !thread.locked && thread.parentId && getSettings().keepOpen.includes(thread.parentId)) quietly("keeping a thread open", thread.setArchived(false));
+    });
 
-  const signIn = async (attempt = 1): Promise<void> => {
+    client.once(Events.ClientReady, async (ready) => {
+      try {
+        console.log(`Skeets is awake as ${ready.user.tag}.`);
+        await openHome(ready);
+        const home = guild();
+        if (home) await register(home).catch((error) => console.error("Skeets could not list his commands:", error));
+        for (const g of ready.guilds.cache.values()) await moveIn(ready, g);
+        if (!guild()) console.log("Skeets is not in your server yet. Open Admin, then Discord, on the website to add him.");
+        const think = () => void ready.user.setPresence({ activities: [{ type: ActivityType.Custom, name: "status", state: voice.statuses[Math.floor(Math.random() * voice.statuses.length)] }] });
+        think();
+        timers.push(setInterval(think, 5 * 60_000), setInterval(() => (guild() ? wake(0) : ready.guilds.cache.forEach((g) => quietly("joining a server", moveIn(ready, g)))), 60_000));
+        wake();
+      } catch (error) {
+        console.error("Skeets could not settle in:", error);
+      }
+    });
+
+    return client;
+  };
+
+  // A client keeps the permissions it was made with, so each try gets a new one.
+  const signIn = async (attempt = 1, mayAsk = true): Promise<void> => {
     if (stopped) return;
     try {
+      sight.arrivals = mayAsk && (await askToSeeArrivals(token));
+      client = build(sight.arrivals);
       await client.login(token);
       fault = null;
     } catch (error) {
@@ -243,9 +255,10 @@ export function startSkeets(token: string) {
         fault = "Discord did not accept the key. Copy a new one from the Bot page and save it as DISCORD_BOT_TOKEN again.";
         return console.error(`Skeets: ${fault}`);
       }
+      const refused = mayAsk && /intents/i.test(message);
       fault = "Discord cannot be reached right now. Skeets keeps trying.";
       console.error(`Skeets could not sign in: ${message}`);
-      setTimeout(() => void signIn(attempt + 1), Math.min(attempt * 15_000, 5 * 60_000)).unref();
+      setTimeout(() => void signIn(attempt + 1, mayAsk && !refused), refused ? 1000 : Math.min(attempt * 15_000, 5 * 60_000)).unref();
     }
   };
   void signIn();
@@ -258,7 +271,7 @@ export function startSkeets(token: string) {
       timers.forEach(clearInterval);
       setSkeets(undefined);
       await rest();
-      await client.destroy();
+      await client?.destroy();
     },
   };
 }

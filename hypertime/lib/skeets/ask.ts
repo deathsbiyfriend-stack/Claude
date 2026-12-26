@@ -1,15 +1,17 @@
 import {
-  LabelBuilder, MessageFlags, ModalBuilder, StringSelectMenuBuilder, TextInputBuilder, TextInputStyle,
-  type ApplicationCommandOptionChoiceData, type AutocompleteInteraction, type ButtonInteraction, type ChatInputCommandInteraction, type ContextMenuCommandBuilder, type MessageContextMenuCommandInteraction, type ModalSubmitInteraction,
+  LabelBuilder, MessageFlags, ModalBuilder, PermissionFlagsBits, StringSelectMenuBuilder, TextInputBuilder, TextInputStyle,
+  type ApplicationCommandOptionChoiceData, type AutocompleteInteraction, type ButtonInteraction, type ChatInputCommandInteraction, type ContextMenuCommandBuilder, type GuildTextBasedChannel, type MessageContextMenuCommandInteraction, type ModalSubmitInteraction,
   type SlashCommandBuilder, type SlashCommandOptionsOnlyBuilder, type SlashCommandSubcommandsOnlyBuilder, type StringSelectMenuInteraction,
 } from "discord.js";
 import { z } from "zod";
 import { ApiError } from "../api";
 import { listBoards } from "../boards";
 import { db } from "../db";
+import { viewerFrom } from "../discord-link";
 import { visibleThreads } from "../forum";
 import { isMod, type Viewer } from "../roles";
 import { button, calledBy, row, type Card } from "./cards";
+import { shutOut } from "./home";
 import { clip, count } from "./text";
 
 /** What every command is made of. index.ts checks who is asking, answers Discord in time, and then calls `run`. */
@@ -44,6 +46,19 @@ export type Filled = { who: Access; run: (i: ModalSubmitInteraction, args: strin
 export type Module = { commands: Command[]; presses?: Record<string, Press>; forms?: Record<string, Filled> };
 
 export const act = <I extends Asked = ChatInputCommandInteraction>(action: Action<I>) => action as unknown as Action<never>;
+
+/** Leaving messages in a channel is for forum moderators, and for whoever runs the server. */
+export const mayPost = async (i: ChatInputCommandInteraction) => {
+  const viewer = await viewerFrom(i.user.id);
+  return Boolean(i.memberPermissions?.has(PermissionFlagsBits.ManageGuild)) || (typeof viewer === "object" && isMod(viewer));
+};
+
+/** The channel a command was used in, or why Skeets cannot post there. */
+export function postable(i: ChatInputCommandInteraction): GuildTextBasedChannel | string {
+  const { channel } = i;
+  if (!channel?.isSendable() || channel.isDMBased()) return "I cannot see this channel. In its permissions, add Skeets and turn on View Channel, Send Messages, Embed Links.";
+  return shutOut(channel) ?? channel;
+}
 
 // ---- Finding what somebody typed
 

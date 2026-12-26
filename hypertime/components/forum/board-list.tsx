@@ -1,5 +1,5 @@
 import Image from "next/image";
-import Link from "next/link";
+import Link from "@/components/link";
 import { bySection } from "@/lib/board-sections";
 import type { BoardSummary } from "@/lib/home";
 import { TimeAgo } from "../time-ago";

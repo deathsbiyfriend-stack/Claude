@@ -162,6 +162,7 @@ function PreviewBody({ page, onClose }: { page: WikiResult; onClose: () => void 
                     toast.success("Imported as a draft", { description: "Edit it, add a note, then approve it for everyone." });
                     onClose();
                     router.push(`/codex/${id}`);
+                    router.refresh();
                   })
                 }
               >

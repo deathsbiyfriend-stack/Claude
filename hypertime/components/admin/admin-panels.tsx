@@ -1,9 +1,9 @@
 "use client";
 import { Pin, Plus, X } from "lucide-react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
+import Link from "@/components/link";
 import { api, useRequest } from "@/lib/client";
 import { cn } from "@/lib/utils";
 import type { Rank } from "@/lib/stats";

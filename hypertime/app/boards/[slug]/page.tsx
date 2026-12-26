@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import Image from "next/image";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Pager, ThreadList } from "@/components/forum/thread-list";
+import Link from "@/components/link";
 import { EmptyState } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import { getBoard } from "@/lib/boards";

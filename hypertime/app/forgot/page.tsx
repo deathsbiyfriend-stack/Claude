@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { AuthFrame } from "@/components/auth-frame";
 import { ForgotForm } from "@/components/account/reset-forms";
+import Link from "@/components/link";
 import { Button } from "@/components/ui/button";
 import { emailEnabled } from "@/lib/email";
 

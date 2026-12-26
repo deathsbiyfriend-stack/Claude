@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
 import Form from "next/form";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Announcements, Players, RankTable, StockList } from "@/components/admin/admin-panels";
 import { DiscordPanel } from "@/components/admin/discord-panel";
 import { EmailPanel } from "@/components/admin/email-panel";
 import { BoardEditor, FactionEditor } from "@/components/admin/places";
+import Link from "@/components/link";
 import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";

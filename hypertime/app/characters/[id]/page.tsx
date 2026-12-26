@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { cache } from "react";
 import { z } from "zod";
@@ -9,6 +8,7 @@ import { DropButton, FactionPicker } from "@/components/characters/owner-tools";
 import { SetAttributes } from "@/components/characters/set-attributes";
 import { RankUpCard } from "@/components/characters/rank-up";
 import { Figure, toLoadout } from "@/components/cosmetics";
+import Link from "@/components/link";
 import { RejectCharacter } from "@/components/moderation/reject-character";
 import { ReviewCharacter } from "@/components/moderation/review-character";
 import { StatusTag } from "@/components/page-header";

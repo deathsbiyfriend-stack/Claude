@@ -474,7 +474,7 @@ async function comingUp() {
 
 async function tidy() {
   await db.discordCode.deleteMany({ where: { expiresAt: { lt: new Date() } } });
-  await db.discordPost.deleteMany({ where: { open: false, updatedAt: { lt: new Date(Date.now() - 60 * DAY) }, OR: ["review:", "quiet:", "event:", "news:", "freed:", "fight:"].map((p) => ({ key: { startsWith: p } })) } });
+  await db.discordPost.deleteMany({ where: { open: false, updatedAt: { lt: new Date(Date.now() - 60 * DAY) }, OR: ["review:", "quiet:", "event:", "news:", "freed:", "fight:", "greet:"].map((p) => ({ key: { startsWith: p } })) } });
 }
 
 // ---- Running it all

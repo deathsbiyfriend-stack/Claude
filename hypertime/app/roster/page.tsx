@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import Form from "next/form";
-import Link from "next/link";
 import { Portrait } from "@/components/avatar";
 import { toLoadout } from "@/components/cosmetics";
+import Link from "@/components/link";
 import { EmptyState, PageHeader } from "@/components/page-header";
 import { RankBadge } from "@/components/rank-badge";
 import { StatStrip } from "@/components/stat-panels";

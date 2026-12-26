@@ -101,7 +101,10 @@ Skeets runs inside the website, so there is nothing extra to host. He stays off 
 - **What he posts.** News, who claimed whom and who is free again, new threads with a live reply count, a scoreboard for each fight, the review queue with Approve and Deny buttons, and a staff log. He compares the database with what he has already posted, so a restart never loses or repeats anything.
 - **Who he listens to.** Players connect with `/link`. After that Skeets goes by their forum account: its role, its bans and its confirmed email. Discord roles give nobody any power here. Only `/setup` asks for Discord’s Manage Server permission.
 - **What he can see.** He does not ask for access to read messages. He works in one server, and ignores any other.
-- **Where he posts.** He finds channels by name, whatever font or emoji they use: `news`, `claims`, `forum-feed`, `fight-talk`, `review-queue` and `skeets-log`. The last two must be private, or he will not use them. `/setup` can point him somewhere else.
+- **Where he posts.** He finds channels by name, whatever font or emoji they use: `news`, `claims`, `forum-feed`, `fight-talk`, `review-queue` and `skeets-log`, and greets people in `arrivals` or, without one, `general`. The review queue and the log must be private, or he will not use them. `/setup` can point him somewhere else.
+
+- **New members.** He greets each one with a link to register and a button for choosing roles. `/welcome edit` changes the words, and `/welcome post` leaves a message that stays. For this he turns on Server Members Intent for himself. If Discord refuses, he works without greeting anybody, and the admin page says how to turn it on by hand.
+- **Roles people choose.** `/roles` covers teams, name colors, pings, time zones, gender and pronouns, age, messages and writing style, and `/roles post:True` leaves the menus in a channel with their pictures. The list is in `lib/skeets/menus.ts`. He makes each role the first time somebody picks it, without any permissions, and keeps the colors above the teams. There is deliberately no role for under 18, because it would tell strangers who the children are.
 
 To try him on your own computer, make a second application on Discord’s developer page and put its token in `.env`.
 

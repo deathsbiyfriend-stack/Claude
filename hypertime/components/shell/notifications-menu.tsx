@@ -1,7 +1,7 @@
 "use client";
 import { Bell } from "lucide-react";
-import Link from "next/link";
 import { useCallback, useState } from "react";
+import Link from "@/components/link";
 import { api, errorMessage } from "@/lib/client";
 import { cn } from "@/lib/utils";
 import { useSocketEvent } from "../providers/socket-provider";
