@@ -14,11 +14,15 @@ export const GREETING = `Right on time, exactly as history recorded it.
 
 The story is written on our website. Press **Join the forum** to make your account, then **Choose my roles** so people know who you are.
 
+**We are 18+ only**, here and on the website.
+
 When you are ready, come and say hi.`;
 
 export const WELCOME = `**Every story happened. Write yours.**
 
 This is where we hang out. The roleplay itself is on our website.
+
+**We are 18+ only.** You must be 18 or older to be here or on the website.
 
 1. Press **Join the forum** and make your account.
 2. Press **Choose my roles** for your team, your name color, your pings and more.

@@ -48,6 +48,9 @@ export default async function RulesPage() {
           </ul>
         </nav>
         <div className="space-y-14">
+          <p className="text-lg">
+            <strong>Hypertime is 18+ only.</strong> You must be 18 or older to have an account here or to be in our Discord server.
+          </p>
           <Section id="characters" title="Characters">
             <p>
               <Link className="inline-link" href="/characters/new">

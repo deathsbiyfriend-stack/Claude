@@ -50,6 +50,9 @@ export function RegisterForm({ next, confirms }: { next: string; confirms: boole
         <Input {...bind("password")} type="password" autoComplete="new-password" />
       </Field>
       {error && Object.keys(fields).length === 0 && <FormError>{error}</FormError>}
+      <p>
+        <strong>Hypertime is 18+ only.</strong> By creating an account, you confirm that you are 18 or older.
+      </p>
       <Button type="submit" variant="gold" size="lg" className="w-full" disabled={pending || signingIn}>
         {pending || signingIn ? "Creating your account" : "Create account"}
       </Button>

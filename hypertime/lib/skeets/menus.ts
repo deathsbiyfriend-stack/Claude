@@ -63,8 +63,8 @@ export const MENUS = {
     color: COLOR.green,
     options: () => ["Woman", "Man", "Nonbinary", "Genderfluid", "She/her", "He/him", "They/them", "Any pronouns", "Ask my pronouns"].map((name) => ({ name })),
   },
-  // Nobody can tag themselves as a minor. In an open server that would be a list of children for strangers.
-  age: { label: "Age", emoji: "⏳", about: "For adults who want to share it. If you are under 18, leave this one empty and keep it to yourself.", color: COLOR.blue, single: true, options: () => ["18 to 24", "25 to 34", "35 or over"].map((name) => ({ name })) },
+  // Everyone has to be 18 or older, so there is nothing younger to pick.
+  age: { label: "Age", emoji: "⏳", about: "We are 18+ only. Pick your age group if you want to share it.", color: COLOR.blue, single: true, options: () => ["18 to 24", "25 to 34", "35 or over"].map((name) => ({ name })) },
   messages: {
     label: "Messages",
     emoji: "✉️",

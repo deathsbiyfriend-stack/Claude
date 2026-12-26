@@ -10,13 +10,13 @@ import { clip, plain } from "./text";
 
 /** The server's rules, which staff can reword with /setup rules, and a guide to how everything works. */
 
-export const RULES_TEXT = `1. **Be decent.** No slurs, harassment or hate. Keep the villainy in the story.
-2. **Roleplay on the website, not here.** Only what happens there counts for claims, coins and fights.
-3. **Play your own characters.** Don't decide what someone else's character does, feels or survives.
-4. **Talk before the big moments.** Agree on deaths, disasters and huge reveals before you write them.
-5. **Keep it PG-13.** No explicit content anywhere.
-6. **Hide spoilers** for anything less than two weeks old. Put two bars on each side, ||like this||.
-7. **You must be 13 or older.** That one is Discord's own rule.
+export const RULES_TEXT = `1. **18+ only.** You must be 18 or older to be in this server or on the website. No exceptions.
+2. **Be decent.** No slurs, harassment or hate. Keep the villainy in the story.
+3. **Roleplay on the website, not here.** Only what happens there counts for claims, coins and fights.
+4. **Play your own characters.** Don't decide what someone else's character does, feels or survives.
+5. **Talk before the big moments.** Agree on deaths, disasters and huge reveals before you write them.
+6. **No explicit content anywhere.** 18+ is about who can join, not what you can post.
+7. **Hide spoilers** for anything less than two weeks old. Put two bars on each side, ||like this||.
 8. **Mods have the last word.** If you disagree, message one of them privately.`;
 
 export const rulesCard = (): Card => ({
@@ -37,7 +37,7 @@ export const TOPICS = {
   new: {
     label: "New here",
     emoji: "👋",
-    words: () => `The story is written on ${page("/", "our website")}. This server is for talking, planning and pings.
+    words: () => `The story is written on ${page("/", "our website")}. This server is for talking, planning and pings. Both are **18+ only**.
 
 1. Make your account on the website. You can read everything straight away, so press **Skip for now** if you only want to look around.
 2. Type \`/link\` in ${room("ask-the-bot")}. Then I know who you are, and I can tell you when something needs you.
