@@ -1,0 +1,117 @@
+import { ChannelType, PermissionFlagsBits as P, PermissionsBitField, type Client, type Guild, type GuildTextBasedChannel, type Role } from "discord.js";
+import { db } from "../db";
+import type { Check, Report } from "./handle";
+import { plainName } from "./names";
+
+/** Where Skeets posts. Channels are found by name, whatever font or emoji it is dressed in, or chosen with /setup. */
+export const USES = {
+  news: { names: ["news", "announcements"], label: "Announcements", private: false },
+  claims: { names: ["claims"], label: "Who was claimed and who is free", private: false },
+  feed: { names: ["forum-feed", "new-stories"], label: "New threads", private: false },
+  fights: { names: ["fight-talk", "fights"], label: "Fight scoreboards", private: false },
+  review: { names: ["review-queue", "moderation-queue"], label: "The review queue", private: true },
+  log: { names: ["skeets-log", "skeets-audit", "mod-log"], label: "Staff log and errors", private: true },
+} as const;
+export type Use = keyof typeof USES;
+
+export const PINGS = { events: "event-pings", free: "free-character-pings", fights: "fight-pings" } as const;
+
+export type Settings = {
+  guildId: string | null;
+  /** Nothing older than the day Skeets arrived is ever announced. */
+  since: string | null;
+  channels: Partial<Record<Use, string>>;
+  newsPing: "nobody" | "here" | "events";
+  keepOpen: string[];
+  wiki: Record<string, string>;
+  zone: string;
+};
+
+let client: Client | null = null;
+let settings: Settings = { guildId: null, since: null, channels: {}, newsPing: "nobody", keepOpen: [], wiki: {}, zone: "America/New_York" };
+
+export const getClient = () => client!;
+export const getSettings = () => settings;
+
+export async function openHome(c: Client) {
+  client = c;
+  const row = await db.discordState.findUnique({ where: { key: "settings" } });
+  settings = { ...settings, ...(row?.value as Partial<Settings> | undefined) };
+}
+
+export async function saveSettings(patch: Partial<Settings>) {
+  settings = { ...settings, ...patch };
+  await db.discordState.upsert({ where: { key: "settings" }, create: { key: "settings", value: settings }, update: { value: settings } });
+}
+
+/** The one server Skeets works for. Anyone who has his address could add him to theirs, and gets nothing. */
+export const guild = (): Guild | null => (client && settings.guildId ? (client.guilds.cache.get(settings.guildId) ?? null) : null);
+
+export const roleNamed = (g: Guild, name: string): Role | null => g.roles.cache.find((r) => r.id !== g.id && !r.managed && plainName(r.name) === plainName(name)) ?? null;
+
+const POWERS = [P.Administrator, P.ManageGuild, P.ManageRoles, P.ManageChannels, P.ManageWebhooks, P.ManageMessages, P.ManageThreads, P.ManageNicknames, P.KickMembers, P.BanMembers, P.ModerateMembers, P.ViewAuditLog, P.MentionEveryone];
+
+/** A role Skeets is willing to hand out: one below his own that carries no power over anyone. */
+export const harmless = (role: Role) => !role.managed && !role.permissions.any(POWERS, false);
+
+const NEEDS = [P.ViewChannel, P.SendMessages, P.EmbedLinks] as const;
+const NAMES = new Map<bigint, string>([[P.ViewChannel, "View Channel"], [P.SendMessages, "Send Messages"], [P.EmbedLinks, "Embed Links"]]);
+
+type Spot = { channel: GuildTextBasedChannel | null; found: string | null; problem: string | null };
+
+export function channelFor(use: Use): Spot {
+  const g = guild();
+  const { names, private: secret } = USES[use];
+  if (!g) return { channel: null, found: null, problem: "Skeets is not in a server yet." };
+  const chosen = settings.channels[use];
+  const text = [...g.channels.cache.values()].filter((c) => c.type === ChannelType.GuildText || c.type === ChannelType.GuildAnnouncement);
+  const channel = text.find((c) => c.id === chosen) ?? names.map((n) => text.find((c) => plainName(c.name) === n)).find(Boolean) ?? null;
+  if (!channel) return { channel: null, found: null, problem: `Make a channel called ${names[0]}, or pick one with \`/setup\`.` };
+  const mine = channel.permissionsFor(g.members.me!);
+  const missing = NEEDS.filter((n) => !mine.has(n)).map((n) => NAMES.get(n));
+  if (missing.length > 0) return { channel: null, found: channel.name, problem: `In that channel’s permissions, add Skeets and turn on ${missing.join(", ")}.` };
+  // Unread work and staff decisions must never be posted where players can see them.
+  if (secret && channel.permissionsFor(g.roles.everyone).has(P.ViewChannel)) return { channel: null, found: channel.name, problem: "Everyone can see this channel, so Skeets will not post staff business there. Make it private." };
+  return { channel, found: channel.name, problem: null };
+}
+
+/** Asks Discord every time. Without permission to watch everyone in the server, a remembered member goes out of date. */
+export const memberOf = (discordId: string) => guild()!.members.fetch({ user: discordId, force: true });
+
+/** The text that pings a role, and the permission to do it for that role alone. Empty when the server has no such role. */
+export function ping(name: string) {
+  const g = guild();
+  const role = g && roleNamed(g, name);
+  return role ? { text: `<@&${role.id}> `, allowedMentions: { parse: [], roles: [role.id] } } : { text: "", allowedMentions: { parse: [] } };
+}
+
+export const WANTS = [P.ViewChannel, P.SendMessages, P.SendMessagesInThreads, P.EmbedLinks, P.ReadMessageHistory, P.AddReactions, P.PinMessages, P.ManageThreads, P.ManageRoles, P.MentionEveryone, P.CreateEvents];
+
+export const inviteUrl = () => (client?.application ? `https://discord.com/oauth2/authorize?client_id=${client.application.id}&scope=bot+applications.commands&permissions=${new PermissionsBitField(WANTS).bitfield}` : null);
+
+export async function report(): Promise<Report> {
+  const online = Boolean(client?.isReady());
+  const g = guild();
+  if (!g) return { online, fault: null, server: null, invite: inviteUrl(), checks: [] };
+  const checks: Check[] = (Object.keys(USES) as Use[]).map((use) => {
+    const { found, problem } = channelFor(use);
+    return { ok: !problem, label: `${USES[use].label}${found ? `, in ${found}` : ""}`, ...(problem && { fix: problem }) };
+  });
+  const factions = await db.faction.findMany({ orderBy: { name: "asc" }, select: { name: true } });
+  for (const name of ["Player", ...factions.map((f) => f.name)]) {
+    const role = roleNamed(g, name);
+    const fix = !role
+      ? `Make a role called ${name}, and Skeets will hand it out.`
+      : !harmless(role)
+        ? "This role has staff permissions, so Skeets will not hand it out. Turn those off."
+        : role.position >= g.members.me!.roles.highest.position
+          ? "In Server Settings, Roles, drag Skeets above this role."
+          : !g.members.me!.permissions.has(P.ManageRoles)
+            ? "Give the Skeets role the Manage Roles permission."
+            : undefined;
+    checks.push({ ok: !fix, label: `The ${name} role`, ...(fix && { fix }) });
+  }
+  for (const name of Object.values(PINGS)) if (!roleNamed(g, name)) checks.push({ ok: false, label: `The ${name.replace(/-/g, " ")} role`, fix: "Without it Skeets still posts, but nobody is pinged." });
+  if (!roleNamed(g, "moderator")) checks.push({ ok: false, label: "The Moderator role", fix: "Skeets pings it when something has waited two days." });
+  return { online, fault: null, server: g.name, invite: null, checks };
+}

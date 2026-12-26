@@ -60,6 +60,10 @@ const current = z.string().min(1, "Enter your current password.").max(200);
 export const changeEmailSchema = z.object({ email: emailAddress, current });
 export const changePasswordSchema = z.object({ current, password: newPassword });
 
+const linkCode = z.string().trim().min(8, "Codes have eight letters and numbers.").max(20, "Codes have eight letters and numbers.");
+export const linkCodeSchema = z.object({ code: linkCode });
+export const alertsSchema = z.object({ alerts: z.enum(["MAIN", "ALL", "OFF"]) });
+
 export const banSchema = z.object({
   userId: z.uuid(),
   days: z.number().int().min(1).max(3650).nullable(),

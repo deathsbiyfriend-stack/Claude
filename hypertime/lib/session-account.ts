@@ -1,5 +1,8 @@
 import { activeBan } from "./ban-rules";
 import { db } from "./db";
+import { emailEnabled } from "./email";
+import type { Viewer } from "./roles";
+import { readSettings } from "./settings";
 
 // server.ts loads this before Next has started, so nothing here may import from next/*.
 
@@ -13,4 +16,10 @@ export async function sessionAccount(id: string, version = 0) {
     },
   });
   return user && user.sessionVersion === version && user.bans.length === 0 ? user : null;
+}
+
+export function toViewer({ id, username, email, role, coins, avatarUrl, settings, emailConfirmedAt }: NonNullable<Awaited<ReturnType<typeof sessionAccount>>>): Viewer {
+  // Staff are let through, so a mistake in the email settings cannot lock the owner out.
+  const needsConfirm = emailEnabled() && !emailConfirmedAt && role === "USER";
+  return { id, username, email, role, coins, avatarUrl, settings: readSettings(settings), needsConfirm };
 }

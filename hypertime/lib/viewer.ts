@@ -1,10 +1,8 @@
 import { cache } from "react";
 import { ApiError } from "./api";
 import { auth } from "./auth";
-import { emailEnabled } from "./email";
 import { isMod, type Viewer } from "./roles";
-import { sessionAccount } from "./session-account";
-import { readSettings } from "./settings";
+import { sessionAccount, toViewer } from "./session-account";
 
 /**
  * The signed-in user, read fresh from the database. The session token carries a role too, but it
@@ -15,11 +13,7 @@ export const getViewer = cache(async (): Promise<Viewer | null> => {
   const session = await auth();
   if (!session?.user?.id) return null;
   const user = await sessionAccount(session.user.id, session.user.version);
-  if (!user) return null;
-  const { id, username, email, role, coins, avatarUrl, settings, emailConfirmedAt } = user;
-  // Staff are let through, so a mistake in the email settings cannot lock the owner out.
-  const needsConfirm = emailEnabled() && !emailConfirmedAt && role === "USER";
-  return { id, username, email, role, coins, avatarUrl, settings: readSettings(settings), needsConfirm };
+  return user && toViewer(user);
 });
 
 export { isMod };

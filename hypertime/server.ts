@@ -77,10 +77,16 @@ async function main() {
   void jobs();
   setInterval(jobs, JOB_INTERVAL).unref();
 
+  // The Discord bot. Loaded only when it has a key, and only now, because its code needs Next.js to be running.
+  const token = process.env.DISCORD_BOT_TOKEN?.trim();
+  const skeets = token ? await import("./lib/skeets").then((m) => m.startSkeets(token)).catch((error) => void console.error("Skeets could not start:", error)) : undefined;
+
   for (const signal of ["SIGTERM", "SIGINT"] as const)
     process.on(signal, () => {
       io.close();
-      server.close(() => process.exit(0));
+      // Skeets hands over properly first. Otherwise the next copy waits before it posts anything.
+      const closed = new Promise((done) => server.close(done));
+      void Promise.all([closed, skeets?.stop().catch(() => null)]).then(() => process.exit(0));
       setTimeout(() => process.exit(0), 5000).unref();
     });
 }

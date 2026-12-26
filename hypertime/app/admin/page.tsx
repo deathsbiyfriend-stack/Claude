@@ -3,6 +3,7 @@ import Form from "next/form";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Announcements, Players, RankTable, StockList } from "@/components/admin/admin-panels";
+import { DiscordPanel } from "@/components/admin/discord-panel";
 import { EmailPanel } from "@/components/admin/email-panel";
 import { BoardEditor, FactionEditor } from "@/components/admin/places";
 import { PageHeader } from "@/components/page-header";
@@ -13,6 +14,7 @@ import { boardOverview } from "@/lib/home";
 import { db } from "@/lib/db";
 import { getRanks } from "@/lib/economy";
 import { emailEnabled } from "@/lib/email";
+import { getSkeets } from "@/lib/skeets/handle";
 import { pictureSpace } from "@/lib/uploads";
 import { cn } from "@/lib/utils";
 import { getViewer } from "@/lib/viewer";
@@ -27,6 +29,7 @@ const TABS = [
   ["ranks", "Ranks"],
   ["shop", "Shop"],
   ["email", "Email"],
+  ["discord", "Discord"],
 ] as const;
 type Tab = (typeof TABS)[number][0];
 
@@ -59,6 +62,7 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
       </nav>
       {tab === "players" && <PlayersTab q={q} banned={params.banned === "1"} />}
       {tab === "email" && <EmailPanel from={emailEnabled() ? process.env.EMAIL_FROM! : null} to={viewer.email} />}
+      {tab === "discord" && <DiscordPanel report={(await getSkeets()?.report()) ?? null} />}
       {tab === "announcements" && <Announcements items={await db.announcement.findMany({ orderBy: [{ pinned: "desc" }, { publishedAt: "desc" }], select: { id: true, title: true, content: true, pinned: true, publishedAt: true } })} />}
       {tab === "ranks" && <RankTable ranks={await getRanks()} />}
       {tab === "shop" && (

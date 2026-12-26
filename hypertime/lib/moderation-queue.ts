@@ -1,5 +1,6 @@
 import { listBoards } from "./boards";
 import { db } from "./db";
+import type { Prisma } from "../generated/prisma/client";
 
 const PAGE = 50;
 
@@ -43,8 +44,8 @@ export async function getQueue() {
 export type Queue = Awaited<ReturnType<typeof getQueue>>;
 
 /** The latest actions, each with the name and address of what it was done to. Deleted targets have neither. */
-export async function getModerationLog(take = 60) {
-  const actions = await db.moderationAction.findMany({ orderBy: { createdAt: "desc" }, take, include: { moderator: { select: { username: true } } } });
+export async function getModerationLog(take = 60, where?: Prisma.ModerationActionWhereInput) {
+  const actions = await db.moderationAction.findMany({ where, orderBy: { createdAt: "desc" }, take, include: { moderator: { select: { username: true } } } });
   const ids = (type: string) => actions.filter((a) => a.targetType === type).map((a) => a.targetId);
   const [characters, posts, threads, codex, users] = await Promise.all([
     db.character.findMany({ where: { id: { in: ids("CHARACTER") } }, select: { id: true, name: true, alias: true } }),

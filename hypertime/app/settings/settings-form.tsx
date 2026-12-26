@@ -50,7 +50,7 @@ export function SettingsForm({ settings }: { settings: Settings }) {
   );
 }
 
-function Choice<T extends string>({ legend, name, value, options, onChange, hint }: { legend: string; name: string; value: T; options: { value: T; label: string }[]; onChange: (value: T) => void; hint?: ReactNode }) {
+export function Choice<T extends string>({ legend, name, value, options, onChange, hint }: { legend: string; name: string; value: T; options: { value: T; label: string }[]; onChange: (value: T) => void; hint?: ReactNode }) {
   return (
     <fieldset>
       <legend className="mb-2.5 text-lg font-bold">{legend}</legend>

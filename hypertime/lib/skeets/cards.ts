@@ -1,0 +1,121 @@
+import { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, type MessageActionRowComponentBuilder } from "discord.js";
+import type { CharacterSheet } from "../characters";
+import type { CombatLog } from "../combat-engine";
+import type { Queue } from "../moderation-queue";
+import { siteUrl } from "../site-url";
+import { bar, clip, count, excerpt, firstPicture, plain, statBars, toDiscord } from "./text";
+
+export const COLOR = { gold: 0xffc629, blue: 0x2f8bff, green: 0x26c268, red: 0xe0263f, quiet: 0x7d8bb8 } as const;
+
+export type Row = ActionRowBuilder<MessageActionRowComponentBuilder>;
+export type Card = { content?: string; embeds?: EmbedBuilder[]; components?: Row[] };
+
+export const row = (...parts: MessageActionRowComponentBuilder[]): Row => new ActionRowBuilder<MessageActionRowComponentBuilder>().addComponents(...parts);
+export const button = (id: string, label: string, style: ButtonStyle = ButtonStyle.Secondary, disabled = false) => new ButtonBuilder().setCustomId(id).setLabel(clip(label, 80)).setStyle(style).setDisabled(disabled);
+export const link = (href: string, label: string) => new ButtonBuilder().setURL(at(href)).setLabel(label).setStyle(ButtonStyle.Link);
+export const at = (href: string) => (href.startsWith("/") ? siteUrl() + href : href);
+
+export const embed = (title: string, color: number = COLOR.gold) => new EmbedBuilder().setTitle(clip(title, 256)).setColor(color);
+export const withPicture = (e: EmbedBuilder, url: string | null | undefined) => (url ? e.setThumbnail(at(url)) : e);
+
+export const calledBy = (c: { name: string; alias: string | null }) => c.alias || c.name;
+export const hex = (color: string | null | undefined, fallback: number = COLOR.gold) => (color && /^#[0-9a-f]{6}$/i.test(color) ? parseInt(color.slice(1), 16) : fallback);
+
+type Ability = { name: string; description: string; type: string; attribute: string; cost: number; cooldown: number };
+const TYPE: Record<string, string> = { ACTIVE: "Active", PASSIVE: "Passive", TRAVEL: "Travel" };
+const abilityLine = (a: Ability, room: number) => {
+  const price = a.type === "ACTIVE" ? `, ${a.cost} energy${a.cooldown ? `, ${count(a.cooldown, "turn")} to recharge` : ""}` : "";
+  return `**${plain(a.name)}** (${TYPE[a.type]}, ${a.attribute.toLowerCase()}${price})\n${clip(excerpt(a.description, room), room)}`;
+};
+/** A field may hold 1,024 characters, so each ability gets an equal share. */
+const abilityList = (abilities: Ability[]) => abilities.map((a) => abilityLine(a, Math.floor(900 / abilities.length) - 90)).join("\n");
+
+export function sheetCard(c: CharacterSheet) {
+  const faction = c.membership?.faction;
+  const e = embed(plain(calledBy(c)), hex(faction?.color))
+    .setURL(at(`/characters/${c.id}`))
+    .setDescription(`${c.alias ? `${plain(c.name)}, played` : "Played"} by **${plain(c.user.username)}**${faction ? `\n${plain(faction.name)}` : ""}\n${statBars(c.stats)}`)
+    .addFields(
+      { name: "Rank", value: `${c.rank.rankName}\n${count(c.stats.total, "point")}${c.place ? `, #${c.place}` : ""}`, inline: true },
+      { name: "In a fight", value: `${c.hp} HP\n${c.energyPool} energy`, inline: true },
+      { name: "Record", value: `${count(c.record.wins, "win")}\n${count(c.record.losses, "loss", "losses")}`, inline: true },
+    );
+  if (c.abilities.length) e.addFields({ name: "Abilities", value: clip(abilityList(c.abilities), 1024) });
+  if (c.cosmetics.length) e.addFields({ name: "Wearing", value: clip(c.cosmetics.map((x) => plain(x.item.name)).join(", "), 1024) });
+  if (!c.approved) e.setFooter({ text: c.droppedAt ? "No longer in play" : c.moderationStatus === "PENDING" ? "Waiting for a moderator. Only you can see this." : "Needs changes. Only you can see this." });
+  return withPicture(e, c.portraitUrl);
+}
+
+// ---- The review queue
+
+const LONG = 3200;
+const cutShort = (text: string) => (text.length > LONG ? "\n\n**This is cut short.** Read the rest on the website before you decide." : "");
+const waiting = (at: Date) => `<t:${Math.floor(at.getTime() / 1000)}:R>`;
+
+export const reviewButtons = (type: "CHARACTER" | "POST" | "CODEX", id: string, seen: Date, href: string) =>
+  row(button(`rv:approve:${type}:${id}:${seen.getTime()}`, "Approve", ButtonStyle.Success), button(`rv:deny:${type}:${id}:${seen.getTime()}`, "Deny", ButtonStyle.Danger), link(href, "Open on the website"));
+
+export type Rivals = { holder: string | null; others: number };
+
+export function characterReview(c: Queue["characters"][number], rivals: Rivals) {
+  const text = toDiscord(c.backstory, siteUrl());
+  const e = embed(plain(calledBy(c)), COLOR.blue)
+    .setURL(at(`/characters/${c.id}`))
+    .setAuthor({ name: c.reviewedSheet ? "Character, edited and sent in again" : "New character" })
+    .setDescription(`${c.alias ? `${plain(c.name)}. ` : ""}${c.kind === "CANON" ? "Canon" : "Original"}${c.species ? `, ${plain(c.species)}` : ""}. Sent in by **${plain(c.user.username)}** ${waiting(c.submittedAt)}.\n\n${clip(text, LONG)}${cutShort(text)}`);
+  if (c.stats) e.addFields({ name: `${c.stats.total} points, ${c.stats.rank}`, value: statBars(c.stats) });
+  if (c.abilities.length) e.addFields({ name: "Abilities", value: clip(abilityList(c.abilities), 1024) });
+  if (c.membership) e.addFields({ name: "Team", value: plain(c.membership.faction.name), inline: true });
+  if (c.lastRequest) e.addFields({ name: "What was asked for last time", value: clip(plain(c.lastRequest), 700) });
+  const notes = [rivals.holder && `Already played by **${plain(rivals.holder)}**.`, rivals.others > 0 && `${count(rivals.others, "other person has", "other people have")} tried out for the same character. Vote in casting first.`].filter(Boolean);
+  if (notes.length) e.addFields({ name: "⚠️ Anomaly detected", value: notes.join("\n") });
+  return { embeds: [withPicture(e, c.portraitUrl)], components: [reviewButtons("CHARACTER", c.id, c.updatedAt, "/moderation?tab=characters")] };
+}
+
+export function postReview(p: Queue["posts"][number]) {
+  const text = toDiscord(p.content, siteUrl());
+  const who = p.character ? calledBy(p.character) : p.author.username;
+  const e = embed(plain(p.thread.title), COLOR.blue)
+    .setURL(at(`/threads/${p.thread.id}#post-${p.id}`))
+    .setAuthor({ name: p.isOpening ? `New thread in ${p.board}` : p.kind === "COMBAT" ? `Fight turn in ${p.board}` : `Reply in ${p.board}` })
+    .setDescription(`By **${plain(p.author.username)}**${p.character ? ` as ${plain(who)}` : ""}, ${waiting(p.updatedAt)}.\n\n${clip(text, LONG)}${cutShort(text)}`);
+  const picture = firstPicture(p.content, siteUrl());
+  if (picture) e.setImage(picture);
+  return { embeds: [withPicture(e, p.character?.portraitUrl)], components: [reviewButtons("POST", p.id, p.updatedAt, "/moderation?tab=posts")] };
+}
+
+export function codexReview(c: Queue["codex"][number]) {
+  const e = embed(plain(c.title), COLOR.blue)
+    .setURL(at(`/codex/${c.id}`))
+    .setAuthor({ name: `Codex entry, ${c.category.toLowerCase()}` })
+    .setDescription(`Imported by **${plain(c.importedBy?.username ?? "someone who left")}** ${waiting(c.createdAt)}.\n\n${clip(plain(c.summary) || "No summary.", 1200)}`);
+  return { embeds: [e], components: [reviewButtons("CODEX", c.id, c.createdAt, "/moderation?tab=codex")] };
+}
+
+// ---- Threads and fights
+
+export type FeedThread = { id: string; title: string; locked: boolean; board: string; author: string; speaker: string | null; portrait: string | null; content: string; color: string | null; replies: number; latest: string | null };
+
+export function threadCard(t: FeedThread): Card {
+  const e = embed(plain(t.title), hex(t.color, COLOR.blue))
+    .setURL(at(`/threads/${t.id}`))
+    .setAuthor({ name: `${t.speaker ?? t.author} in ${t.board}` })
+    .setDescription(excerpt(t.content, 300) || "Pictures only. Open it to see.")
+    .setFooter({ text: [t.replies ? count(t.replies, "reply", "replies") : "No replies yet", t.latest && `latest from ${t.latest}`, t.locked && "locked"].filter(Boolean).join(", ") });
+  return { embeds: [withPicture(e, t.portrait)], components: [row(link(`/threads/${t.id}`, t.locked ? "Read it" : "Read and reply"))] };
+}
+
+export type Corner = { characterId: string; name: string; hp: number; maxHp: number; energy: number; maxEnergy: number; defending?: boolean };
+export const cornerField = (f: Corner, mark = "") => ({
+  name: `${mark}${clip(f.name, 80)}`,
+  value: `${bar(f.hp, f.maxHp)} ${f.hp}/${f.maxHp} HP\n${bar(f.energy, f.maxEnergy)} ${f.energy}/${f.maxEnergy} energy${f.defending ? "\nOn guard" : ""}`,
+  inline: true,
+});
+
+export function turnLine(log: CombatLog) {
+  const actor = `**${plain(log.actor.name)}**`;
+  if (log.action === "yield") return `${actor} yielded.`;
+  if (log.action === "defend") return `${actor} took a guard${log.energyRestored ? ` and got ${log.energyRestored} energy back` : ""}.`;
+  if (log.action === "item") return `${actor} used ${plain(log.move)} and healed ${log.healed} HP.`;
+  return `${actor} used ${plain(log.move)} for **${log.damage}** damage.`;
+}

@@ -108,6 +108,7 @@ model User {
   bans              Ban[]              @relation("banned")
   bansGiven         Ban[]              @relation("bannedBy")
   tokens            AccountToken[]
+  discord           DiscordLink?
 
   @@map("users")
 }
@@ -496,13 +497,15 @@ model RankThreshold {
 }
 
 model ModerationAction {
-  id          String   @id @default(uuid(7)) @db.Uuid
-  moderatorId String   @db.Uuid
+  id          String    @id @default(uuid(7)) @db.Uuid
+  moderatorId String    @db.Uuid
   targetType  String // CHARACTER | POST | THREAD | CODEX | USER
-  targetId    String   @db.Uuid
+  targetId    String    @db.Uuid
   action      String // APPROVE | DENY | RELEASE_COMMENT | HIDE_COMMENT | LOCK | UNLOCK | PIN | UNPIN | END_FIGHT | BAN | UNBAN | RESET_LINK | SET_STATS | REMOVE_BANNER | REJECT
   comment     String?
-  createdAt   DateTime @default(now())
+  createdAt   DateTime  @default(now())
+  // When Skeets copied this to the staff log on Discord.
+  relayedAt   DateTime?
 
   moderator User @relation(fields: [moderatorId], references: [id], onDelete: Cascade)
 
@@ -521,6 +524,8 @@ model Notification {
   href      String?
   readAt    DateTime?
   createdAt DateTime  @default(now())
+  // When Skeets passed this on as a direct message on Discord.
+  relayedAt DateTime?
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -535,4 +540,55 @@ model Upload {
   createdAt DateTime @default(now())
 
   @@map("uploads")
+}
+
+/// One Discord account for one forum account. What the player may do from Discord is decided by the forum account.
+model DiscordLink {
+  userId    String   @id @db.Uuid
+  discordId String   @unique
+  name      String
+  // The account's sessionVersion when it was connected. A new password ends this the way it ends sessions.
+  version   Int
+  // Which direct messages they want: ALL, MAIN (reviews, fights and their own threads) or OFF.
+  alerts    String   @default("MAIN")
+  // Ids of the Discord roles Skeets handed out, so it never takes back one it did not give.
+  given     Json     @default("[]")
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("discord_links")
+}
+
+/// Codes from /link. Only a hash is stored, and each Discord account has one at a time.
+model DiscordCode {
+  discordId String   @id
+  codeHash  String   @unique
+  name      String
+  expiresAt DateTime
+
+  @@map("discord_codes")
+}
+
+/// Messages Skeets has posted, by what each is about, so it can update them and never posts one twice.
+model DiscordPost {
+  key       String   @id
+  channelId String?
+  messageId String?
+  // Still being kept up to date.
+  open      Boolean  @default(true)
+  state     Json     @default("{}")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([open])
+  @@map("discord_posts")
+}
+
+/// Skeets' own settings: which server, which channels, saved wiki links.
+model DiscordState {
+  key   String @id
+  value Json
+
+  @@map("discord_state")
 }

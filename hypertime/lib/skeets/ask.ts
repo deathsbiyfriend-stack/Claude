@@ -1,0 +1,145 @@
+import {
+  LabelBuilder, MessageFlags, ModalBuilder, StringSelectMenuBuilder, TextInputBuilder, TextInputStyle,
+  type ApplicationCommandOptionChoiceData, type AutocompleteInteraction, type ButtonInteraction, type ChatInputCommandInteraction, type ContextMenuCommandBuilder, type MessageContextMenuCommandInteraction, type ModalSubmitInteraction,
+  type SlashCommandBuilder, type SlashCommandOptionsOnlyBuilder, type SlashCommandSubcommandsOnlyBuilder, type StringSelectMenuInteraction,
+} from "discord.js";
+import { z } from "zod";
+import { ApiError } from "../api";
+import { listBoards } from "../boards";
+import { db } from "../db";
+import { visibleThreads } from "../forum";
+import { isMod, type Viewer } from "../roles";
+import { button, calledBy, row, type Card } from "./cards";
+import { clip, count } from "./text";
+
+/** What every command is made of. index.ts checks who is asking, answers Discord in time, and then calls `run`. */
+
+/** Anyone, someone with a connected account, someone who may post, or a moderator on the forum. */
+export type Access = "anyone" | "linked" | "member" | "mod";
+export type Answer = Card | string;
+type Asked = ChatInputCommandInteraction | MessageContextMenuCommandInteraction;
+
+export type Action<I> =
+  | { who: Access; run: (i: I, viewer: Viewer) => Promise<Answer>; /** Everyone in the channel sees the answer. */ open?: boolean }
+  /** Opens a form instead of answering. Has to be quick, because Discord waits three seconds for one. */
+  | { who: Access; form: (i: I, viewer: Viewer) => Promise<ModalBuilder> };
+
+export type Command = {
+  data: SlashCommandBuilder | SlashCommandOptionsOnlyBuilder | SlashCommandSubcommandsOnlyBuilder | ContextMenuCommandBuilder;
+  /** One for each subcommand, or a single one named "". */
+  actions: Record<string, Action<never>>;
+  complete?: (i: AutocompleteInteraction, viewer: Viewer | null) => Promise<Choice[]>;
+};
+export type Choice = ApplicationCommandOptionChoiceData;
+
+export type Pressed = ButtonInteraction | StringSelectMenuInteraction;
+export type Press =
+  /** Changes the message the button is on. */
+  | { who: Access; run: (i: Pressed, args: string[], viewer: Viewer) => Promise<Answer>; /** Each message can be used once, so a double tap does not buy two. */ once?: boolean }
+  /** Answers privately and leaves the message as it is. */
+  | { who: Access; tell: (i: Pressed, args: string[], viewer: Viewer) => Promise<Answer> }
+  | { who: Access; form: (i: Pressed, args: string[], viewer: Viewer) => Promise<ModalBuilder> };
+export type Filled = { who: Access; run: (i: ModalSubmitInteraction, args: string[], viewer: Viewer) => Promise<Answer> };
+
+export type Module = { commands: Command[]; presses?: Record<string, Press>; forms?: Record<string, Filled> };
+
+export const act = <I extends Asked = ChatInputCommandInteraction>(action: Action<I>) => action as unknown as Action<never>;
+
+// ---- Finding what somebody typed
+
+const isId = (text: string) => z.uuid().safeParse(text).success;
+const like = (q: string) => ({ contains: q.slice(0, 60), mode: "insensitive" as const });
+export const choice = (name: string, value: string): Choice => ({ name: clip(name, 100), value: clip(value, 100) });
+
+type Whose = "all" | "mine" | "ready" | "others";
+
+/** Characters this person may see: everybody in play, and their own whatever state they are in. */
+function characterWhere(viewer: Viewer | null, whose: Whose) {
+  const own = { userId: viewer?.id ?? "00000000-0000-0000-0000-000000000000", droppedAt: null };
+  if (whose === "mine") return own;
+  if (whose === "ready") return { ...own, approved: true };
+  if (whose === "others") return { approved: true, NOT: { userId: own.userId } };
+  return { OR: [{ approved: true }, own] };
+}
+
+export async function characterChoices(viewer: Viewer | null, q: string, whose: Whose) {
+  const found = await db.character.findMany({
+    where: { AND: [characterWhere(viewer, whose), q ? { OR: [{ name: like(q) }, { alias: like(q) }] } : {}] },
+    orderBy: [{ stats: { total: "desc" } }, { name: "asc" }],
+    take: 25,
+    select: { id: true, name: true, alias: true, approved: true, user: { select: { username: true } } },
+  });
+  return found.map((c) => choice(`${calledBy(c)}${c.alias ? ` (${c.name})` : ""}${whose === "mine" || whose === "ready" ? (c.approved ? "" : ", not approved") : `, ${c.user.username}`}`, c.id));
+}
+
+/** The character picked from the list, or the closest match for a name typed by hand. */
+export async function findCharacter(viewer: Viewer | null, text: string | null, whose: Whose) {
+  const where = characterWhere(viewer, whose);
+  const select = { id: true, name: true, alias: true } as const;
+  if (!text) {
+    const mine = await db.character.findMany({ where: characterWhere(viewer, whose === "ready" ? "ready" : "mine"), orderBy: [{ approved: "desc" }, { stats: { total: "desc" } }], take: 1, select });
+    if (!mine[0]) throw new ApiError(404, "You have no characters I can use yet. Make one on the website, and I will file the paperwork.");
+    return mine[0];
+  }
+  const found = isId(text)
+    ? await db.character.findFirst({ where: { AND: [where, { id: text }] }, select })
+    : ((await db.character.findFirst({ where: { AND: [where, { OR: [{ name: { equals: text, mode: "insensitive" } }, { alias: { equals: text, mode: "insensitive" } }] }] }, select })) ??
+      (await db.character.findFirst({ where: { AND: [where, { OR: [{ name: like(text) }, { alias: like(text) }] }] }, orderBy: { stats: { total: "desc" } }, select })));
+  if (!found) throw new ApiError(404, `My databanks have no match for “${clip(text, 60)}”${whose === "mine" || whose === "ready" ? " among your characters" : ""}. Pick one from the list as you type.`);
+  return found;
+}
+
+export async function threadChoices(viewer: Viewer | null, q: string, open = true) {
+  const found = await db.thread.findMany({ where: { AND: [visibleThreads(viewer), open ? { locked: false } : {}, q ? { title: like(q) } : {}] }, orderBy: { lastPostAt: "desc" }, take: 25, select: { id: true, title: true, author: { select: { username: true } } } });
+  return found.map((t) => choice(`${clip(t.title, 70)}, ${t.author.username}`, t.id));
+}
+
+export async function findThread(viewer: Viewer | null, text: string) {
+  const found = await db.thread.findFirst({ where: { AND: [visibleThreads(viewer), isId(text) ? { id: text } : { title: like(text) }] }, orderBy: { lastPostAt: "desc" }, select: { id: true, title: true, locked: true } });
+  if (!found) throw new ApiError(404, `My databanks have no thread called “${clip(text, 60)}”. Pick one from the list as you type.`);
+  return found;
+}
+
+export const boardChoices = async (q: string) => (await listBoards()).filter((b) => b.name.toLowerCase().includes(q.toLowerCase())).slice(0, 25).map((b) => choice(`${b.name}${b.inCharacter ? "" : " (out of character)"}`, b.slug));
+
+export async function findBoard(text: string) {
+  const boards = await listBoards();
+  const found = boards.find((b) => b.slug === text) ?? boards.find((b) => b.name.toLowerCase() === text.toLowerCase());
+  if (!found) throw new ApiError(404, "There is no board by that name. Pick one from the list as you type.");
+  return found;
+}
+
+/** "Yourself" is what a menu calls posting without a character. */
+export const speakerChoices = async (viewer: Viewer) => [...(await characterChoices(viewer, "", "ready")).slice(0, 24).map((c) => ({ label: c.name, value: String(c.value) })), { label: "Yourself, out of character", value: "me" }];
+
+// ---- Pages
+
+export type Pages = Record<string, (args: string[], page: number, viewer: Viewer | null) => Promise<Card>>;
+
+/** Buttons for a list too long for one message. The page to show is in the button, so nothing has to be remembered. */
+export const turner = (kind: string, page: number, pages: number, args: string[] = []) =>
+  pages <= 1 ? [] : [row(button(`page:${kind}:${page - 1}:${args.join(":")}`, "Back", undefined, page <= 1), button(`page:none`, `${page} of ${pages}`, undefined, true), button(`page:${kind}:${page + 1}:${args.join(":")}`, "Next", undefined, page >= pages))];
+
+export const pageOf = <T,>(items: T[], page: number, size: number) => {
+  const pages = Math.max(1, Math.ceil(items.length / size));
+  const at = Math.min(Math.max(1, page), pages);
+  return { at, pages, items: items.slice((at - 1) * size, at * size) };
+};
+
+// ---- Forms
+
+export const form = (id: string, title: string) => new ModalBuilder().setCustomId(id).setTitle(clip(title, 45));
+
+export const writing = (id: string, label: string, o: { hint?: string; max: number; min?: number; long?: boolean; value?: string; optional?: boolean }) => {
+  const input = new TextInputBuilder().setCustomId(id).setStyle(o.long ? TextInputStyle.Paragraph : TextInputStyle.Short).setMaxLength(o.max).setRequired(!o.optional);
+  if (o.min) input.setMinLength(o.min);
+  if (o.value) input.setValue(o.value.slice(0, o.max));
+  const box = new LabelBuilder().setLabel(clip(label, 45)).setTextInputComponent(input);
+  return o.hint ? box.setDescription(clip(o.hint, 100)) : box;
+};
+
+export const menu = (id: string, label: string, options: { label: string; value: string }[], chosen?: string) =>
+  new LabelBuilder().setLabel(clip(label, 45)).setStringSelectMenuComponent(new StringSelectMenuBuilder().setCustomId(id).addOptions(options.slice(0, 25).map((o) => ({ label: clip(o.label, 100), value: o.value, default: o.value === chosen }))));
+
+export const PRIVATE = { flags: MessageFlags.Ephemeral } as const;
+export { count, isMod };

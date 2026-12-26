@@ -5,15 +5,21 @@ import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import { db } from "@/lib/db";
 import { getViewer } from "@/lib/viewer";
+import { linkOf } from "@/lib/discord-link";
 import { emailEnabled } from "@/lib/email";
+import { skeetsEnabled } from "@/lib/skeets/handle";
 import { EmailForm, PasswordForm } from "./account-forms";
+import { DiscordForm } from "./discord-form";
 import { ProfileForm, SettingsForm } from "./settings-form";
 
 export const metadata: Metadata = { title: "Settings" };
 
-export default async function SettingsPage() {
+export default async function SettingsPage({ searchParams }: PageProps<"/settings">) {
   const viewer = await getViewer();
-  if (!viewer) redirect("/login?next=/settings");
+  // The code comes from the button Skeets sends on Discord. Signing in first must not lose it.
+  const { code } = await searchParams;
+  const given = typeof code === "string" ? code.slice(0, 20) : "";
+  if (!viewer) redirect(`/login?next=${encodeURIComponent(given ? `/settings?code=${encodeURIComponent(given)}#discord` : "/settings")}`);
   const user = await db.user.findUniqueOrThrow({ where: { id: viewer.id }, select: { username: true, avatarUrl: true, bio: true, themeSongUrl: true } });
   return (
     <div className="page pb-16">
@@ -33,6 +39,12 @@ export default async function SettingsPage() {
           </div>
           <ProfileForm user={user} />
         </section>
+        {skeetsEnabled() && (
+          <section id="discord" className="scroll-mt-24 lg:col-span-2">
+            <h2 className="mb-6 text-3xl">Discord</h2>
+            <DiscordForm link={await linkOf(viewer.id)} given={given} />
+          </section>
+        )}
         <section id="account" className="scroll-mt-24 lg:col-span-2">
           <h2 className="mb-6 text-3xl">Your account</h2>
           <div className="grid grid-cols-1 gap-x-20 gap-y-12 lg:grid-cols-2">

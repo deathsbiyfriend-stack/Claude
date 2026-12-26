@@ -1,5 +1,6 @@
 import { db } from "./db";
 import { getIO, rooms } from "./realtime";
+import { wakeSkeets } from "./skeets/handle";
 
 type NotificationInput = { type: "MODERATION" | "REPLY" | "COMBAT" | "COINS" | "THREAD" | "QUEUE"; title: string; body?: string | null; href?: string | null };
 
@@ -7,6 +8,7 @@ type NotificationInput = { type: "MODERATION" | "REPLY" | "COMBAT" | "COINS" | "
 export async function notify(userId: string, input: NotificationInput) {
   const n = await db.notification.create({ data: { userId, type: input.type, title: input.title, body: input.body ?? null, href: input.href ?? null } });
   getIO()?.to(rooms.user(userId)).emit("notification", { id: n.id, type: n.type, title: n.title, body: n.body, href: n.href });
+  wakeSkeets();
 }
 
 export async function notifyMods(input: NotificationInput) {
@@ -14,5 +16,11 @@ export async function notifyMods(input: NotificationInput) {
   await Promise.all(mods.map((m) => notify(m.id, input)));
 }
 
-export const queueChanged = () => getIO()?.to(rooms.mods).emit("queue:changed");
-export const threadChanged = (threadId: string) => getIO()?.to(rooms.thread(threadId)).emit("thread:changed", { threadId });
+export function queueChanged() {
+  getIO()?.to(rooms.mods).emit("queue:changed");
+  wakeSkeets();
+}
+export function threadChanged(threadId: string) {
+  getIO()?.to(rooms.thread(threadId)).emit("thread:changed", { threadId });
+  wakeSkeets();
+}
