@@ -1,6 +1,9 @@
 import { z } from "zod";
 import { ATTRIBUTE_KEYS } from "./attributes";
+import { clash, DAMAGE_KEYS, DRAWBACK_KEYS, drawbackOf, EXTRA_KEYS, extraOf, isDamageType, ORIGIN_KEYS, weaknessKey } from "./powers";
+import { nameKey } from "./names";
 import { RULES } from "./rules";
+import { energyCost } from "./stats";
 import { tidySong, youtubeVideo } from "./youtube";
 
 const trimmed = (min: number, max: number, label: string) =>
@@ -105,6 +108,9 @@ const attribute = z
   .max(9999);
 export const statsSchema = z.object(Object.fromEntries(ATTRIBUTE_KEYS.map((k) => [k, attribute])) as Record<(typeof ATTRIBUTE_KEYS)[number], typeof attribute>);
 
+/** What an attack is made of, or what a character cannot stand: Kryptonite, yellow light, wood. */
+const sourceName = trimmed(2, 30, "The name").refine((v) => nameKey(v).length > 0, "Use letters or numbers.");
+
 export const abilitySchema = z.object({
   name: trimmed(2, 60, "The ability name"),
   description: trimmed(10, 600, "The description"),
@@ -112,7 +118,19 @@ export const abilitySchema = z.object({
   attribute: z.enum(ATTRIBUTE_KEYS),
   cost: z.number("Enter a number.").int().min(0).max(RULES.maxCost, `Cost can be at most ${RULES.maxCost}.`),
   cooldown: z.number("Enter a number.").int().min(0).max(RULES.maxCooldown, `Cooldown can be at most ${RULES.maxCooldown}.`),
+  damageType: z.enum(DAMAGE_KEYS).nullish().transform((v) => v ?? null),
+  extra: z.enum(EXTRA_KEYS).nullish().transform((v) => v ?? null),
+  origin: z.enum(ORIGIN_KEYS).default("innate"),
+  sources: z.array(sourceName).max(2, "Name at most two things.").default([]),
 });
+
+const why = (needed: boolean) => (needed ? trimmed(10, 300, "The reason") : z.string().trim().max(300, "The reason can be at most 300 characters.").default(""));
+export const weaknessSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("broad"), type: z.enum(DAMAGE_KEYS, "Choose a damage type."), why: why(false) }),
+  z.object({ kind: z.literal("specific"), source: sourceName, why: why(true) }),
+  z.object({ kind: z.literal("suppress"), source: sourceName, why: why(true) }),
+  z.object({ kind: z.literal("drawback"), drawback: z.enum(DRAWBACK_KEYS, "Choose a limit."), why: why(false) }),
+]);
 
 export const characterSchema = z
   .object({
@@ -125,6 +143,8 @@ export const characterSchema = z
     portraitUrl: z.union([z.literal(""), storedImage]).nullish().transform((v) => v || null),
     stats: statsSchema,
     abilities: z.array(abilitySchema).max(RULES.maxActive + RULES.maxPassive + RULES.maxTravel),
+    weaknesses: z.array(weaknessSchema).min(1, "Choose at least one weakness.").max(RULES.maxWeaknesses, `Choose at most ${RULES.maxWeaknesses}.`),
+    resistance: z.object({ type: z.enum(DAMAGE_KEYS), origin: z.enum(ORIGIN_KEYS) }).nullish().transform((v) => v ?? null),
     cosmetics: z.array(z.uuid()).max(3).default([]),
   })
   .superRefine((value, ctx) => {
@@ -136,12 +156,45 @@ export const characterSchema = z
     limit("PASSIVE", RULES.maxPassive, "passive abilities");
     limit("TRAVEL", RULES.maxTravel, "travel ability");
     value.abilities.forEach((a, i) => {
-      if (a.type === "ACTIVE" && a.cost > value.stats.energy)
-        ctx.addIssue({ code: "custom", path: ["abilities", i, "cost"], message: `Costs more energy than the character has (${value.stats.energy}).` });
+      if (a.type !== "ACTIVE") return;
+      const issue = (field: string, message: string) => ctx.addIssue({ code: "custom", path: ["abilities", i, field], message });
+      if (!a.damageType) issue("damageType", "Choose what kind of damage it does.");
+      const extra = extraOf(a.extra);
+      if (extra?.only && extra.only !== a.damageType) issue("extra", `Only ${extra.only} attacks can do that.`);
+      if (extra?.minCooldown && a.cooldown < extra.minCooldown) issue("cooldown", `${extra.label} needs a cooldown of at least ${extra.minCooldown}.`);
+      if (extra?.minCost && a.cost < extra.minCost) issue("cost", `${extra.label} costs at least ${extra.minCost}.`);
+      const cost = energyCost(a, value.weaknesses);
+      if (cost > value.stats.energy) issue("cost", `Costs ${cost} energy ${cost > a.cost ? "with everything added, and" : "and"} the character has ${value.stats.energy}.`);
     });
+
+    const { weaknesses } = value;
+    const attacks = value.abilities.filter((a) => a.type === "ACTIVE");
+    const issue = (path: (string | number)[], message: string) => ctx.addIssue({ code: "custom", path, message });
+    if (weaknesses.length > 0 && !weaknesses.some((w) => w.kind === "broad")) issue(["weaknesses"], "One weakness has to be a damage type.");
+    if (weaknesses.some((w, i) => weaknesses.slice(0, i).some((x) => weaknessKey([x]) === weaknessKey([w])) || (w.kind === "drawback" && weaknesses.findIndex((x) => x.kind === "drawback") !== i))) issue(["weaknesses"], "Choose two different weaknesses.");
+    if (weaknesses.some((w) => w.kind === "suppress") && value.resistance?.origin !== "gear" && !attacks.some((a) => a.origin === "gear"))
+      issue(["weaknesses", weaknesses.findIndex((w) => w.kind === "suppress"), "kind"], "They have nothing to shut down. Mark an ability or their resistance as gear first.");
+    if (drawbackOf(weaknesses) && attacks.length === 0) issue(["weaknesses", weaknesses.findIndex((w) => w.kind === "drawback"), "kind"], "They need an active ability for this to limit.");
+    const against = value.resistance && clash(weaknesses, value.resistance.type);
+    if (against) issue(["resistance"], against);
   });
 
 export type CharacterInput = z.input<typeof characterSchema>;
+
+export const immunitySchema = z
+  .object({
+    kind: z.enum(["type", "source"]),
+    subject: z.string().trim().max(30),
+    reason: trimmed(40, 1000, "The reason"),
+    weakness: sourceName,
+    weaknessReason: trimmed(10, 300, "The reason"),
+  })
+  .superRefine((v, ctx) => {
+    if (v.kind === "type" && v.subject === "kinetic") ctx.addIssue({ code: "custom", path: ["subject"], message: "Nobody can be immune to kinetic damage. Everybody has to be able to throw a punch." });
+    else if (v.kind === "type" && !isDamageType(v.subject)) ctx.addIssue({ code: "custom", path: ["subject"], message: "Choose a damage type." });
+    else if (v.kind === "source" && nameKey(v.subject).length < 2) ctx.addIssue({ code: "custom", path: ["subject"], message: "Say what no longer shuts them down." });
+  });
+export const immunityDecisionSchema = z.object({ action: z.enum(["GRANT", "DENY", "END"]), reason: optionalText(500, "The reason") }).refine((v) => v.action !== "DENY" || v.reason, { path: ["reason"], message: "Tell them why." });
 
 export const reviewSchema = z
   .object({
@@ -172,6 +225,8 @@ export const resolveSchema = z.object({
 });
 
 export const buySchema = z.object({
+  damageType: z.enum(DAMAGE_KEYS).nullish(),
+  origin: z.enum(ORIGIN_KEYS).nullish(),
   itemId: z.uuid(),
   characterId: z.uuid().nullish(),
   attribute: z.enum(ATTRIBUTE_KEYS).nullish(),

@@ -3,6 +3,8 @@ import { pickStats, type StatBlock } from "./attributes";
 import { toAbilitySpecs } from "./combat";
 import { db, type Tx } from "./db";
 import { getRanks, saveStats } from "./economy";
+import { clash, powersOf, readResistances, weaknessKey, type Resistance } from "./powers";
+import { nameKey } from "./names";
 import { notify, queueChanged } from "./notify";
 import { isMod, type Viewer } from "./roles";
 import { RULES } from "./rules";
@@ -22,6 +24,7 @@ const sheetInclude = {
   abilities: { orderBy: { type: "asc" } },
   cosmetics: { include: { item: true } },
   membership: { include: { faction: true } },
+  immunities: { where: { status: { in: ["ASKED", "GRANTED", "ACTIVE"] } }, take: 1 },
 } satisfies Prisma.CharacterInclude;
 
 export type CharacterSheet = NonNullable<Awaited<ReturnType<typeof getCharacter>>>;
@@ -43,10 +46,15 @@ export async function getCharacter(id: string, viewer: Pick<Viewer, "id" | "role
   ]);
   const stats = pickStats(character.stats);
   const rank = getRank(character.stats.total, ranks);
-  const { modComment, _count, ...rest } = character;
+  const { modComment, _count, immunities, ...rest } = character;
+  const [held] = immunities;
+  const inForce = held?.status === "ACTIVE" ? [held] : [];
   return {
     ...rest,
     modComment: mine || isMod(viewer) ? modComment : null,
+    powers: powersOf({ ...character, immunities: inForce }),
+    /** In force, or asked for. Only their player and the moderators see one that is still a request. */
+    immunityRow: held && (held.status === "ACTIVE" || mine || isMod(viewer)) ? { id: held.id, kind: held.kind, subject: held.subject, status: held.status } : null,
     stats: { ...stats, total: character.stats.total, rank: rank.rankName },
     rank,
     nextRank: getNextRank(character.stats.total, ranks),
@@ -107,11 +115,30 @@ function checkStats(stats: StatBlock, cap: number, previous?: StatBlock) {
 const abilityRows = (input: CharacterData) =>
   input.abilities.map((a) => ({
     ...a,
+    ...(a.type !== "ACTIVE" && { damageType: null, extra: null, origin: "innate", sources: [] }),
+    ...(a.type === "ACTIVE" && { sources: a.sources.filter((s, i) => a.sources.findIndex((x) => nameKey(x) === nameKey(s)) === i) }),
     attribute: a.attribute.toUpperCase() as Attribute,
     // Only active abilities are paid for and wait on a cooldown.
     cost: a.type === "ACTIVE" ? a.cost : 0,
     cooldown: a.type === "ACTIVE" ? a.cooldown : 0,
   }));
+
+/** The free resistance from the sheet, next to whatever was bought. One raised to major stays major when its type changes. */
+function resistancesFor(input: CharacterData, before: Resistance[] = []): Resistance[] {
+  const bought = before.filter((r) => r.from === "shop");
+  const was = before.find((r) => r.from === "sheet");
+  if (!input.resistance) {
+    if (was?.tier === "major" || bought.length > 0) throw new ApiError(422, "You bought more resistance for this character, so they need one here too.", { resistance: "Choose a damage type." });
+    return [];
+  }
+  const { type, origin } = input.resistance;
+  if (bought.some((r) => r.type === type)) throw new ApiError(422, "They already resist that, from the shop.", { resistance: "Choose a different type. They already bought this one." });
+  for (const r of bought) {
+    const problem = clash(input.weaknesses, r.type);
+    if (problem) throw new ApiError(422, `${problem} They bought that resistance.`, { weaknesses: problem });
+  }
+  return [{ type, tier: was?.tier ?? "minor", origin, from: "sheet" }, ...bought];
+}
 
 async function ownedCosmetics(tx: Tx, userId: string, itemIds: string[]) {
   if (itemIds.length === 0) return [];
@@ -174,6 +201,8 @@ export async function createCharacter(viewer: Viewer, input: CharacterData) {
         species: input.species,
         backstory: input.backstory,
         portraitUrl: input.portraitUrl,
+        weaknesses: input.weaknesses,
+        resistances: resistancesFor(input),
         stats: { create: { ...input.stats, total, rank: getRank(total, ranks).rankName } },
         abilities: { create: abilityRows(input) },
         cosmetics: { create: await ownedCosmetics(tx, viewer.id, input.cosmetics) },
@@ -188,11 +217,22 @@ export async function createCharacter(viewer: Viewer, input: CharacterData) {
 /** Any edit to the sheet sends it back to review, so an approved character cannot drift. */
 export async function updateCharacter(viewer: Viewer, id: string, input: CharacterData) {
   await db.$transaction(async (tx) => {
-    const current = await tx.character.findUnique({ where: { id }, include: { stats: true, combatants: { where: { encounter: { status: { in: ["ACTIVE", "CHALLENGED"] } } }, take: 1 } } });
+    const current = await tx.character.findUnique({ where: { id }, include: { stats: true, immunities: { where: { status: { in: ["ASKED", "GRANTED", "ACTIVE"] } } }, combatants: { where: { encounter: { status: { in: ["ACTIVE", "CHALLENGED"] } } }, take: 1 } } });
     if (!current?.stats || current.userId !== viewer.id || current.droppedAt) throw new ApiError(404, "That character does not exist.");
     if (current.combatants.length > 0) throw new ApiError(409, `${current.name} is in a fight. Finish it before changing the sheet.`);
     const ranks = await getRanks(tx);
     const total = checkStats(input.stats, pointCap(ranks, current.stats.total), pickStats(current.stats));
+    const resistances = resistancesFor(input, readResistances(current.resistances));
+    if (current.weakTo && current.weaknessSwaps >= RULES.weaknessSwaps && weaknessKey(input.weaknesses) !== weaknessKey(current.weakTo as CharacterData["weaknesses"]))
+      throw new ApiError(409, `${current.name} has already changed weaknesses once, and once is all anybody gets.`, { weaknesses: "These are settled now. Put them back the way they were." });
+    const [immunity] = current.immunities;
+    if (immunity) {
+      const passives = input.abilities.filter((a) => a.type === "PASSIVE").length;
+      if (passives >= RULES.maxPassive) throw new ApiError(422, "Their immunity takes up one passive ability.", { abilities: `With an immunity, they can have ${RULES.maxPassive - 1} passive ability.` });
+      const { immunity: held } = powersOf({ ...current, immunities: [immunity] });
+      const broken = held?.kind === "type" ? input.weaknesses.some((w) => w.kind === "broad" && w.type === held.type) : held && !input.weaknesses.some((w) => w.kind === "suppress" && nameKey(w.source) === nameKey(held.source));
+      if (broken) throw new ApiError(422, "That does not go with their immunity, or the one they asked for. End it from their page first.", { weaknesses: "This does not go with their immunity." });
+    }
     const { kind } = input;
     // A canon character who was turned down gave their slot back, so sending them in again takes one.
     const lapsed = kind === "CANON" && !current.claimedAs && current.moderationStatus === "DENIED";
@@ -214,6 +254,8 @@ export async function updateCharacter(viewer: Viewer, id: string, input: Charact
         species: input.species ?? null,
         backstory: input.backstory,
         portraitUrl: input.portraitUrl,
+        weaknesses: input.weaknesses,
+        resistances,
         approved: false,
         moderationStatus: "PENDING",
         modComment: null,

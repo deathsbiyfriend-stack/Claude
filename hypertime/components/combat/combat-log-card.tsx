@@ -2,7 +2,9 @@
 import gsap from "gsap";
 import { RotateCcw } from "lucide-react";
 import { useCallback, useEffect, useRef, type ReactNode } from "react";
-import type { CombatLog } from "@/lib/combat-engine";
+import type { CombatLog, TurnEvent } from "@/lib/combat-engine";
+import { DAMAGE, STATUS } from "@/lib/powers";
+import type { Change } from "@/lib/stats";
 import { cn } from "@/lib/utils";
 import { useCalm } from "../providers/motion-provider";
 import { Button } from "../ui/button";
@@ -19,6 +21,36 @@ function Term({ value, label, sign, className }: { value: ReactNode; label: stri
       </span>
     </span>
   );
+}
+
+const GOOD_FOR_THEM: Change["kind"][] = ["resisted", "immune", "weakened"];
+
+/** Something about the two of them that changed the hit. Green when it saved the one who was hit, red when it cost them. */
+function Twist({ change: c }: { change: Change }) {
+  return (
+    <span data-term data-twist={c.kind} className="flex items-baseline gap-2.5">
+      {c.by !== null && <span className="text-xl text-muted-foreground">×</span>}
+      <span>
+        {c.by !== null && <span className={cn("num block text-2xl leading-none font-extrabold", GOOD_FOR_THEM.includes(c.kind) ? "text-good" : "text-crimson-ink")}>{Number(c.by.toFixed(2))}</span>}
+        <span className={cn("block text-sm", c.kind === "suppressed" ? "font-extrabold text-gold-ink uppercase" : "text-muted-foreground")}>{c.label}</span>
+      </span>
+    </span>
+  );
+}
+
+function eventLine(e: TurnEvent): string {
+  switch (e.type) {
+    case "status":
+      return e.shrugged ? `${e.who} only just lost a turn, so nothing more happens.` : `${e.who} is ${STATUS[e.status].label.toLowerCase()}. ${STATUS[e.status].does}`;
+    case "tick":
+      return `${STATUS[e.status].label} takes ${e.damage} HP from ${e.who}.`;
+    case "drain":
+      return `${e.who} burns through ${e.energy} energy.`;
+    case "lost":
+      return `${e.who} is ${STATUS[e.status].label.toLowerCase()} and loses a turn.`;
+    case "time":
+      return "The fight has gone on long enough. Whoever has more of their HP left takes it.";
+  }
 }
 
 /**
@@ -53,6 +85,8 @@ export function CombatLogCard({ id, log, fresh }: { id: string; log: CombatLog; 
       reveal("[data-lead]", { opacity: 0, duration: 0.25 });
       count("[data-lead-value]", attack.attributeValue, "<");
       reveal("[data-term]", { opacity: 0, y: 10, stagger: 0.16, duration: 0.3 }, "-=0.1");
+      // A weakness flashes red over the card, and gear being switched off flashes amber.
+      for (const [kinds, color] of [["[data-twist=weak],[data-twist=frozen],[data-twist=broke]", "var(--crimson)"], ["[data-twist=suppressed]", "var(--gold)"]] as const) if ($(kinds).length > 0) tl.fromTo($("[data-twist-flash]"), { opacity: 0.5, background: color }, { opacity: 0, duration: 0.45, ease: "power2.out", immediateRender: false });
     }
     if (log.damage > 0) {
       reveal("[data-damage]", { opacity: 0, scale: 2.1, duration: 0.3, ease: "power4.in" });
@@ -61,8 +95,9 @@ export function CombatLogCard({ id, log, fresh }: { id: string; log: CombatLog; 
     }
     reveal("[data-hp-bar]", { scaleX: (target.hpBefore || 1) / Math.max(1, target.hp), duration: 0.6, ease: "power2.inOut" }, "<");
     count("[data-hp]", target.hp, "<");
-    if (log.winnerId) reveal("[data-winner]", { opacity: 0, y: 14, duration: 0.45 });
-  }, [attack, log.damage, log.winnerId, target.hp, target.hpBefore]);
+    reveal("[data-event]", { opacity: 0, x: -12, stagger: 0.18, duration: 0.3 });
+    if ($("[data-winner]").length > 0) reveal("[data-winner]", { opacity: 0, y: 14, duration: 0.45 });
+  }, [attack, log.damage, target.hp, target.hpBefore]);
 
   // Plays by itself once, and only for a turn that has just happened.
   useEffect(() => {
@@ -82,9 +117,10 @@ export function CombatLogCard({ id, log, fresh }: { id: string; log: CombatLog; 
   }, [id, fresh, calm, play]);
   useEffect(() => () => void timeline.current?.kill(), []);
 
-  const after = log.healed > 0 ? actor : target;
+  const after = log.healed > 0 && !attack ? actor : target;
   return (
     <div ref={root} className="relative overflow-hidden rounded-md border-l-[6px] border-crimson bg-well">
+      <div data-twist-flash className="pointer-events-none absolute inset-0 opacity-0" aria-hidden />
       <div data-flash className="pointer-events-none absolute inset-0 bg-crimson opacity-0" aria-hidden />
       <div className="relative flex flex-wrap items-stretch gap-x-8 gap-y-5 p-5">
         <div className="min-w-0 flex-1 basis-72">
@@ -95,6 +131,7 @@ export function CombatLogCard({ id, log, fresh }: { id: string; log: CombatLog; 
             Round {log.round}
             {log.energySpent > 0 && `, ${log.energySpent} energy spent`}
             {log.energyRestored > 0 && `, ${log.energyRestored} energy restored`}
+            {attack?.type && `, ${DAMAGE[attack.type].label.toLowerCase()} damage`}
           </p>
 
           {attack && (
@@ -111,23 +148,40 @@ export function CombatLogCard({ id, log, fresh }: { id: string; log: CombatLog; 
                 {attack.speedEdge > 0 && <Term sign="+" value={attack.speedEdge} label="Speed edge" />}
                 <Term sign="=" value={attack.attack} label="Attack" />
               </div>
+              {attack.changes && attack.changes.length > 0 && (
+                <div className="flex flex-wrap items-end gap-x-4 gap-y-2">
+                  {attack.changes.map((c) => (
+                    <Twist key={c.label} change={c} />
+                  ))}
+                  {attack.force !== attack.attack && <Term sign="=" value={attack.force} label="Lands with" />}
+                </div>
+              )}
               <div className="flex flex-wrap items-end gap-x-4 gap-y-2">
-                <Term value={attack.guard} label={attack.defending ? `${target.name}'s guard, doubled` : `${target.name}'s guard`} />
+                <Term value={attack.guard} label={`${target.name}'s guard${attack.guardedBy === "intelligence" ? ", from Intelligence" : ""}${attack.defending ? ", doubled" : ""}`} />
                 {attack.opening > 0 && <Term sign="−" value={attack.opening} label="Opening" />}
                 {attack.opening > 0 && <Term sign="=" value={attack.guard - attack.opening} label="Blocked" />}
               </div>
             </div>
           )}
+          {log.events && log.events.length > 0 && (
+            <ul className="mt-4 space-y-1 border-t pt-3 font-semibold">
+              {log.events.map((e, i) => (
+                <li key={i} data-event>
+                  {eventLine(e)}
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
 
         <div className="flex w-full flex-col justify-between gap-3 sm:w-52">
-          {log.damage > 0 && (
+          {(log.damage > 0 || attack) && (
             <p className="flex items-start justify-between gap-3">
               <span className="block origin-left">
                 <span data-damage className="display num block origin-left text-6xl text-crimson-ink">
                   {log.damage}
                 </span>
-                <span className="text-sm text-muted-foreground">damage{attack && attack.attack - (attack.guard - attack.opening) < 1 ? ", the least a hit can do" : ""}</span>
+                <span className="text-sm text-muted-foreground">damage{attack && log.damage === 1 && (attack.force ?? attack.attack) - (attack.guard - attack.opening) < 1 ? ", the least a hit can do" : ""}</span>
               </span>
               {!calm && (
                 <Button type="button" variant="ghost" size="icon-xs" onClick={play} aria-label="Replay this turn">
@@ -138,7 +192,7 @@ export function CombatLogCard({ id, log, fresh }: { id: string; log: CombatLog; 
           )}
           {log.healed > 0 && (
             <p>
-              <span className="display num block text-6xl text-good">+{log.healed}</span>
+              <span className={cn("display num block text-good", log.damage > 0 ? "text-3xl" : "text-6xl")}>+{log.healed}</span>
               <span className="text-sm text-muted-foreground">HP restored</span>
             </p>
           )}
@@ -157,9 +211,9 @@ export function CombatLogCard({ id, log, fresh }: { id: string; log: CombatLog; 
           )}
         </div>
       </div>
-      {log.winnerName && (
+      {(log.winnerName || log.events?.some((e) => e.type === "time")) && (
         <p data-winner className="relative bg-gold px-5 py-3 text-xl font-extrabold text-[#0b1437] [font-stretch:80%]">
-          {log.winnerName} wins the fight
+          {log.winnerName ? `${log.winnerName} wins the fight` : "The fight ends in a draw"}
         </p>
       )}
     </div>

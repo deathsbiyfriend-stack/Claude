@@ -14,6 +14,7 @@ import { DEFAULT_STYLE, type ProfileStyle } from "../lib/profile-style";
 import { DEFAULT_SETTINGS } from "../lib/settings";
 import { calculateTotal, getRank } from "../lib/stats";
 import type { StatBlock } from "../lib/attributes";
+import type { DamageType, ExtraKey, Origin, Resistance, Weakness } from "../lib/powers";
 import type { Viewer } from "../lib/roles";
 import type { AbilityType, Attribute, Role } from "../generated/prisma/enums";
 import { seedCore } from "./seed";
@@ -35,8 +36,10 @@ async function user(username: string, role: Role, bio: string, avatar: string, t
 
 type Sheet = {
   name: string; alias?: string; species: string; portrait: string; faction?: string; stats: number[]; backstory: string;
-  abilities: [name: string, type: AbilityType, attribute: Attribute, cost: number, cooldown: number, description: string][];
+  abilities: [name: string, type: AbilityType, attribute: Attribute, cost: number, cooldown: number, description: string, make?: Make][];
+  weaknesses?: Weakness[]; resistances?: Resistance[];
 };
+type Make = { damageType?: DamageType; extra?: ExtraKey; origin?: Origin; sources?: string[] };
 
 async function character(owner: Viewer, s: Sheet) {
   const [strength, speed, intelligence, durability, energy, combat] = s.stats;
@@ -45,9 +48,9 @@ async function character(owner: Viewer, s: Sheet) {
   const faction = s.faction ? await db.faction.findUniqueOrThrow({ where: { slug: s.faction } }) : null;
   return db.character.create({
     data: {
-      userId: owner.id, name: s.name, alias: s.alias, species: s.species, backstory: s.backstory, portraitUrl: `/art/portraits/${s.portrait}.webp`,
+      userId: owner.id, weaknesses: s.weaknesses ?? [], resistances: s.resistances ?? [], name: s.name, alias: s.alias, species: s.species, backstory: s.backstory, portraitUrl: `/art/portraits/${s.portrait}.webp`,
       stats: { create: { ...stats, total, rank: getRank(total, await getRanks()).rankName } },
-      abilities: { create: s.abilities.map(([name, type, attribute, cost, cooldown, description]) => ({ name, type, attribute, cost, cooldown, description })) },
+      abilities: { create: s.abilities.map(([name, type, attribute, cost, cooldown, description, make]) => ({ name, type, attribute, cost, cooldown, description, ...make })) },
       membership: faction ? { create: { factionId: faction.id } } : undefined,
     },
   });
@@ -72,27 +75,37 @@ async function main() {
   const flash = await character(kid, {
     name: "Barry Allen", alias: "The Flash", species: "Human (metahuman)", portrait: "flash", faction: "justice-league", stats: [22, 92, 34, 26, 38, 18],
     backstory: "A forensic scientist with the Central City police, late for everything until the night lightning came through the lab skylight and threw him into a shelf of chemicals.\n\nHe still works the cases. The speed gets him to a scene before the smoke clears, but it is the patience that closes the file. He has been running from one empty kitchen since he was nine years old, and lately he has started to suspect that he could reach it, if he only ran *back* far enough.\n\nHe knows exactly what that would cost. He has done the maths twice.",
-    abilities: [["Infinite mass punch", "ACTIVE", "SPEED", 18, 3, "One step around the city, all of it behind his fist."], ["Lightning throw", "ACTIVE", "SPEED", 8, 1, "Pulls the charge off his own wake and pitches it."], ["Speed Force conduit", "PASSIVE", "SPEED", 0, 0, "The faster he goes, the less the world pushes back."], ["Run", "TRAVEL", "SPEED", 0, 0, "Anywhere with ground, and some places without."]],
+    abilities: [["Infinite mass punch", "ACTIVE", "SPEED", 18, 3, "One step around the city, all of it behind his fist.", { damageType: "kinetic", extra: "pierce25" }], ["Lightning throw", "ACTIVE", "SPEED", 8, 1, "Pulls the charge off his own wake and pitches it.", { damageType: "electric" }], ["Speed Force conduit", "PASSIVE", "SPEED", 0, 0, "The faster he goes, the less the world pushes back."], ["Run", "TRAVEL", "SPEED", 0, 0, "Anywhere with ground, and some places without."]],
+    weaknesses: [{ kind: "broad", type: "cold", why: "Nothing slows him down like absolute zero." }],
+    resistances: [{ type: "electric", tier: "minor", origin: "innate", from: "sheet" }],
   });
   const hal = await character(lantern, {
     name: "Hal Jordan", alias: "Green Lantern", species: "Human", portrait: "green-lantern", faction: "lantern-corps", stats: [24, 34, 20, 38, 76, 32],
     backstory: "Test pilot out of Coast City. His father went down with his plane in front of him, and Hal has spent his life flying straight at the thing that scares him so that it never gets to pick the moment.\n\nThe ring chose him for that. It has never quite forgiven him for the rest: the insubordination, the rent, the way he treats a mission briefing as a suggestion. Sector 2814 is quieter with him in it, in the sense that everyone is listening for what he will do next.",
-    abilities: [["Construct strike", "ACTIVE", "ENERGY", 14, 0, "Usually a boxing glove. Occasionally a freight train."], ["Emerald barrage", "ACTIVE", "ENERGY", 28, 3, "Everything the ring has, all at once."], ["Overwhelming will", "PASSIVE", "ENERGY", 0, 0, "The ring runs on nerve, and he has plenty."], ["Ring flight", "TRAVEL", "ENERGY", 0, 0, "Orbit in under a minute."]],
+    abilities: [["Construct strike", "ACTIVE", "ENERGY", 14, 0, "Usually a boxing glove. Occasionally a freight train.", { damageType: "kinetic", origin: "gear", sources: ["Willpower"] }], ["Emerald barrage", "ACTIVE", "ENERGY", 28, 3, "Everything the ring has, all at once.", { damageType: "radiation", extra: "pierce50", origin: "gear", sources: ["Willpower"] }], ["Overwhelming will", "PASSIVE", "ENERGY", 0, 0, "The ring runs on nerve, and he has plenty."], ["Ring flight", "TRAVEL", "ENERGY", 0, 0, "Orbit in under a minute."]],
+    weaknesses: [{ kind: "broad", type: "mental", why: "The ring is only as steady as the person wearing it." }, { kind: "suppress", source: "Yellow light", why: "Fear gets into the ring, and the ring goes dark." }],
+    resistances: [{ type: "radiation", tier: "minor", origin: "gear", from: "sheet" }],
   });
   const bruce = await character(narrows, {
     name: "Bruce Wayne", alias: "Batman", species: "Human", portrait: "batman", faction: "justice-league", stats: [30, 28, 88, 32, 24, 74],
     backstory: "Everyone in Gotham knows what happened in the alley. Fewer know about the eleven years after it: the teachers he outlasted, the ones who threw him out, the winter in a monastery where nobody would tell him what the lesson was.\n\nHe came home with a plan. The plan has a car now, and a cave, and more children than he meant to have. He does not think of it as a war. Wars end.",
-    abilities: [["Prepared for this", "ACTIVE", "INTELLIGENCE", 10, 2, "He worked out how to beat you before you met."], ["Smoke and batarangs", "ACTIVE", "COMBAT", 6, 0, "You will hear the cape after it is over."], ["Master strategist", "PASSIVE", "INTELLIGENCE", 0, 0, "Four contingencies deep."], ["Peak conditioning", "PASSIVE", "COMBAT", 0, 0, "No powers. No excuses either."]],
+    abilities: [["Prepared for this", "ACTIVE", "INTELLIGENCE", 10, 2, "He worked out how to beat you before you met.", { damageType: "kinetic", extra: "stunned", origin: "gear" }], ["Smoke and batarangs", "ACTIVE", "COMBAT", 6, 0, "You will hear the cape after it is over.", { damageType: "kinetic", origin: "gear" }], ["Master strategist", "PASSIVE", "INTELLIGENCE", 0, 0, "Four contingencies deep."], ["Peak conditioning", "PASSIVE", "COMBAT", 0, 0, "No powers. No excuses either."]],
+    weaknesses: [{ kind: "broad", type: "magical", why: "He has never found a plan for it that he trusts." }],
+    resistances: [{ type: "mental", tier: "minor", origin: "innate", from: "sheet" }],
   });
   const diana = await character(isle, {
     name: "Diana of Themyscira", alias: "Wonder Woman", species: "Amazon", portrait: "wonder-woman", faction: "justice-league", stats: [72, 48, 36, 62, 30, 84],
     backstory: "Her mother shaped her from clay, or her father was Zeus, depending on which story the island is telling that century. Diana has stopped asking. She won the contest, took the armour and came to Man's World as an ambassador, which has turned out to involve a great deal of hitting things.\n\nShe would rather talk. She will always offer first. She has noticed that people tend to remember only what happens after they say no.",
-    abilities: [["Lasso of Truth", "ACTIVE", "COMBAT", 12, 2, "Unbreakable. It is the honesty that hurts."], ["Bracelet clash", "ACTIVE", "STRENGTH", 18, 3, "The shockwave clears a street."], ["Trained by Antiope", "PASSIVE", "COMBAT", 0, 0, "A thousand years of drills, in one lifetime."], ["Flight", "TRAVEL", "SPEED", 0, 0, "A gift from Hermes."]],
+    abilities: [["Lasso of Truth", "ACTIVE", "COMBAT", 12, 2, "Unbreakable. It is the honesty that hurts.", { damageType: "magical", extra: "weakened", origin: "gear", sources: ["Truth"] }], ["Bracelet clash", "ACTIVE", "STRENGTH", 18, 3, "The shockwave clears a street.", { damageType: "sonic", origin: "gear" }], ["Trained by Antiope", "PASSIVE", "COMBAT", 0, 0, "A thousand years of drills, in one lifetime."], ["Flight", "TRAVEL", "SPEED", 0, 0, "A gift from Hermes."]],
+    weaknesses: [{ kind: "broad", type: "biological", why: "Poison has worked on her before, and it will again." }],
+    resistances: [{ type: "magical", tier: "major", origin: "innate", from: "sheet" }],
   });
   const clark = await character(daily, {
     name: "Clark Kent", alias: "Superman", species: "Kryptonian", portrait: "superman", faction: "justice-league", stats: [104, 78, 40, 98, 60, 42],
     backstory: "Raised on a farm outside Smallville by two people who found a child in a field and never once asked him to be anything but kind.\n\nHe files copy at the Daily Planet under his own name because he wants to know what is happening to people, not just what is falling on them. He is the strongest man on Earth. He thinks about that every time he shakes somebody's hand.",
-    abilities: [["Heat vision", "ACTIVE", "ENERGY", 16, 1, "He can read by it, or cut a girder."], ["Hold nothing back", "ACTIVE", "STRENGTH", 30, 4, "He has used this three times in his life."], ["Yellow sun", "PASSIVE", "DURABILITY", 0, 0, "On a clear day, very little gets through."], ["Flight", "TRAVEL", "SPEED", 0, 0, "Up, up and so on."]],
+    abilities: [["Heat vision", "ACTIVE", "ENERGY", 16, 1, "He can read by it, or cut a girder.", { damageType: "heat", extra: "burning" }], ["Hold nothing back", "ACTIVE", "STRENGTH", 30, 4, "He has used this three times in his life.", { damageType: "kinetic", extra: "ultimate" }], ["Yellow sun", "PASSIVE", "DURABILITY", 0, 0, "On a clear day, very little gets through."], ["Flight", "TRAVEL", "SPEED", 0, 0, "Up, up and so on."]],
+    weaknesses: [{ kind: "broad", type: "magical", why: "Being strong is no help against it at all." }, { kind: "specific", source: "Kryptonite", why: "A piece of home, and it is killing him." }],
+    resistances: [{ type: "heat", tier: "minor", origin: "innate", from: "sheet" }, { type: "cold", tier: "minor", origin: "innate", from: "shop" }],
   });
   const arthur = await character(deep, {
     name: "Arthur Curry", alias: "Aquaman", species: "Atlantean and human", portrait: "aquaman", stats: [54, 30, 20, 60, 24, 40],
@@ -102,14 +115,17 @@ async function main() {
   const john = await character(lantern, {
     name: "John Stewart", alias: "Green Lantern", species: "Human", portrait: "john-stewart", faction: "lantern-corps", stats: [16, 14, 20, 17, 24, 8],
     backstory: "Marine first, architect second, Lantern third, and he brings all of it to work. Other Lanterns' constructs are outlines. John's have load-bearing walls and wiring, because he cannot make a thing without knowing how it stands up.\n\nHe carries Xanshi with him. He does not talk about it, and he will not let a rookie be careless around him.",
-    abilities: [["Engineered construct", "ACTIVE", "ENERGY", 10, 1, "Built right, from the foundations."], ["Marine discipline", "PASSIVE", "ENERGY", 0, 0, "The ring does what it is told."]],
+    abilities: [["Engineered construct", "ACTIVE", "ENERGY", 10, 1, "Built right, from the foundations.", { damageType: "kinetic", origin: "gear", sources: ["Willpower"] }], ["Marine discipline", "PASSIVE", "ENERGY", 0, 0, "The ring does what it is told."]],
+    weaknesses: [{ kind: "broad", type: "sonic", why: "Xanshi ended with a sound, and he still hears it." }, { kind: "suppress", source: "Yellow light", why: "Fear gets into the ring, and the ring goes dark." }],
   });
   for (const c of [flash, hal, bruce, diana, clark, arthur, john]) await review(mod, { targetType: "CHARACTER", targetId: c.id, action: "APPROVE" });
 
   const jonn = await character(isle, {
     name: "J'onn J'onzz", alias: "Martian Manhunter", species: "Green Martian", portrait: "martian-manhunter", faction: "justice-league", stats: [22, 12, 24, 18, 15, 8],
     backstory: "The last son of Mars came to Earth by accident and stayed on purpose. He took a dead detective's name and finished the man's cases for him.\n\nHe has been the quiet voice in the League's head since the first mission. He eats biscuits. He misses his daughter. He is, by most measures, the most powerful person in any room, and he will be the last to mention it.",
-    abilities: [["Martian vision", "ACTIVE", "ENERGY", 12, 2, "Not quite heat, not quite light."], ["Telepathy", "PASSIVE", "INTELLIGENCE", 0, 0, "He tries not to listen."], ["Intangibility", "TRAVEL", "ENERGY", 0, 0, "Walls are a courtesy."]],
+    abilities: [["Martian vision", "ACTIVE", "ENERGY", 12, 2, "Not quite heat, not quite light.", { damageType: "radiation" }], ["Telepathy", "PASSIVE", "INTELLIGENCE", 0, 0, "He tries not to listen."], ["Intangibility", "TRAVEL", "ENERGY", 0, 0, "Walls are a courtesy."]],
+    weaknesses: [{ kind: "broad", type: "heat", why: "Every Martian is afraid of fire, and he watched why." }],
+    resistances: [{ type: "mental", tier: "minor", origin: "innate", from: "sheet" }],
   });
   const vic = await character(kid, {
     name: "Victor Stone", alias: "Cyborg", species: "Human (cybernetic)", portrait: "cyborg", faction: "titans", stats: [18, 13, 26, 17, 17, 8],
@@ -198,7 +214,7 @@ async function main() {
   });
 
   await db.codexEntry.update({ where: { title: "Hypertime" }, data: { annotation: "On this forum, Hypertime is the ground rule. Every version of a character happened somewhere, so two players may both write a Batman as long as they are not in the same thread. Say which one you mean in your backstory." } });
-  await db.codexEntry.update({ where: { title: "Kryptonite" }, data: { annotation: "Green kryptonite can be used in a story only if the Kryptonian's player agrees beforehand. It has no effect on the combat numbers." } });
+  await db.codexEntry.update({ where: { title: "Kryptonite" }, data: { annotation: "Green kryptonite can be used in a story only if the Kryptonian's player agrees beforehand. In a fight, an attack made of it hits a Kryptonian harder if their sheet says so." } });
 
   // Some spending money and a few purchases, through the same ledger the shop uses.
   for (const u of [kid, lantern, narrows, isle, daily, deep, mod, admin]) await award(u.id, 420, "Founding member bonus", `demo:${u.id}`);

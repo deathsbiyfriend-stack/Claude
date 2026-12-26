@@ -5,6 +5,7 @@ import { PageHeader } from "@/components/page-header";
 import { RankBadge } from "@/components/rank-badge";
 import { ATTRIBUTE_LIST } from "@/lib/attributes";
 import { getRanks, MILESTONE_REPLIES, REWARDS } from "@/lib/economy";
+import { DAMAGE, DAMAGE_KEYS, DRAWBACKS, EXTRA_KEYS, extraOf, WEAKNESS_KINDS, type WeaknessKind } from "@/lib/powers";
 import { RULES } from "@/lib/rules";
 import { attributeCeiling } from "@/lib/stats";
 
@@ -22,6 +23,7 @@ const CONTENTS = [
   ["attributes", "Attributes"],
   ["ranks", "Ranks"],
   ["abilities", "Abilities"],
+  ["powers", "Damage types and weaknesses"],
   ["fights", "Fights"],
   ["posting", "Posting and review"],
   ["coins", "Coins"],
@@ -116,7 +118,74 @@ export default async function RulesPage() {
               An <strong>active</strong> ability hits with one attribute plus its power. Power is its energy cost plus {RULES.powerPerCooldown} for each turn of cooldown, so the big ones have to be paid for.
             </p>
             <p>
+              Each one also has a kind of damage, and can have <a href="#powers" className="inline-link">one extra</a>, such as setting somebody on fire.
+            </p>
+            <p>
               A <strong>passive</strong> ability adds {RULES.passiveBonus} to one attribute for the whole fight. A <strong>travel</strong> ability is for your writing and changes no numbers.
+            </p>
+          </Section>
+
+          <Section id="powers" title="Damage types and weaknesses">
+            <p>Every attack does one of ten kinds of damage. A basic strike is always kinetic. Durability protects against all of them except mental and magical damage, which Intelligence protects against.</p>
+            <dl className="grid grid-cols-1 gap-x-8 gap-y-2 rounded-md bg-card p-5 text-base sm:grid-cols-2">
+              {DAMAGE_KEYS.map((k) => (
+                <div key={k}>
+                  <dt className="font-bold">{DAMAGE[k].label}</dt>
+                  <dd className="text-muted-foreground">
+                    {DAMAGE[k].does}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+            <p>
+              Every new character is weak to at least one of them, and can have a second weakness on top. Characters from before this keep fighting as they always have, until their player edits the sheet.
+            </p>
+            <ul className="list-disc space-y-1.5 pl-6">
+              {(Object.keys(WEAKNESS_KINDS) as WeaknessKind[]).map((k) => (
+                <li key={k}>
+                  <strong>{WEAKNESS_KINDS[k].label}.</strong> {WEAKNESS_KINDS[k].does}
+                  {k === "drawback" && ` ${Object.values(DRAWBACKS).map((d) => `${d.label}: ${d.does.charAt(0).toLowerCase()}${d.does.slice(1)}`).join(" ")}`}
+                </li>
+              ))}
+            </ul>
+            <p>
+              Several weaknesses can meet in one hit, and it never does more than {RULES.maxAmplify === 2 ? "twice" : `${RULES.maxAmplify} times`} as much. A character can change weaknesses once after they are approved, and a moderator has to agree.
+            </p>
+            <p>
+              A minor resistance takes {RULES.minorResistance * 100}% off one kind of damage. Every sheet may have one for free. The{" "}
+              <Link className="inline-link" href="/shop">
+                shop
+              </Link>{" "}
+              sells a second, or raises your only one to major, for {RULES.majorResistance * 100}%. Nobody can resist what they are weak to.
+            </p>
+            <p>
+              Powers and resistances are either innate or from gear. Being shut down by something, as a Green Lantern is by yellow, turns off the ones from gear and leaves the rest alone.
+            </p>
+            <h3 className="pt-2 text-2xl">One extra for each attack</h3>
+            <p>An active ability can do one more thing besides damage. Most cost some energy on top, which adds nothing to the hit itself.</p>
+            <dl className="grid grid-cols-1 gap-x-8 gap-y-2 rounded-md bg-card p-5 text-base sm:grid-cols-2">
+              {EXTRA_KEYS.map((k) => {
+                const e = extraOf(k)!;
+                return (
+                  <div key={k}>
+                    <dt className="font-bold">{e.label}</dt>
+                    <dd className="text-muted-foreground">
+                      {e.does} {e.only && `${DAMAGE[e.only].label} attacks only. `}
+                      {e.price(0) > 0 ? `${e.price(0)} more energy` : e.price(100) > 0 ? `${e.price(100)}% more energy` : "No extra energy"}
+                      {e.minCooldown && `, and a cooldown of at least ${e.minCooldown}`}.
+                    </dd>
+                  </div>
+                );
+              })}
+            </dl>
+            <p>Nobody can lose two turns in a row. Whoever has just lost one is safe until they have moved.</p>
+            <h3 className="pt-2 text-2xl">Immunity</h3>
+            <p>
+              Being untouched by a kind of damage is rare, and never for sale. Ask from your character’s page. Two moderators have to agree, it costs one more weakness and one of your passive abilities, and at most one in ten characters can have one. Nobody can be immune to kinetic damage. Everyone who has one is on the{" "}
+              <Link className="inline-link" href="/registry">
+                immunity registry
+              </Link>
+              .
             </p>
           </Section>
 
@@ -138,7 +207,7 @@ export default async function RulesPage() {
               </li>
             </ul>
             <div className="rounded-md bg-card p-5 text-base">
-              <p className="num text-xl font-bold">Damage = attack − guard, and never less than 1</p>
+              <p className="num text-xl font-bold">Damage = attack × weaknesses and resistances − guard, and never less than 1</p>
               <dl className="mt-3 space-y-2">
                 <div>
                   <dt className="font-bold">Attack</dt>
@@ -147,7 +216,7 @@ export default async function RulesPage() {
                 <div>
                   <dt className="font-bold">Guard</dt>
                   <dd className="text-muted-foreground">
-                    Their Durability divided by {RULES.guardDivisor}
+                    Their Durability divided by {RULES.guardDivisor}, or their Intelligence against telepathy and magic
                     {RULES.rankHpInGuard && ", plus their rank’s HP bonus"}, less your Intelligence divided by {RULES.openingDivisor}.
                   </dd>
                 </div>
@@ -159,7 +228,7 @@ export default async function RulesPage() {
                 </div>
               </dl>
             </div>
-            <p>There are no dice. Every turn’s working is printed in the thread for both sides to check.</p>
+            <p>There are no dice. Every turn’s working is printed in the thread for both sides to check. A fight that is still going after {RULES.maxRounds} rounds goes to whoever has more of their HP left.</p>
           </Section>
 
           <Section id="posting" title="Posting and review">

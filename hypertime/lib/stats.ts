@@ -1,4 +1,6 @@
 import { ATTRIBUTES, ATTRIBUTE_KEYS, type AttributeKey, type StatBlock } from "./attributes";
+import { nameKey } from "./names";
+import { DAMAGE, extraOf, guardedBy, has, resists, type DamageType, type ExtraKey, type Immunity, type Origin, type Resistance, type Status, type Weakness } from "./powers";
 import { RULES, type GuardRules } from "./rules";
 
 export type Rank = {
@@ -17,6 +19,12 @@ export type AbilitySpec = {
   attribute: AttributeKey;
   cost: number;
   cooldown: number;
+  /** Null on abilities from before there were damage types. Weaknesses and resistances leave those alone. */
+  damageType: DamageType | null;
+  extra: ExtraKey | null;
+  origin: Origin;
+  /** What it is made of, such as Kryptonite. Finds the weaknesses that name it. */
+  sources: string[];
 };
 
 export const DEFAULT_RANKS: Rank[] = [
@@ -78,9 +86,18 @@ export function effective(stats: StatBlock, attribute: AttributeKey, abilities: 
   return stats[attribute] + passiveBonus(attribute, abilities);
 }
 
-export function abilityPower(ability: Pick<AbilitySpec, "cost" | "cooldown">): number {
-  return ability.cost + ability.cooldown * RULES.powerPerCooldown;
+export function abilityPower(ability: Pick<AbilitySpec, "cost" | "cooldown"> & { extra?: ExtraKey | null }): number {
+  return ability.cost + ability.cooldown * RULES.powerPerCooldown + (ability.extra === "ultimate" ? RULES.ultimatePower : 0);
 }
+
+/** What using it takes out of the pool: its own cost, the price of its extra, and more for somebody who runs on fuel. */
+export function energyCost(ability: Pick<AbilitySpec, "cost"> & { extra?: ExtraKey | null }, weaknesses: Weakness[] = []): number {
+  const fuel = weaknesses.some((w) => w.kind === "drawback" && w.drawback === "fuel") ? RULES.fuelCost : 0;
+  return ability.cost + (extraOf(ability.extra)?.price(ability.cost) ?? 0) + fuel;
+}
+
+/** Something that made a hit do more or less than the attack alone. */
+export type Change = { kind: "weakened" | "weak" | "frozen" | "immune" | "broke" | "suppressed" | "resisted" | "pierced"; label: string; /** What the hit was multiplied by, or null when it changed something else. */ by: number | null };
 
 export type AttackLog = {
   attribute: AttributeKey;
@@ -97,12 +114,66 @@ export type AttackLog = {
   guard: number;
   defending: boolean;
   damage: number;
+  /** Everything from here on is missing on turns from before there were damage types. */
+  type?: DamageType | null;
+  guardedBy?: "durability" | "intelligence";
+  /** In the order they happened. */
+  changes?: Change[];
+  /** The attack once the changes are in, before guard. */
+  force?: number;
 };
 
-export type AttackSide = { stats: StatBlock; rank: Rank; abilities: AbilitySpec[]; defending?: boolean };
+export type AttackSide = { stats: StatBlock; rank: Rank; abilities: AbilitySpec[]; defending?: boolean; weaknesses?: Weakness[]; resistances?: Resistance[]; immunity?: Immunity | null; statuses?: Status[] };
+
+/** Speed as it counts right now. */
+export function liveSpeed(side: AttackSide): number {
+  if (has(side.statuses, "restrained")) return 0;
+  return Math.max(0, effective(side.stats, "speed", side.abilities) - (has(side.statuses, "deafened") ? RULES.deafenedSpeed : 0));
+}
+
+/** Whether one of these sources switches this character off. An immunity to that source ends it for good. */
+export const shutDownBy = (side: AttackSide, sources: string[]) =>
+  side.weaknesses?.find((w) => w.kind === "suppress" && sources.some((s) => nameKey(s) === nameKey(w.source)) && !(side.immunity?.kind === "source" && nameKey(side.immunity.source) === nameKey(w.source))) as Extract<Weakness, { kind: "suppress" }> | undefined;
+
+/** Everything about the two of them that makes this hit do more or less, in the order it counts. */
+function changesTo(attacker: AttackSide, defender: AttackSide, ability: AbilitySpec | undefined, type: DamageType | null): Change[] {
+  const changes: Change[] = [];
+  const sources = ability?.sources ?? [];
+  const extra = extraOf(ability?.extra);
+  if (has(attacker.statuses, "weakened")) changes.push({ kind: "weakened", label: "Weakened", by: RULES.weakenedHit });
+  if (type && defender.immunity?.kind === "type" && defender.immunity.type === type) {
+    if (ability?.extra !== "breaker") return [...changes, { kind: "immune", label: `Immune to ${DAMAGE[type].label.toLowerCase()}`, by: 0 }];
+    changes.push({ kind: "broke", label: "Broke through the immunity", by: 0.5 });
+  }
+
+  let room: number = RULES.maxAmplify;
+  const more = (kind: "weak" | "frozen", label: string, by: number) => {
+    const allowed = Math.min(by, room);
+    room /= allowed;
+    if (allowed > 1) changes.push({ kind, label, by: allowed });
+  };
+  for (const w of defender.weaknesses ?? []) {
+    if (w.kind === "broad" && w.type === type) more("weak", `Weak to ${DAMAGE[type].label.toLowerCase()}`, RULES.broadWeakness);
+    if (w.kind === "specific" && sources.some((s) => nameKey(s) === nameKey(w.source))) more("weak", `Weak to ${w.source}`, RULES.specificWeakness);
+  }
+  if (type === "kinetic" && has(defender.statuses, "frozen")) more("frozen", "Frozen solid", RULES.frozenKinetic);
+
+  const shut = shutDownBy(defender, sources);
+  if (shut) changes.push({ kind: "suppressed", label: `Suppressed by ${shut.source}`, by: null });
+  const off = Boolean(shut) || has(defender.statuses, "suppressed");
+  const resistance = defender.resistances?.find((r) => r.type === type && !(off && r.origin === "gear"));
+  if (type && resistance) {
+    const less = (extra?.pierce ?? 0) / 100 + (has(defender.statuses, "exposed") ? 0.25 : 0);
+    const left = Math.max(0, resists(resistance) - less);
+    if (left > 0) changes.push({ kind: "resisted", label: `Resists ${DAMAGE[type].label.toLowerCase()}`, by: 1 - left });
+    else changes.push({ kind: "pierced", label: "Got through their resistance", by: null });
+  }
+  return changes;
+}
 
 /**
- * Damage = max(1, (attribute + rank attack bonus + ability power + speed edge) - (guard - opening))
+ * Attack = attribute + rank attack bonus + ability power + speed edge.
+ * Damage = max(1, attack × weaknesses and resistances - (guard - opening)), or 0 against an immunity.
  * There are no dice. The same two sheets always give the same number, so players can check it.
  */
 export function resolveAttack(
@@ -116,15 +187,22 @@ export function resolveAttack(
   const attribute = ability ? ability.attribute : strike;
   const attributeValue = effective(attacker.stats, attribute, attacker.abilities);
   const power = ability ? abilityPower(ability) : 0;
-  const lead = effective(attacker.stats, "speed", attacker.abilities) - effective(defender.stats, "speed", defender.abilities);
+  const lead = liveSpeed(attacker) - liveSpeed(defender);
   const speedEdge = Math.max(0, Math.floor(lead / RULES.speedEdgeDivisor));
   const attack = attributeValue + attacker.rank.attackBonus + power + speedEdge;
 
-  const durability = effective(defender.stats, "durability", defender.abilities);
+  // A strike is a fist or a blade. Everybody has one.
+  const type = ability ? ability.damageType : "kinetic";
+  const changes = changesTo(attacker, defender, ability, type);
+  const immune = changes.some((c) => c.kind === "immune");
+  const force = Math.floor(changes.reduce((n, c) => n * (c.by ?? 1), attack) + 1e-9);
+
+  const durability = effective(defender.stats, guardedBy(type), defender.abilities);
   const baseGuard = Math.floor(durability / guardRules.guardDivisor) + (guardRules.rankHpInGuard ? defender.rank.hpBonus : 0);
-  const guard = defender.defending ? baseGuard * RULES.defendMultiplier : baseGuard;
-  const opening = Math.min(guard, Math.floor(effective(attacker.stats, "intelligence", attacker.abilities) / RULES.openingDivisor));
-  const damage = Math.max(1, attack - (guard - opening));
+  const raised = Boolean(defender.defending) && ability?.extra !== "precise";
+  const guard = Math.floor((raised ? baseGuard * RULES.defendMultiplier : baseGuard) * (has(defender.statuses, "exposed") ? 0.5 : 1));
+  const opening = has(attacker.statuses, "blinded") ? 0 : Math.min(guard, Math.floor(effective(attacker.stats, "intelligence", attacker.abilities) / RULES.openingDivisor));
+  const damage = immune ? 0 : Math.max(1, force - (guard - opening));
 
   return {
     damage,
@@ -139,8 +217,12 @@ export function resolveAttack(
       durability,
       opening,
       guard,
-      defending: Boolean(defender.defending),
+      defending: raised,
       damage,
+      type,
+      guardedBy: guardedBy(type),
+      changes,
+      force,
     },
   };
 }

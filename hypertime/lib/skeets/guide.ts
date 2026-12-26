@@ -1,5 +1,6 @@
 import { ButtonStyle, ChannelType } from "discord.js";
 import { getRanks, MILESTONE_REPLIES, REWARDS } from "../economy";
+import { DAMAGE } from "../powers";
 import { RULES } from "../rules";
 import { siteUrl } from "../site-url";
 import { button, COLOR, embed, link, row, type Card } from "./cards";
@@ -54,10 +55,28 @@ export const TOPICS = {
 2. Open ${page("/characters/new", "the character form")} and choose somebody from DC, or an original of your own.
 3. Write who they are, and share ${(await getRanks())[0]?.maxTotal ?? 99} points between six attributes.
 4. Add up to ${RULES.maxActive} attacks, ${RULES.maxPassive} passives and ${RULES.maxTravel} way to travel.
-5. Send it in. A moderator approves it, or tells you what to change.
+5. Choose what hurts them most, and one thing they shrug off.
+6. Send it in. A moderator approves it, or tells you what to change.
 
 You have room for ${RULES.canonFree} characters from DC, and can buy ${RULES.canonMax - RULES.canonFree} more slots. An original costs one OC token. Several people can try out for the same character, and the moderators pick one.`,
     links: [["/characters/new", "Make a character"]],
+  },
+  powers: {
+    label: "Powers and weaknesses",
+    emoji: "🧬",
+    words: () => `Every attack does one kind of damage, and every character is weak to at least one.
+
+**Damage types:** ${Object.values(DAMAGE).map((d) => `${d.emoji} ${d.label}`).join(", ")}.
+
+- **Weak to a type?** It does ${Math.round((RULES.broadWeakness - 1) * 100)}% more. Weak to one particular thing, like Kryptonite? ${Math.round((RULES.specificWeakness - 1) * 100)}% more.
+- **Shut down by something?** It gets past anything that comes from gear, like yellow does to a Lantern's ring, and switches the gear off for a turn.
+- **Resistance** works the other way. One is free on every sheet, and the shop sells more.
+- **Each attack can have one extra**, such as burning, stunning or piercing.
+- **Telepathy and magic** are kept out by Intelligence. Everything else is kept out by Durability.
+- **Immunity** is rare, never for sale, and two moderators have to agree. \`/immunity list\` shows who has one.
+
+Characters from before this keep working. To give yours a type and a weakness, edit the sheet on the website.`,
+    links: [["/rules#powers", "All the details"], ["/registry", "Immunity registry"]],
   },
   partner: {
     label: "Finding a partner",

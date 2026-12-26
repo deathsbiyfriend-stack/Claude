@@ -6,7 +6,7 @@ import { abilityPower, calculateTotal, DEFAULT_RANKS, getNextRank, getRank, maxE
 const stats = (over: Partial<StatBlock> = {}): StatBlock => ({ strength: 10, speed: 10, intelligence: 10, durability: 10, energy: 10, combat: 10, ...over });
 const epic = DEFAULT_RANKS[0];
 const side = (over: Partial<StatBlock> = {}, abilities: AbilitySpec[] = [], defending = false) => ({ stats: stats(over), rank: epic, abilities, defending });
-const passive = (attribute: AbilitySpec["attribute"]): AbilitySpec => ({ id: `p-${attribute}`, name: "Passive", type: "PASSIVE", attribute, cost: 0, cooldown: 0 });
+const passive = (attribute: AbilitySpec["attribute"]): AbilitySpec => ({ id: `p-${attribute}`, name: "Passive", type: "PASSIVE", attribute, cost: 0, cooldown: 0, damageType: null, extra: null, origin: "innate", sources: [] });
 
 describe("ranks", () => {
   it("places totals on the right side of every boundary", () => {
@@ -46,7 +46,7 @@ describe("resolveAttack", () => {
     expect(resolveAttack(side({ combat: 25 }), side()).log.attribute).toBe("combat");
   });
   it("uses the ability's own attribute", () => {
-    const beam: AbilitySpec = { id: "b", name: "Beam", type: "ACTIVE", attribute: "energy", cost: 10, cooldown: 0 };
+    const beam: AbilitySpec = { id: "b", name: "Beam", type: "ACTIVE", attribute: "energy", cost: 10, cooldown: 0, damageType: null, extra: null, origin: "innate", sources: [] };
     const { log } = resolveAttack(side({ energy: 30 }), side(), beam);
     expect(log).toMatchObject({ attribute: "energy", attributeValue: 30, power: 10 });
   });

@@ -2,7 +2,9 @@ import { ArrowRight } from "lucide-react";
 import Link from "@/components/link";
 import { ATTRIBUTES } from "@/lib/attributes";
 import type { Queue } from "@/lib/moderation-queue";
-import { describeAbility, diffSheet, toSheet, type Sheet } from "@/lib/sheet-diff";
+import { abilityNotes, sentences } from "@/lib/ability-text";
+import { DAMAGE, weaknessLine, type Weakness } from "@/lib/powers";
+import { describeAbility, diffSheet, savedSheet, toSheet, type SheetAbility, type SheetResistance } from "@/lib/sheet-diff";
 import { calculateTotal } from "@/lib/stats";
 import { cn } from "@/lib/utils";
 import { Portrait } from "../avatar";
@@ -20,10 +22,14 @@ const Mark = ({ kind }: { kind: keyof typeof MARK }) => {
   return mark && <span className={cn("rounded-sm px-1.5 py-0.5 text-xs font-bold", mark.className)}>{mark.label}</span>;
 };
 
+const inFull = (a: SheetAbility) => sentences([describeAbility(a), ...abilityNotes(a)]);
+const weaknessText = (w: Weakness) => `${weaknessLine(w)}${w.why ? `. ${w.why}` : ""}`;
+const resistanceText = (r: SheetResistance | null) => (r ? `Resists ${DAMAGE[r.type].label.toLowerCase()} damage${r.origin === "gear" ? ", thanks to gear" : ""}` : "No resistance");
+
 /** A character sheet laid out for review. On a resubmission, everything that moved is marked. */
 export function SheetReview({ character }: { character: Queue["characters"][number] }) {
   const now = toSheet(character);
-  const before = character.reviewedSheet as Sheet | null;
+  const before = savedSheet(character.reviewedSheet);
   const diff = diffSheet(before, now);
   const top = Math.max(...diff.stats.flatMap((s) => [s.before, s.after]));
   const total = calculateTotal(now.stats);
@@ -128,18 +134,35 @@ export function SheetReview({ character }: { character: Queue["characters"][numb
                   <span className={cn("text-lg font-bold", change === "removed" && "line-through")}>{shown.name}</span>
                   <Mark kind={change} />
                 </p>
-                <p className="font-semibold text-gold-ink">{describeAbility(shown)}</p>
+                <p className="font-semibold text-gold-ink">{inFull(shown)}</p>
                 <p className="mt-1 text-muted-foreground">{shown.description}</p>
                 {change === "changed" && was && (
                   <p className="mt-2 border-t pt-2 text-sm text-muted-foreground">
                     Before: {was.name !== shown.name && `${was.name}. `}
-                    {describeAbility(was)}. {was.description !== shown.description && was.description}
+                    {inFull(was)}. {was.description !== shown.description && was.description}
                   </p>
                 )}
               </li>
             );
           })}
         </ul>
+      </section>
+
+      <section>
+        <h3 className="mb-3 flex items-center gap-3 text-2xl">Weaknesses {diff.resubmitted && (diff.weaknessesChanged || diff.resistanceChanged) && <Mark kind="changed" />}</h3>
+        <ul className="space-y-1.5 [overflow-wrap:anywhere]">
+          {now.weaknesses.length === 0 && <li className="text-muted-foreground">None. This sheet is from before characters had them.</li>}
+          {now.weaknesses.map((w, i) => (
+            <li key={i} className="rounded-md bg-card px-4 py-3">
+              {weaknessText(w)}
+            </li>
+          ))}
+          <li className="rounded-md bg-card px-4 py-3">{resistanceText(now.resistance)}</li>
+        </ul>
+        {before && (diff.weaknessesChanged || diff.resistanceChanged) && (
+          <p className="mt-2 text-sm text-muted-foreground">Before: {sentences([...before.weaknesses.map(weaknessText), resistanceText(before.resistance)])}.</p>
+        )}
+        {character.weakTo !== null && diff.weaknessesChanged && <p className="mt-2 font-semibold">Approving this uses up their one change of weakness.</p>}
       </section>
 
       <section>

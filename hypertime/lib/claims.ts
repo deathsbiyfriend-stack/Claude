@@ -2,6 +2,7 @@ import { ApiError } from "./api";
 import { allowanceToken } from "./characters";
 import { endFight } from "./combat";
 import { db, type Tx } from "./db";
+import { leaveRegistry } from "./immunity";
 import { audit } from "./moderation";
 import { notify, queueChanged } from "./notify";
 import type { Viewer } from "./roles";
@@ -53,6 +54,7 @@ export async function dropCharacter(viewer: Viewer, id: string) {
     // Someone dropped while approved keeps that status, which is what leaves their page open to everyone.
     await tx.character.update({ where: { id }, data: { droppedAt: new Date(), approved: false, moderationStatus: character.approved ? "APPROVED" : "DENIED" } });
     await tx.factionMember.deleteMany({ where: { characterId: id } });
+    await leaveRegistry(tx, id, viewer.id, "Left the story");
     await endClaim(tx, character, viewer.id);
   });
   queueChanged();
@@ -71,6 +73,7 @@ export async function rejectCharacter(viewer: Viewer, id: string, reason: string
 
   await db.$transaction(async (tx) => {
     if (!(await endClaim(tx, character, viewer.id))) throw new ApiError(409, `${character.name} is not approved, so there is nothing to take back.`);
+    await leaveRegistry(tx, id, viewer.id, "The character was rejected");
     await tx.character.update({ where: { id }, data: { approved: false, moderationStatus: "DENIED", modComment: reason } });
   });
   for (const fight of character.combatants) await endFight(viewer, fight.encounterId).catch((error) => void (error instanceof ApiError || console.error(error)));

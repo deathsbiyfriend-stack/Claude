@@ -6,6 +6,7 @@ import { queueChanged, threadChanged } from "./notify";
 import { getIO, rooms } from "./realtime";
 import { readSettings } from "./settings";
 import type { Viewer } from "./roles";
+import { readWeaknesses, weaknessKey, weaknessName, type Weakness } from "./powers";
 import { toSheet } from "./sheet-diff";
 import { wantedPlayed } from "./wanted";
 
@@ -33,12 +34,16 @@ export async function review(viewer: Viewer, input: Review) {
     const character = await db.character.findUnique({ where: { id: input.targetId }, include: { stats: true, abilities: true } });
     if (!character) throw new ApiError(404, "That character no longer exists.");
     assertNotOwn(viewer, character.userId);
+    // The first weaknesses anybody approves are free. A different set after that uses up their one change.
+    const weaknesses = readWeaknesses(character.weaknesses);
+    const swapped = status === "APPROVED" && character.weakTo !== null && weaknessKey(weaknesses) !== weaknessKey(character.weakTo as Weakness[]);
     // Only a pending row can change, so two moderators clicking at once cannot both succeed.
     const { count } = await db.character.updateMany({
       where: { id: character.id, moderationStatus: "PENDING", updatedAt: input.seen },
-      data: { moderationStatus: status, approved: status === "APPROVED", claimedAs: status === "APPROVED" ? character.alias || character.name : undefined, modComment: comment, reviewedSheet: toSheet(character) },
+      data: { moderationStatus: status, approved: status === "APPROVED", claimedAs: status === "APPROVED" ? character.alias || character.name : undefined, modComment: comment, reviewedSheet: toSheet(character), ...(status === "APPROVED" && weaknesses.length > 0 && { weakTo: weaknesses }), ...(swapped && { weaknessSwaps: { increment: 1 } }) },
     });
     if (count === 0) throw alreadyHandled();
+    if (swapped) await audit(viewer.id, { targetType: "CHARACTER", targetId: character.id, action: "SWAP_WEAKNESS", comment: `From ${(character.weakTo as Weakness[]).map(weaknessName).join(" and ")} to ${weaknesses.map(weaknessName).join(" and ")}` });
     owner = character.userId;
     title = character.name;
     href = `/characters/${character.id}`;
@@ -109,10 +114,11 @@ export async function setThreadFlags(viewer: Viewer, threadId: string, flags: { 
 }
 
 export async function pendingCounts() {
-  const [characters, posts, codex] = await Promise.all([
+  const [characters, posts, codex, immunities] = await Promise.all([
     db.character.count({ where: { moderationStatus: "PENDING" } }),
     db.post.count({ where: { moderationStatus: "PENDING" } }),
     db.codexEntry.count({ where: { moderationStatus: "PENDING" } }),
+    db.immunity.count({ where: { status: { in: ["ASKED", "GRANTED"] } } }),
   ]);
-  return { characters, posts, codex, total: characters + posts + codex };
+  return { characters, posts, codex, immunities, total: characters + posts + codex + immunities };
 }

@@ -21,7 +21,7 @@ const COMMANDS: [string, string][] = [
   ["Your account", "`/link` connects the forum, `/unlink` undoes it\n`/alerts` picks what I message you about\n`/roles` picks your team, name color, pings, time zone and more\n`/coins`, `/inventory`, `/shop`, `/equip`"],
   ["Characters", "`/sheet` shows a character\n`/characters` lists a player’s\n`/claims` says who is taken\n`/free` says who opened up\n`/wanted add` and `/wanted list` are for characters people hope to see\n`/ranking` is the leaderboard"],
   ["Writing", "`/forum post`, `/forum reply`, `/forum search`\nHold or right-click your own message, then Apps, to send it to the forum\n`/bump` revives a quiet thread"],
-  ["Fights and dice", "`/combat show` plays your turn\n`/combat start` challenges someone\n`/combat log` replays a fight\n`/roll 2d6+3`, `/roll strength`"],
+  ["Fights and dice", "`/combat show` plays your turn\n`/combat start` challenges someone\n`/combat log` replays a fight\n`/immunity list` says who is immune to what\n`/roll 2d6+3`, `/roll strength`"],
   ["Lore", "`/codex search`, `/codex random`\n`/ask` answers questions\n`/wiki` links saved pages"],
   ["Staff", "Approve and deny from the review queue\n`/event` schedules an event\n`/setup everything` posts the welcome, the rules, the guide and the role menus\n`/setup rules` and `/welcome edit` change the words\n`/setup channels` says where I post\n`/wiki save`, `/status`"],
 ];

@@ -9,10 +9,10 @@ import { cn } from "@/lib/utils";
 import { Coin } from "../coins";
 
 type Phase = "idle" | "buying" | "bought";
-export type BuyResult = { coins: number; item: { name: string }; upgraded: { name: string; attribute: string; from: number; to: number; rankBefore: string; rankAfter: string } | null };
+export type BuyResult = { coins: number; item: { name: string }; upgraded: { name: string; attribute: string; from: number; to: number; rankBefore: string; rankAfter: string } | null; resisted?: { name: string } | null };
 
 /** The price is the button. It gives, spins, then lands on a tick. */
-export function BuyButton({ item, coins, body, onBought, onOpen, className }: { item: { id: string; name: string; cost: number }; coins: number; body?: object; onBought?: (result: BuyResult) => void; onOpen?: () => void; className?: string }) {
+export function BuyButton({ item, coins, body, onBought, onOpen, from, className }: { item: { id: string; name: string; cost: number }; coins: number; body?: object; onBought?: (result: BuyResult) => void; onOpen?: () => void; /** The price is only where it starts. */ from?: boolean; className?: string }) {
   const router = useRouter();
   const [phase, setPhase] = useState<Phase>("idle");
   const short = item.cost - coins;
@@ -29,7 +29,7 @@ export function BuyButton({ item, coins, body, onBought, onOpen, className }: { 
     try {
       const result = await api<BuyResult>("/api/shop/buy", { json: { itemId: item.id, ...body } });
       setPhase("bought");
-      toast.success(result.upgraded ? `${result.upgraded.name}: ${result.upgraded.from} to ${result.upgraded.to} ${result.upgraded.attribute}` : `${result.item.name} is yours`, {
+      toast.success(result.upgraded ? `${result.upgraded.name}: ${result.upgraded.from} to ${result.upgraded.to} ${result.upgraded.attribute}` : result.resisted ? `${result.resisted.name} is tougher now` : `${result.item.name} is yours`, {
         description: `${result.coins} coins left`,
       });
       onBought?.(result);
@@ -70,7 +70,10 @@ export function BuyButton({ item, coins, body, onBought, onOpen, className }: { 
           ) : (
             <>
               <Coin />
-              <span className="num">{item.cost}</span>
+              <span className="num">
+                {from && "from "}
+                {item.cost}
+              </span>
             </>
           )}
         </motion.span>

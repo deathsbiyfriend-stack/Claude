@@ -9,11 +9,11 @@ function fighter(id: string, each: number, abilities: AbilitySpec[] = []): Fight
   const rank = getRank(calculateTotal(stats), DEFAULT_RANKS);
   const hp = maxHp(stats, rank);
   const energy = maxEnergy(stats, abilities);
-  return { characterId: id, name: id, stats, rank, abilities, hp, maxHp: hp, energy, maxEnergy: energy, defending: false, cooldowns: {} };
+  return { characterId: id, name: id, stats, rank, abilities, hp, maxHp: hp, energy, maxEnergy: energy, defending: false, cooldowns: {}, weaknesses: [], resistances: [], immunity: null, statuses: [] };
 }
 
 describe("a character an admin made unbeatable", () => {
-  const smite: AbilitySpec = { id: "smite", name: "Smite", type: "ACTIVE", attribute: "energy", cost: 30, cooldown: 0 };
+  const smite: AbilitySpec = { id: "smite", name: "Smite", type: "ACTIVE", attribute: "energy", cost: 30, cooldown: 0, damageType: null, extra: null, origin: "innate", sources: [] };
   const titan = () => fighter("titan", Math.floor(DEFAULT_RANKS.at(-1)!.minTotal / 6) + 1, [smite]);
   const lucifer = () => fighter("lucifer", RULES.unbeatable);
 

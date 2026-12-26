@@ -1,11 +1,12 @@
 import { listBoards } from "./boards";
 import { db } from "./db";
+import { immunityQueue } from "./immunity";
 import type { Prisma } from "../generated/prisma/client";
 
 const PAGE = 50;
 
 export async function getQueue() {
-  const [characters, posts, codex, totals] = await Promise.all([
+  const [characters, posts, codex, immunities, totals] = await Promise.all([
     db.character.findMany({
       where: { moderationStatus: "PENDING" },
       orderBy: { submittedAt: "asc" },
@@ -24,6 +25,7 @@ export async function getQueue() {
       take: PAGE,
       select: { id: true, title: true, category: true, summary: true, imageUrl: true, sourceUrl: true, createdAt: true, importedBy: { select: { id: true, username: true } } },
     }),
+    immunityQueue(),
     Promise.all([
       db.character.count({ where: { moderationStatus: "PENDING" } }),
       db.post.count({ where: { moderationStatus: "PENDING" } }),
@@ -39,7 +41,7 @@ export async function getQueue() {
   });
   const requests = new Map(asked.map((a) => [a.targetId, a.comment]));
   const boards = new Map((await listBoards()).map((b) => [b.slug, b.name]));
-  return { characters: characters.map((c) => ({ ...c, lastRequest: requests.get(c.id) ?? null })), posts: posts.map((p) => ({ ...p, board: boards.get(p.thread.category) ?? p.thread.category })), codex, totals: { characters: totals[0], posts: totals[1], codex: totals[2] } };
+  return { characters: characters.map((c) => ({ ...c, lastRequest: requests.get(c.id) ?? null })), posts: posts.map((p) => ({ ...p, board: boards.get(p.thread.category) ?? p.thread.category })), codex, immunities, totals: { characters: totals[0], posts: totals[1], codex: totals[2], immunities: immunities.length } };
 }
 export type Queue = Awaited<ReturnType<typeof getQueue>>;
 

@@ -3,15 +3,15 @@ import type { StatBlock } from "./attributes";
 import { IllegalMove, takeTurn, whoGoesFirst, type Fighter } from "./combat-engine";
 import { DEFAULT_RANKS, maxEnergy, maxHp, type AbilitySpec } from "./stats";
 
-const beam: AbilitySpec = { id: "beam", name: "Beam", type: "ACTIVE", attribute: "energy", cost: 12, cooldown: 2 };
-const flight: AbilitySpec = { id: "fly", name: "Flight", type: "TRAVEL", attribute: "speed", cost: 0, cooldown: 0 };
+const beam: AbilitySpec = { id: "beam", name: "Beam", type: "ACTIVE", attribute: "energy", cost: 12, cooldown: 2, damageType: null, extra: null, origin: "innate", sources: [] };
+const flight: AbilitySpec = { id: "fly", name: "Flight", type: "TRAVEL", attribute: "speed", cost: 0, cooldown: 0, damageType: null, extra: null, origin: "innate", sources: [] };
 
 function fighter(id: string, over: Partial<StatBlock> = {}, abilities: AbilitySpec[] = [beam, flight]): Fighter {
   const stats: StatBlock = { strength: 20, speed: 10, intelligence: 10, durability: 15, energy: 30, combat: 10, ...over };
   const rank = DEFAULT_RANKS[0];
   const hp = maxHp(stats, rank);
   const energy = maxEnergy(stats, abilities);
-  return { characterId: id, name: id, stats, rank, abilities, hp, maxHp: hp, energy, maxEnergy: energy, defending: false, cooldowns: {} };
+  return { characterId: id, name: id, stats, rank, abilities, hp, maxHp: hp, energy, maxEnergy: energy, defending: false, cooldowns: {}, weaknesses: [], resistances: [], immunity: null, statuses: [] };
 }
 
 describe("turn order", () => {
@@ -40,9 +40,9 @@ describe("takeTurn", () => {
     };
     expect(act({ type: "ability", abilityId: "beam" }).energySpent).toBe(12);
     expect(a.energy).toBe(18);
-    expect(() => act({ type: "ability", abilityId: "beam" })).toThrow(/2 more turns/);
+    expect(() => act({ type: "ability", abilityId: "beam" })).toThrow(/Ready in 2 turns/);
     act({ type: "strike" });
-    expect(() => act({ type: "ability", abilityId: "beam" })).toThrow(/1 more turn\./);
+    expect(() => act({ type: "ability", abilityId: "beam" })).toThrow(/Ready in 1 turn\./);
     act({ type: "strike" });
     expect(act({ type: "ability", abilityId: "beam" }).damage).toBeGreaterThan(1);
   });

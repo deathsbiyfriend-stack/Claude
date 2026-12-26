@@ -1,6 +1,10 @@
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, type MessageActionRowComponentBuilder } from "discord.js";
 import type { CharacterSheet } from "../characters";
-import type { CombatLog } from "../combat-engine";
+import { abilityEffect } from "../ability-text";
+import { toAttributeKey } from "../attributes";
+import type { CombatLog, TurnEvent } from "../combat-engine";
+import { immunityName } from "../immunity";
+import { DAMAGE, extraOf, immunityLine, powersOf, readMake, readStatuses, resistanceLine, STATUS, weaknessLine } from "../powers";
 import type { Queue } from "../moderation-queue";
 import { siteUrl } from "../site-url";
 import type { Wanted } from "../wanted";
@@ -22,14 +26,19 @@ export const withPicture = (e: EmbedBuilder, url: string | null | undefined) => 
 export const calledBy = (c: { name: string; alias: string | null }) => c.alias || c.name;
 export const hex = (color: string | null | undefined, fallback: number = COLOR.gold) => (color && /^#[0-9a-f]{6}$/i.test(color) ? parseInt(color.slice(1), 16) : fallback);
 
-type Ability = { name: string; description: string; type: string; attribute: string; cost: number; cooldown: number };
-const TYPE: Record<string, string> = { ACTIVE: "Active", PASSIVE: "Passive", TRAVEL: "Travel" };
+type Ability = { name: string; description: string; type: "ACTIVE" | "PASSIVE" | "TRAVEL"; attribute: string; cost: number; cooldown: number; damageType: string | null; extra: string | null; origin: string; sources: string[] };
 const abilityLine = (a: Ability, room: number) => {
-  const price = a.type === "ACTIVE" ? `, ${a.cost} energy${a.cooldown ? `, ${count(a.cooldown, "turn")} to recharge` : ""}` : "";
-  return `**${plain(a.name)}** (${TYPE[a.type]}, ${a.attribute.toLowerCase()}${price})\n${clip(excerpt(a.description, room), room)}`;
+  const make = readMake(a);
+  const more = a.type === "ACTIVE" ? [extraOf(make.extra)?.label, make.sources.length > 0 && `made of ${make.sources.map(plain).join(" and ")}`, make.origin === "gear" && "from gear"].filter(Boolean) : [];
+  return `**${plain(a.name)}**. ${abilityEffect({ ...a, ...make, attribute: toAttributeKey(a.attribute) })}${more.length ? `. ${more.join(", ")}` : ""}\n${clip(excerpt(a.description, room), room)}`;
 };
 /** A field may hold 1,024 characters, so each ability gets an equal share. */
-const abilityList = (abilities: Ability[]) => abilities.map((a) => abilityLine(a, Math.floor(900 / abilities.length) - 90)).join("\n");
+const abilityList = (abilities: Ability[]) => abilities.map((a) => abilityLine(a, Math.floor(900 / abilities.length) - 150)).join("\n");
+
+/** Weaknesses first, then whatever does less to them. */
+const powerLines = ({ weaknesses, resistances, immunity }: ReturnType<typeof powersOf>) => [...weaknesses.map((w) => `🔻 ${plain(weaknessLine(w))}`), ...resistances.map((r) => `🛡️ ${resistanceLine(r)}`), ...(immunity ? [`💠 ${plain(immunityLine(immunity))}`] : [])];
+export const immunityWords = (r: { kind: string; subject: string; weakness: string; grantedBy: { username: string } | null; reviewedBy: { username: string } | null }) =>
+  `${plain(immunityName(r))}. In return, weak to **${plain(r.weakness)}**.\nAgreed by ${[r.grantedBy, r.reviewedBy].map((u) => (u ? plain(u.username) : "somebody who left")).join(" and ")}.`;
 
 export function sheetCard(c: CharacterSheet) {
   const faction = c.membership?.faction;
@@ -42,6 +51,8 @@ export function sheetCard(c: CharacterSheet) {
       { name: "Record", value: `${count(c.record.wins, "win")}\n${count(c.record.losses, "loss", "losses")}`, inline: true },
     );
   if (c.abilities.length) e.addFields({ name: "Abilities", value: clip(abilityList(c.abilities), 1024) });
+  const powers = powerLines(c.powers);
+  if (powers.length) e.addFields({ name: "Weaknesses", value: clip(powers.join("\n"), 1024) });
   if (c.cosmetics.length) e.addFields({ name: "Wearing", value: clip(c.cosmetics.map((x) => plain(x.item.name)).join(", "), 1024) });
   if (!c.approved) e.setFooter({ text: c.droppedAt ? "No longer in play" : c.moderationStatus === "PENDING" ? "Waiting for a moderator. Only you can see this." : "Needs changes. Only you can see this." });
   return withPicture(e, c.portraitUrl);
@@ -53,7 +64,7 @@ const LONG = 3200;
 const cutShort = (text: string) => (text.length > LONG ? "\n\n**This is cut short.** Read the rest on the website before you decide." : "");
 const waiting = (at: Date) => `<t:${Math.floor(at.getTime() / 1000)}:R>`;
 
-export const reviewButtons = (type: "CHARACTER" | "POST" | "CODEX", id: string, seen: Date, href: string) =>
+export const reviewButtons = (type: "CHARACTER" | "POST" | "CODEX" | "IMMUNITY", id: string, seen: Date, href: string) =>
   row(button(`rv:approve:${type}:${id}:${seen.getTime()}`, "Approve", ButtonStyle.Success), button(`rv:deny:${type}:${id}:${seen.getTime()}`, "Deny", ButtonStyle.Danger), link(href, "Open on the website"));
 
 export type Rivals = { holder: string | null; others: number };
@@ -66,6 +77,8 @@ export function characterReview(c: Queue["characters"][number], rivals: Rivals) 
     .setDescription(`${c.alias ? `${plain(c.name)}. ` : ""}${c.kind === "CANON" ? "Canon" : "Original"}${c.species ? `, ${plain(c.species)}` : ""}. Sent in by **${plain(c.user.username)}** ${waiting(c.submittedAt)}.\n\n${clip(text, LONG)}${cutShort(text)}`);
   if (c.stats) e.addFields({ name: `${c.stats.total} points, ${c.stats.rank}`, value: statBars(c.stats) });
   if (c.abilities.length) e.addFields({ name: "Abilities", value: clip(abilityList(c.abilities), 1024) });
+  const powers = powerLines(powersOf(c));
+  if (powers.length) e.addFields({ name: "Weaknesses", value: clip(powers.join("\n"), 1024) });
   if (c.membership) e.addFields({ name: "Team", value: plain(c.membership.faction.name), inline: true });
   if (c.lastRequest) e.addFields({ name: "What was asked for last time", value: clip(plain(c.lastRequest), 700) });
   const notes = [rivals.holder && `Already played by **${plain(rivals.holder)}**.`, rivals.others > 0 && `${count(rivals.others, "other person has", "other people have")} tried out for the same character. Vote in casting first.`].filter(Boolean);
@@ -93,6 +106,19 @@ export function codexReview(c: Queue["codex"][number]) {
   return { embeds: [e], components: [reviewButtons("CODEX", c.id, c.createdAt, "/moderation?tab=codex")] };
 }
 
+/** The first yes leaves this waiting, with whoever said it on the card. */
+export function immunityReview(r: Queue["immunities"][number]) {
+  const e = embed(`${plain(calledBy(r.character))}: ${plain(immunityName(r))}`, COLOR.blue)
+    .setURL(at("/moderation?tab=immunity"))
+    .setAuthor({ name: `Immunity request, ${r.status === "GRANTED" ? "1 of 2" : "0 of 2"} agreed` })
+    .setDescription(`Asked for by **${plain(r.character.user.username)}** ${waiting(r.createdAt)}.\n\n${clip(plain(r.reason), 1500)}`)
+    .addFields({ name: `In return, weak to ${clip(plain(r.weakness), 60)}`, value: clip(plain(r.weaknessReason), 700) });
+  const now = powerLines(powersOf({ ...r.character, immunities: [] }));
+  if (now.length) e.addFields({ name: "On the sheet now", value: clip(now.join("\n"), 1024) });
+  if (r.status === "GRANTED") e.addFields({ name: "Needs one more", value: `**${plain(r.grantedBy?.username ?? "Somebody who left")}** said yes. The second yes has to come from somebody else.` });
+  return { embeds: [withPicture(e, r.character.portraitUrl)], components: [reviewButtons("IMMUNITY", r.id, r.createdAt, "/moderation?tab=immunity")] };
+}
+
 // ---- Threads and fights
 
 export type FeedThread = { id: string; title: string; locked: boolean; board: string; author: string; speaker: string | null; portrait: string | null; content: string; color: string | null; replies: number; latest: string | null };
@@ -114,17 +140,32 @@ export function wantedCard(w: Wanted): Card {
   return { embeds: [embed(`Wanted: ${plain(w.name)}`).setURL(at("/wanted")).setDescription(wishes.join("\n"))], components: [row(link(playLink(w.name), "Play them"), button(`wanted:too:${w.key}`, "I want them too"))] };
 }
 
-export type Corner = { characterId: string; name: string; hp: number; maxHp: number; energy: number; maxEnergy: number; defending?: boolean };
+export type Corner = { characterId: string; name: string; hp: number; maxHp: number; energy: number; maxEnergy: number; defending?: boolean; statuses?: unknown };
 export const cornerField = (f: Corner, mark = "") => ({
   name: `${mark}${clip(f.name, 80)}`,
-  value: `${bar(f.hp, f.maxHp)} ${f.hp}/${f.maxHp} HP\n${bar(f.energy, f.maxEnergy)} ${f.energy}/${f.maxEnergy} energy${f.defending ? "\nOn guard" : ""}`,
+  value: `${bar(f.hp, f.maxHp)} ${f.hp}/${f.maxHp} HP\n${bar(f.energy, f.maxEnergy)} ${f.energy}/${f.maxEnergy} energy${f.defending ? "\nOn guard" : ""}${readStatuses(f.statuses).map((s) => `\n${STATUS[s.key].label}, ${count(s.turns, "turn")}`).join("")}`,
   inline: true,
 });
 
+/** What else happened on a turn, in a few words. */
+function aside(e: TurnEvent): string | null {
+  if (e.type === "time") return "Time ran out.";
+  const who = plain(e.who);
+  if (e.type === "status") return e.shrugged ? null : `${who} is ${STATUS[e.status].label.toLowerCase()}.`;
+  if (e.type === "tick") return `${STATUS[e.status].label} took ${e.damage} more from ${who}.`;
+  return e.type === "lost" ? `${who} lost a turn.` : null;
+}
+
 export function turnLine(log: CombatLog) {
+  return [whatHappened(log), ...(log.events ?? []).map(aside)].filter(Boolean).join(" ");
+}
+
+function whatHappened(log: CombatLog) {
   const actor = `**${plain(log.actor.name)}**`;
   if (log.action === "yield") return `${actor} yielded.`;
   if (log.action === "defend") return `${actor} took a guard${log.energyRestored ? ` and got ${log.energyRestored} energy back` : ""}.`;
   if (log.action === "item") return `${actor} used ${plain(log.move)} and healed ${log.healed} HP.`;
-  return `${actor} used ${plain(log.move)} for **${log.damage}** damage.`;
+  const type = log.attack?.type ? ` ${DAMAGE[log.attack.type].label.toLowerCase()}` : "";
+  const twists = (log.attack?.changes ?? []).map((c) => (c.kind === "suppressed" ? `⚠️ **SUPPRESSED** by ${plain(c.label.replace(/^Suppressed by /, ""))}` : plain(c.label)));
+  return `${actor} used ${plain(log.move)} for **${log.damage}**${type} damage${twists.length ? ` (${twists.join(", ")})` : ""}.${log.healed > 0 ? ` It healed them for ${log.healed}.` : ""}`;
 }

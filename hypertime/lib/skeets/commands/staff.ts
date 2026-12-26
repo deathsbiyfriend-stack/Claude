@@ -1,8 +1,9 @@
 import { GuildScheduledEventEntityType, GuildScheduledEventPrivacyLevel, PermissionFlagsBits, SlashCommandBuilder } from "discord.js";
 import { ApiError } from "../../api";
 import { createThread } from "../../forum";
+import { decideImmunity } from "../../immunity";
 import { review } from "../../moderation";
-import { reviewSchema, threadSchema } from "../../schemas";
+import { immunityDecisionSchema, reviewSchema, threadSchema } from "../../schemas";
 import { siteUrl } from "../../site-url";
 import { act, boardChoices, characterChoices, findBoard, findCharacter, form, writing, zoneChoices, type Module } from "../ask";
 import { button, link, row } from "../cards";
@@ -79,6 +80,7 @@ export const staff: Module = {
     "rv:approve": {
       who: "mod",
       tell: async (_, [targetType, targetId, seen], viewer) => {
+        if (targetType === "IMMUNITY") return (await decideImmunity(viewer, targetId, { action: "GRANT" })).status === "ACTIVE" ? "Confirmed, two of two. They are on the registry." : "That is one yes. Somebody else has to give the second.";
         await review(viewer, reviewSchema.parse({ targetType, targetId, action: "APPROVE", seen: targetType === "CODEX" ? undefined : new Date(Number(seen)) }));
         return voice.approved();
       },
@@ -106,6 +108,10 @@ export const staff: Module = {
     "rv:deny": {
       who: "mod",
       run: async (i, [targetType, targetId, seen], viewer) => {
+        if (targetType === "IMMUNITY") {
+          await decideImmunity(viewer, targetId, immunityDecisionSchema.parse({ action: "DENY", reason: i.fields.getTextInputValue("comment").slice(0, 500) }));
+          return voice.denied();
+        }
         await review(viewer, reviewSchema.parse({ targetType, targetId, action: "DENY", comment: i.fields.getTextInputValue("comment"), seen: targetType === "CODEX" ? undefined : new Date(Number(seen)) }));
         return voice.denied();
       },

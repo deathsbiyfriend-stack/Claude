@@ -4,13 +4,14 @@ import { activeBan } from "../ban-rules";
 import { listBoards } from "../boards";
 import type { CombatLog } from "../combat-engine";
 import { db } from "../db";
+import { registry } from "../immunity";
 import { getModerationLog, getQueue } from "../moderation-queue";
 import { notify } from "../notify";
 import { takeToken } from "../rate-limit";
 import type { Sheet } from "../sheet-diff";
 import { siteUrl } from "../site-url";
 import { wantedList } from "../wanted";
-import { at, calledBy, characterReview, codexReview, COLOR, cornerField, embed, link, postReview, row, button, threadCard, turnLine, wantedCard, withPicture, type Card, type FeedThread } from "./cards";
+import { at, calledBy, characterReview, codexReview, COLOR, cornerField, embed, immunityReview, immunityWords, link, postReview, row, button, threadCard, turnLine, wantedCard, withPicture, type Card, type FeedThread } from "./cards";
 import { channelFor, getClient, getSettings, guild, harmless, memberOf, ping, PINGS, roleNamed, saveSettings } from "./home";
 import { clip, count, plain, stack, toDiscord } from "./text";
 import { voice } from "./voice";
@@ -164,6 +165,39 @@ async function wanted() {
   }
 }
 
+// ---- The immunity registry: one message for each, struck through once it ends
+
+async function immunities() {
+  const { channel } = channelFor("registry");
+  if (!channel) return;
+  const rows = (await registry()).reverse();
+  const posted = await rowsFor(rows.map((r) => `immune:${r.id}`));
+  for (const r of rows) {
+    const key = `immune:${r.id}`;
+    const post = posted.get(key);
+    const over = r.status === "ENDED";
+    if (post ? (post.state as State).over === over : over) continue;
+    const card = {
+      embeds: [
+        withPicture(
+          embed(over ? `${plain(calledBy(r.character))} is no longer immune` : `${plain(calledBy(r.character))} has an immunity`, over ? COLOR.quiet : COLOR.gold)
+            .setURL(at("/registry"))
+            .setDescription(over ? `~~${immunityWords(r).split("\n")[0]}~~\nEnded${r.endedReason ? `: ${plain(clip(r.endedReason, 500))}` : "."}` : immunityWords(r))
+            .setTimestamp(over ? r.endedAt : r.reviewedAt),
+          r.character.portraitUrl,
+        ),
+      ],
+    };
+    if (post) {
+      await edit(post, card);
+      await remember(key, { channelId: post.channelId, messageId: post.messageId, state: { over } });
+    } else {
+      const message = await channel.send({ allowedMentions: SILENT, ...card });
+      await remember(key, { channelId: channel.id, messageId: message.id, state: { over } });
+    }
+  }
+}
+
 // ---- Threads
 
 const feedSelect = {
@@ -274,9 +308,10 @@ async function fights() {
     const corners = e.combatants.sort((a, b) => Number(b.challenger) - Number(a.challenger)).map((c) => ({ ...c, name: calledBy(c.character) }));
     const winner = corners.find((c) => c.characterId === e.winnerId);
     const next = corners.find((c) => c.characterId === e.turnCharacterId);
+    const draw = over && !winner && (turns[0]?.combatLog as unknown as CombatLog | undefined)?.events?.some((x) => x.type === "time");
     const card = {
       embeds: [
-        embed(over ? (winner ? `${plain(winner.name)} wins` : "The fight was called off") : `${corners.map((c) => plain(c.name)).join(" against ")}`, over ? (winner ? COLOR.green : COLOR.quiet) : COLOR.red)
+        embed(over ? (winner ? `${plain(winner.name)} wins` : draw ? "Nobody wins this one" : "The fight was called off") : `${corners.map((c) => plain(c.name)).join(" against ")}`, over ? (winner ? COLOR.green : COLOR.quiet) : COLOR.red)
           .setURL(at(`/threads/${e.thread.id}#fight`))
           .setDescription([`In **${plain(e.thread.title)}**`, ...turns.reverse().map((t) => turnLine(t.combatLog as unknown as CombatLog))].join("\n"))
           .addFields(corners.map((c) => cornerField(c, c === winner ? "🏆 " : "")))
@@ -317,6 +352,7 @@ async function review() {
     ...(await Promise.all(queue.characters.map(async (c) => ({ key: reviewKey("CHARACTER", c.id), seen: c.updatedAt, card: characterReview(c, await rivalsOf(c)) })))),
     ...queue.posts.map((p) => ({ key: reviewKey("POST", p.id), seen: p.updatedAt, card: postReview(p) })),
     ...queue.codex.map((c) => ({ key: reviewKey("CODEX", c.id), seen: c.createdAt, card: codexReview(c) })),
+    ...queue.immunities.map((r) => ({ key: reviewKey("IMMUNITY", r.id), seen: r.createdAt, card: immunityReview(r) })),
   ];
   const posted = await rowsFor(waiting.map((w) => w.key));
   for (const { key, seen, card } of waiting) {
@@ -344,12 +380,23 @@ async function review() {
 }
 
 async function stillPending(type: string, id: string) {
+  if (type === "IMMUNITY") return (await db.immunity.count({ where: { id, status: { in: ["ASKED", "GRANTED"] } } })) > 0;
   const where = { id, moderationStatus: "PENDING" as const };
   return (type === "CHARACTER" ? await db.character.count({ where }) : type === "POST" ? await db.post.count({ where }) : await db.codexEntry.count({ where })) > 0;
 }
 
+/** How a request ended, in the shape of a line from the staff log. */
+async function immunityOutcome(id: string) {
+  const r = await db.immunity.findUnique({ where: { id }, include: { reviewedBy: { select: { username: true } }, character: { select: { userId: true } } } });
+  if (!r) return null;
+  if (r.reviewedAt) return { action: "APPROVE", moderator: { username: r.reviewedBy?.username ?? "somebody who left" }, createdAt: r.reviewedAt, comment: null };
+  if (!r.endedAt || !r.endedById || r.endedById === r.character.userId) return null;
+  const by = await db.user.findUnique({ where: { id: r.endedById }, select: { username: true } });
+  return { action: "DENY", moderator: { username: by?.username ?? "somebody who left" }, createdAt: r.endedAt, comment: r.endedReason };
+}
+
 async function closeReview(post: { key: string; channelId: string | null; messageId: string | null; state: Prisma.JsonValue }, type: string, id: string) {
-  const last = await db.moderationAction.findFirst({ where: { targetType: type, targetId: id, action: { in: ["APPROVE", "DENY"] } }, orderBy: { createdAt: "desc" }, include: { moderator: { select: { username: true } } } });
+  const last = type === "IMMUNITY" ? await immunityOutcome(id) : await db.moderationAction.findFirst({ where: { targetType: type, targetId: id, action: { in: ["APPROVE", "DENY"] } }, orderBy: { createdAt: "desc" }, include: { moderator: { select: { username: true } } } });
   const [old] = JSON.parse(String((post.state as State).card ?? "[{}]"));
   const ok = last?.action === "APPROVE";
   const e = new EmbedBuilder()
@@ -390,6 +437,7 @@ async function overdue() {
 const DID: Record<string, string> = {
   APPROVE: "approved", DENY: "sent back", RELEASE_COMMENT: "showed the comment on", HIDE_COMMENT: "hid the comment on", LOCK: "locked", UNLOCK: "unlocked", PIN: "pinned", UNPIN: "unpinned",
   END_FIGHT: "called off the fight in", BAN: "banned", UNBAN: "lifted the ban on", RESET_LINK: "made a password link for", SET_STATS: "set the attributes of", REMOVE_BANNER: "removed the banner of", REJECT: "took back the approval of", REMOVE_WANTED: "took a wish off the wanted list for",
+  SWAP_WEAKNESS: "approved new weaknesses for", GRANT_IMMUNITY: "gave a first yes to an immunity for", CONFIRM_IMMUNITY: "confirmed an immunity for", DENY_IMMUNITY: "turned down an immunity for", END_IMMUNITY: "ended the immunity of",
 };
 
 async function log() {
@@ -536,7 +584,7 @@ export const health = { lastSweep: 0 };
 export async function sweep() {
   if (!guild() || !getSettings().since) return;
   if (!(await holdLease())) return void setTimeout(() => wake(0), 10_000).unref();
-  const jobs = { news, claims, wanted, feed, fights, review, overdue, log, hellos, messages, roles, comingUp } as Record<string, () => Promise<void>>;
+  const jobs = { news, claims, wanted, immunities, feed, fights, review, overdue, log, hellos, messages, roles, comingUp } as Record<string, () => Promise<void>>;
   if (Date.now() > hourly) {
     hourly = Date.now() + HOUR;
     Object.assign(jobs, { quietThreads, tidy });

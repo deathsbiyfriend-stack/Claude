@@ -1,4 +1,4 @@
-import { Clapperboard, FlaskConical, HeartPulse, ImagePlus, PenLine, UserPlus } from "lucide-react";
+import { Clapperboard, FlaskConical, HeartPulse, ImagePlus, PenLine, ShieldCheck, ShieldPlus, UserPlus } from "lucide-react";
 import type { Metadata } from "next";
 import Image from "next/image";
 import type { ReactNode } from "react";
@@ -14,28 +14,32 @@ import { RankInsignia } from "@/components/rank-badge";
 import { BannerButton } from "@/components/shop/banner-button";
 import { BuyButton } from "@/components/shop/buy-button";
 import { CustomBanner } from "@/components/shop/custom-banner";
+import { ResistanceButton } from "@/components/shop/resistance-dialog";
 import { TrainingButton } from "@/components/shop/training-dialog";
 import { Wardrobe } from "@/components/shop/wardrobe";
 import { Button } from "@/components/ui/button";
 import { pickStats } from "@/lib/attributes";
 import { allowance } from "@/lib/characters";
 import { db } from "@/lib/db";
-import { MILESTONE_REPLIES, REWARDS } from "@/lib/economy";
+import { getRanks, MILESTONE_REPLIES, REWARDS } from "@/lib/economy";
+import { readResistances, readWeaknesses } from "@/lib/powers";
 import { RULES } from "@/lib/rules";
 import { isScene } from "@/lib/scenes";
+import { getRank } from "@/lib/stats";
 import { getViewer } from "@/lib/viewer";
 
 export const metadata: Metadata = { title: "Shop" };
 
 export default async function ShopPage() {
   const viewer = await getViewer();
-  const [items, held, allowed, characters] = await Promise.all([
+  const [items, held, allowed, characters, ranks] = await Promise.all([
     db.shopItem.findMany({ where: { available: true }, orderBy: [{ cost: "asc" }, { name: "asc" }] }),
     viewer ? db.inventory.findMany({ where: { userId: viewer.id }, select: { itemId: true, quantity: true, equipped: true, art: true } }) : [],
     viewer ? allowance(db, viewer.id) : null,
     viewer
       ? db.character.findMany({ where: { userId: viewer.id, approved: true, stats: { isNot: null } }, orderBy: { stats: { total: "desc" } }, include: { stats: true, cosmetics: { select: { type: true, item: { select: { design: true } } } }, combatants: { where: { encounter: { status: "ACTIVE" } }, take: 1, select: { id: true } } } })
       : [],
+    getRanks(),
   ]);
   const mine = new Map(held.map((h) => [h.itemId, h]));
   const token = items.find((i) => i.type === "RANK_UP");
@@ -98,11 +102,17 @@ export default async function ShopPage() {
             .map((i) => {
               const quantity = mine.get(i.id)?.quantity ?? 0;
               return (
-                <Ware key={i.id} icon={ICONS[i.sku]} name={i.name} description={i.description} note={quantity > 0 && i.type !== "ATTRIBUTE_UP" ? `You have ${quantity}` : null}>
+                <Ware key={i.id} icon={ICONS[i.sku]} name={i.name} description={i.description} note={quantity > 0 && !["ATTRIBUTE_UP", "RESISTANCE"].includes(i.type) ? `You have ${quantity}` : null}>
                   {!viewer ? (
                     signIn
                   ) : i.type === "ATTRIBUTE_UP" ? (
                     <TrainingButton item={i} coins={viewer.coins} characters={characters.map((c) => ({ id: c.id, name: c.alias || c.name, portraitUrl: c.portraitUrl, stats: pickStats(c.stats!), fighting: c.combatants.length > 0 }))} />
+                  ) : i.type === "RESISTANCE" ? (
+                    <ResistanceButton
+                      item={i}
+                      coins={viewer.coins}
+                      characters={characters.map((c) => ({ id: c.id, name: c.alias || c.name, portraitUrl: c.portraitUrl, fighting: c.combatants.length > 0, rankOrder: getRank(c.stats!.total, ranks).order, resistances: readResistances(c.resistances), weakTypes: readWeaknesses(c.weaknesses).flatMap((w) => (w.kind === "broad" ? [w.type] : [])) }))}
+                    />
                   ) : (
                     <BuyButton item={i} coins={viewer.coins} />
                   )}
@@ -218,6 +228,8 @@ const ICONS: Record<string, ReactNode> = {
   "oc-token": <PenLine className="size-9" />,
   "rank-token": <RankInsignia order={4} className="h-9 w-11" />,
   "attribute-5": <Clapperboard className="size-9" />,
+  "resistance-minor": <ShieldPlus className="size-9" />,
+  "resistance-major": <ShieldCheck className="size-9" />,
   "health-pack": <HeartPulse className="size-9" />,
   "lazarus-vial": <FlaskConical className="size-9" />,
 };

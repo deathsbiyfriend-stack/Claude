@@ -6,6 +6,7 @@ import { Portrait } from "@/components/avatar";
 import { LoadoutEditor, type Wearable } from "@/components/characters/loadout";
 import { DropButton, FactionPicker } from "@/components/characters/owner-tools";
 import { SetAttributes } from "@/components/characters/set-attributes";
+import { Powers } from "@/components/characters/powers";
 import { RankUpCard } from "@/components/characters/rank-up";
 import { Figure, toLoadout } from "@/components/cosmetics";
 import Link from "@/components/link";
@@ -17,10 +18,11 @@ import { StatPanels } from "@/components/stat-panels";
 import { Story } from "@/components/story";
 import { TimeAgo } from "@/components/time-ago";
 import { Button } from "@/components/ui/button";
-import { abilityEffect } from "@/lib/ability-text";
+import { abilityEffect, abilityNotes } from "@/lib/ability-text";
 import { ATTRIBUTE_KEYS, pickStats, toAttributeKey } from "@/lib/attributes";
 import { getCharacter } from "@/lib/characters";
 import { db } from "@/lib/db";
+import { readMake } from "@/lib/powers";
 import { getViewer, isMod } from "@/lib/viewer";
 
 const load = cache(async (id: string) => (z.uuid().safeParse(id).success ? getCharacter(id, await getViewer()) : null));
@@ -178,16 +180,23 @@ export default async function CharacterPage({ params }: PageProps<"/characters/[
               <p className="text-muted-foreground">None on the sheet.</p>
             ) : (
               <ul className="space-y-1.5">
-                {c.abilities.map((a) => (
+                {c.abilities.map((row) => ({ ...row, ...readMake(row) })).map((a) => (
                   <li key={a.id} className="rounded-md bg-card p-4">
                     <h3 className="text-xl leading-tight">{a.name}</h3>
                     <p className="mt-1 text-sm font-semibold text-gold-ink">{abilityEffect({ ...a, attribute: toAttributeKey(a.attribute) })}</p>
+                    {abilityNotes(a).map((note) => (
+                      <p key={note} className="mt-1 text-sm">
+                        {note}
+                      </p>
+                    ))}
                     <p className="mt-2 text-[0.9375rem] text-muted-foreground">{a.description}</p>
                   </li>
                 ))}
               </ul>
             )}
           </section>
+
+          <Powers character={c} canAsk={c.mine && c.approved} staff={isMod(viewer)} />
 
           {c.mine && c.approved && token && <RankUpCard itemId={token.itemId} tokens={token.quantity} character={{ id: c.id, name: display, portraitUrl: c.portraitUrl, loadout, stats: c.stats, rank: c.stats.rank, fighting: c.fighting }} />}
           {c.mine && c.approved && <FactionPicker characterId={c.id} factions={factions} current={faction?.id ?? null} />}

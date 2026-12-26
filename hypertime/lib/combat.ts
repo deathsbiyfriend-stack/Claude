@@ -1,20 +1,23 @@
 import { ApiError } from "./api";
 import { pickStats, toAttributeKey } from "./attributes";
-import { takeTurn, whoGoesFirst, type CombatAction, type CombatLog, type Fighter } from "./combat-engine";
+import { callTime, takeTurn, whoGoesFirst, type CombatAction, type CombatLog, type Fighter } from "./combat-engine";
 import { db, type Tx } from "./db";
 import { getRanks } from "./economy";
 import { assertSpeaker, onPostApproved, visibleThreads } from "./forum";
 import { audit } from "./moderation";
 import { notify, queueChanged, threadChanged } from "./notify";
+import { powersOf, readMake, readStatuses } from "./powers";
+import { RULES } from "./rules";
 import { getRank, maxEnergy, maxHp, type AbilitySpec, type Rank } from "./stats";
 import { isMod, type Viewer } from "./roles";
 import type { Prisma } from "../generated/prisma/client";
 
-const fighterInclude = { character: { include: { stats: true, abilities: true, user: { select: { id: true, username: true } } } } } satisfies Prisma.CombatantInclude;
+const fighterInclude = { character: { include: { stats: true, abilities: true, immunities: { where: { status: "ACTIVE" } }, user: { select: { id: true, username: true } } } } } satisfies Prisma.CombatantInclude;
 type CombatantRow = Prisma.CombatantGetPayload<{ include: typeof fighterInclude }>;
 
-export const toAbilitySpecs = (abilities: { id: string; name: string; type: AbilitySpec["type"]; attribute: string; cost: number; cooldown: number }[]): AbilitySpec[] =>
-  abilities.map((a) => ({ id: a.id, name: a.name, type: a.type, attribute: toAttributeKey(a.attribute), cost: a.cost, cooldown: a.cooldown }));
+type AbilityRow = { id: string; name: string; type: AbilitySpec["type"]; attribute: string; cost: number; cooldown: number; damageType: string | null; extra: string | null; origin: string; sources: string[] };
+export const toAbilitySpecs = (abilities: AbilityRow[]): AbilitySpec[] =>
+  abilities.map((a) => ({ id: a.id, name: a.name, type: a.type, attribute: toAttributeKey(a.attribute), cost: a.cost, cooldown: a.cooldown, ...readMake(a) }));
 
 const displayName = (c: { name: string; alias: string | null }) => c.alias || c.name;
 
@@ -33,6 +36,8 @@ function toFighter(row: CombatantRow, ranks: Rank[]): Fighter {
     maxEnergy: row.maxEnergy,
     defending: row.defending,
     cooldowns: row.cooldowns as Record<string, number>,
+    statuses: readStatuses(row.statuses),
+    ...powersOf(character),
   };
 }
 
@@ -125,17 +130,22 @@ export async function resolve(viewer: Viewer, input: ResolveInput) {
 
     const ranks = await getRanks(tx);
     const action = await toEngineAction(tx, viewer.id, input.action);
-    const { actor, target, log } = takeTurn(encounter.id, encounter.round, toFighter(mine, ranks), toFighter(theirs, ranks), action);
+    const turn = takeTurn(encounter.id, encounter.round, toFighter(mine, ranks), toFighter(theirs, ranks), action);
+    const { actor, target } = turn;
+
+    // A round is one turn each, so it advances when the turn comes back to whoever opened. A lost turn counts as one taken.
+    const played = { threadId: encounter.threadId, kind: "COMBAT" as const, combatLog: { path: ["encounterId"], equals: encounter.id } };
+    const [turns, lost] = await Promise.all([tx.post.count({ where: played }), tx.post.count({ where: { ...played, AND: { combatLog: { path: ["again"], equals: true } } } })]);
+    const round = Math.floor((turns + lost + (turn.log.again ? 2 : 1)) / 2) + 1;
+    const log = round > RULES.maxRounds && !turn.log.winnerId ? callTime(turn) : turn.log;
 
     for (const [row, f] of [[mine, actor], [theirs, target]] as const)
-      await tx.combatant.update({ where: { id: row.id }, data: { hp: f.hp, energy: f.energy, defending: f.defending, cooldowns: f.cooldowns } });
+      await tx.combatant.update({ where: { id: row.id }, data: { hp: f.hp, energy: f.energy, defending: f.defending, cooldowns: f.cooldowns, statuses: f.statuses } });
 
-    // A round is one turn each, so it advances when the turn comes back to whoever opened.
-    const turns = await tx.post.count({ where: { threadId: encounter.threadId, kind: "COMBAT", combatLog: { path: ["encounterId"], equals: encounter.id } } });
-    const over = log.winnerId !== null;
+    const over = log.winnerId !== null || Boolean(log.events?.some((e) => e.type === "time"));
     await tx.encounter.update({
       where: { id: encounter.id },
-      data: over ? { status: "ENDED", winnerId: log.winnerId, turnCharacterId: null } : { turnCharacterId: theirs.characterId, round: Math.floor((turns + 1) / 2) + 1 },
+      data: over ? { status: "ENDED", winnerId: log.winnerId, turnCharacterId: null } : { turnCharacterId: log.again ? mine.characterId : theirs.characterId, round },
     });
 
     // The numbers are the server's, so they post at once and the fight never stalls. Only the
@@ -163,7 +173,7 @@ export async function resolve(viewer: Viewer, input: ResolveInput) {
   const href = `/threads/${thread.id}#post-${post.id}`;
   await notify(result.opponentId, {
     type: "COMBAT",
-    title: result.over ? `${log.winnerName} won the fight` : `Your turn: ${log.actor.name} used ${log.move}`,
+    title: result.over ? (log.winnerName ? `${log.winnerName} won the fight` : "The fight ended in a draw") : log.again ? `${log.target.name} lost a turn to ${log.move}` : `Your turn: ${log.actor.name} used ${log.move}`,
     body: log.damage > 0 ? `${log.damage} damage. ${log.target.name} has ${log.target.hp} of ${log.target.maxHp} HP.` : thread.title,
     href,
   });

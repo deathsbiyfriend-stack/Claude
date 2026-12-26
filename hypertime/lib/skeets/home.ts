@@ -12,8 +12,9 @@ export const USES = {
   welcome: { names: ["arrivals", "new-members", "general"], label: "Greeting new members", private: false },
   review: { names: ["review-queue", "moderation-queue"], label: "The review queue", private: true },
   log: { names: ["skeets-log", "skeets-audit", "mod-log"], label: "Staff log and errors", private: true },
-  // A server does fine without this one, so nobody is told off for not having it.
+  // A server does fine without these two, so nobody is told off for not having them.
   wanted: { names: ["wanted", "wanted-list", "wanted-characters"], label: "The wanted list", private: false, optional: true },
+  registry: { names: ["immunity-registry", "registry"], label: "The immunity registry", private: false, optional: true },
 } satisfies Record<string, { names: string[]; label: string; private: boolean; optional?: boolean }>;
 export type Use = keyof typeof USES;
 

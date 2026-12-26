@@ -35,6 +35,7 @@ enum ItemType {
   CONSUMABLE
   CANON_SLOT
   OC_TOKEN
+  RESISTANCE
 }
 
 /// Someone from DC, or the player's own creation. Each has its own limit: see RULES.canonFree and canonMax.
@@ -96,20 +97,22 @@ model User {
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt
 
-  characters        Character[]
-  threads           Thread[]
-  posts             Post[]
-  announcements     Announcement[]
-  inventory         Inventory[]
-  moderationActions ModerationAction[]
-  notifications     Notification[]
-  transactions      CoinTransaction[]
-  codexEntries      CodexEntry[]
-  bans              Ban[]              @relation("banned")
-  bansGiven         Ban[]              @relation("bannedBy")
-  tokens            AccountToken[]
-  discord           DiscordLink?
-  wanted            WantedCharacter[]
+  characters         Character[]
+  threads            Thread[]
+  posts              Post[]
+  announcements      Announcement[]
+  inventory          Inventory[]
+  moderationActions  ModerationAction[]
+  notifications      Notification[]
+  transactions       CoinTransaction[]
+  codexEntries       CodexEntry[]
+  bans               Ban[]              @relation("banned")
+  bansGiven          Ban[]              @relation("bannedBy")
+  tokens             AccountToken[]
+  discord            DiscordLink?
+  wanted             WantedCharacter[]
+  immunitiesGranted  Immunity[]         @relation("immunitiesGranted")
+  immunitiesReviewed Immunity[]         @relation("immunitiesReviewed")
 
   @@map("users")
 }
@@ -173,6 +176,12 @@ model Character {
   modComment       String?
   // The sheet as a moderator last saw it, so the next review can show what changed.
   reviewedSheet    Json?
+  // Weakness[] and Resistance[] from lib/powers.ts. Empty on sheets from before there were any.
+  weaknesses       Json             @default("[]")
+  resistances      Json             @default("[]")
+  // The weaknesses they were last approved with, and how often those have changed since the first time.
+  weakTo           Json?
+  weaknessSwaps    Int              @default(0)
   submittedAt      DateTime         @default(now())
   createdAt        DateTime         @default(now())
   updatedAt        DateTime         @updatedAt
@@ -185,6 +194,7 @@ model Character {
   posts      Post[]
   combatants Combatant[]
   notices    Announcement[]
+  immunities Immunity[]
 
   @@index([userId])
   @@index([approved])
@@ -221,6 +231,11 @@ model Ability {
   attribute   Attribute   @default(ENERGY)
   cost        Int         @default(0)
   cooldown    Int         @default(0)
+  // Keys from lib/powers.ts. Null on abilities from before there were damage types.
+  damageType  String?
+  extra       String?
+  origin      String      @default("innate")
+  sources     String[]    @default([])
 
   character Character @relation(fields: [characterId], references: [id], onDelete: Cascade)
 
@@ -347,6 +362,44 @@ model Post {
   @@map("posts")
 }
 
+// Being untouched by one damage type, or no longer shut down by one source. Two different members of
+// staff have to agree, and every one that was granted stays in the public registry.
+model Immunity {
+  id             String         @id @default(uuid(7)) @db.Uuid
+  characterId    String         @db.Uuid
+  kind           String // "type" or "source"
+  subject        String // a damage type from lib/powers.ts, or the name of the source
+  reason         String         @db.Text
+  // The extra weakness it costs.
+  weakness       String
+  weaknessReason String         @db.Text
+  status         ImmunityStatus @default(ASKED)
+  createdAt      DateTime       @default(now())
+  grantedById    String?        @db.Uuid
+  grantedAt      DateTime?
+  reviewedById   String?        @db.Uuid
+  reviewedAt     DateTime?
+  endedById      String?        @db.Uuid
+  endedAt        DateTime?
+  endedReason    String?
+
+  character  Character @relation(fields: [characterId], references: [id], onDelete: Cascade)
+  grantedBy  User?     @relation("immunitiesGranted", fields: [grantedById], references: [id], onDelete: SetNull)
+  reviewedBy User?     @relation("immunitiesReviewed", fields: [reviewedById], references: [id], onDelete: SetNull)
+
+  @@index([status, createdAt])
+  @@index([characterId])
+  @@map("immunities")
+}
+
+enum ImmunityStatus {
+  ASKED
+  GRANTED // by one of two
+  ACTIVE
+  DENIED
+  ENDED
+}
+
 model Encounter {
   id              String          @id @default(uuid(7)) @db.Uuid
   threadId        String          @db.Uuid
@@ -376,6 +429,8 @@ model Combatant {
   defending   Boolean @default(false)
   // { [abilityId]: turns until it can be used again }
   cooldowns   Json    @default("{}")
+  // Status[] from lib/powers.ts
+  statuses    Json    @default("[]")
 
   encounter Encounter @relation(fields: [encounterId], references: [id], onDelete: Cascade)
   character Character @relation(fields: [characterId], references: [id], onDelete: Cascade)

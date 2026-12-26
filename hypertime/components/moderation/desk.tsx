@@ -14,6 +14,7 @@ import { Story } from "../story";
 import { TimeAgo } from "../time-ago";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../ui/tabs";
 import { useViewer } from "../viewer-context";
+import { ImmunityDesk } from "./immunity-desk";
 import { ReviewForm, type ReviewAction } from "./review-form";
 import { SheetReview } from "./sheet-review";
 
@@ -98,13 +99,14 @@ export function Desk({ queue, log, tab }: { queue: Queue; log: LogEntry[]; tab: 
     { value: "characters", label: "Characters", count: queue.totals.characters },
     { value: "posts", label: "Posts", count: queue.totals.posts },
     { value: "codex", label: "Codex", count: queue.totals.codex },
+    { value: "immunity", label: "Immunity", count: queue.totals.immunities },
     { value: "log", label: "Log", count: 0 },
   ];
   const start = tabs.some((t) => t.value === tab) ? tab : (tabs.find((t) => t.count > 0)?.value ?? "characters");
 
   return (
     <Tabs defaultValue={start}>
-      <TabsList className="mb-8 max-sm:w-full max-sm:[&_button]:px-2">
+      <TabsList className="mb-8 max-sm:h-auto! max-sm:w-full max-sm:flex-wrap max-sm:justify-start max-sm:[&_button]:h-9 max-sm:[&_button]:flex-auto max-sm:[&_button]:px-2">
         {tabs.map((t) => (
           <TabsTrigger key={t.value} value={t.value}>
             {t.label}
@@ -120,6 +122,9 @@ export function Desk({ queue, log, tab }: { queue: Queue; log: LogEntry[]; tab: 
       </TabsContent>
       <TabsContent value="codex">
         <Triage kind="CODEX" items={codex} empty="No drafts are waiting" />
+      </TabsContent>
+      <TabsContent value="immunity">
+        <ImmunityDesk requests={queue.immunities} />
       </TabsContent>
       <TabsContent value="log">
         <Log log={log} />
@@ -223,6 +228,11 @@ const VERB: Record<string, string> = {
   REMOVE_BANNER: "took down the banner of",
   REMOVE_WANTED: "took a wish off the wanted list for",
   REJECT: "rejected",
+  SWAP_WEAKNESS: "approved new weaknesses for",
+  GRANT_IMMUNITY: "gave a first yes to an immunity for",
+  CONFIRM_IMMUNITY: "confirmed an immunity for",
+  DENY_IMMUNITY: "turned down an immunity for",
+  END_IMMUNITY: "ended the immunity of",
 };
 
 function Log({ log }: { log: LogEntry[] }) {

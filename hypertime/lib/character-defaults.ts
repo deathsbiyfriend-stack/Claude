@@ -15,5 +15,7 @@ export const EMPTY_CHARACTER: CharacterDraft = {
   portraitUrl: null,
   stats: Object.fromEntries(ATTRIBUTE_KEYS.map((k) => [k, RULES.attributeDefault])) as StatBlock,
   abilities: [],
+  weaknesses: [],
+  resistance: null,
   cosmetics: [],
 };

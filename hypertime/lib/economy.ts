@@ -1,6 +1,7 @@
 import { ApiError } from "./api";
 import { pickStats, type AttributeKey, type StatBlock } from "./attributes";
 import { db, type Tx } from "./db";
+import { cannotResist, clash, readResistances, readWeaknesses, resistancePrice, type DamageType, type Origin, type Resistance } from "./powers";
 import { getIO, rooms } from "./realtime";
 import { RULES } from "./rules";
 import type { Sheet } from "./sheet-diff";
@@ -49,7 +50,7 @@ async function upgradeable(tx: Tx, userId: string, characterId: string) {
   return { character, stats: character.stats };
 }
 
-export async function buyItem(userId: string, input: { itemId: string; characterId?: string | null; attribute?: AttributeKey | null }) {
+export async function buyItem(userId: string, input: { itemId: string; characterId?: string | null; attribute?: AttributeKey | null; damageType?: DamageType | null; origin?: Origin | null }) {
   return db.$transaction(async (tx) => {
     const item = await tx.shopItem.findUnique({ where: { id: input.itemId } });
     if (!item || !item.available) throw new ApiError(404, "That item is not for sale.");
@@ -59,13 +60,21 @@ export async function buyItem(userId: string, input: { itemId: string; character
       if (owned) throw new ApiError(409, `You already own ${item.name}.`);
     }
 
+    // What a resistance costs depends on who it is for.
+    let cost = item.cost;
+    if (item.type === "RESISTANCE") {
+      if (!input.characterId) throw new ApiError(422, "Choose a character.");
+      const { stats } = await upgradeable(tx, userId, input.characterId);
+      cost = resistancePrice(item.cost, getRank(stats.total, await getRanks(tx)).order);
+    }
+
     // The balance check and the deduction are one statement, so two quick clicks cannot overspend.
-    const { count } = await tx.user.updateMany({ where: { id: userId, coins: { gte: item.cost } }, data: { coins: { decrement: item.cost } } });
+    const { count } = await tx.user.updateMany({ where: { id: userId, coins: { gte: cost } }, data: { coins: { decrement: cost } } });
     if (count === 0) {
       const { coins } = await tx.user.findUniqueOrThrow({ where: { id: userId }, select: { coins: true } });
-      throw new ApiError(409, `${item.name} costs ${item.cost} coins and you have ${coins}.`);
+      throw new ApiError(409, `${item.name} costs ${cost} coins and you have ${coins}.`);
     }
-    await tx.coinTransaction.create({ data: { userId, amount: -item.cost, reason: `Bought ${item.name}` } });
+    await tx.coinTransaction.create({ data: { userId, amount: -cost, reason: `Bought ${item.name}` } });
     if (item.type === "CANON_SLOT") {
       // Checked after paying, because that locked the player's row: two clicks at once now take turns.
       const held = await tx.inventory.aggregate({ where: { userId, item: { type: "CANON_SLOT" } }, _sum: { quantity: true } });
@@ -73,7 +82,23 @@ export async function buyItem(userId: string, input: { itemId: string; character
     }
 
     let upgraded: { name: string; attribute: AttributeKey; from: number; to: number; rankBefore: string; rankAfter: string } | null = null;
-    if (item.type === "ATTRIBUTE_UP") {
+    let resisted: { name: string; held: Resistance[] } | null = null;
+    if (item.type === "RESISTANCE") {
+      const { character } = await upgradeable(tx, userId, input.characterId!);
+      const held = readResistances(character.resistances);
+      const problem = cannotResist(held, item.value);
+      if (problem) throw new ApiError(409, `${character.name}: ${problem}.`);
+      if (item.value === 2) held[0] = { ...held[0], tier: "major" };
+      else {
+        if (!input.damageType) throw new ApiError(422, "Choose what they resist.");
+        if (held.some((r) => r.type === input.damageType)) throw new ApiError(409, `${character.name} already resists that.`);
+        const against = clash(readWeaknesses(character.weaknesses), input.damageType);
+        if (against) throw new ApiError(409, against);
+        held.push({ type: input.damageType, tier: "minor", origin: input.origin ?? "innate", from: "shop" });
+      }
+      await tx.character.update({ where: { id: character.id }, data: { resistances: held } });
+      resisted = { name: character.name, held };
+    } else if (item.type === "ATTRIBUTE_UP") {
       if (!input.characterId || !input.attribute) throw new ApiError(422, "Choose a character and an attribute.");
       const { character, stats } = await upgradeable(tx, userId, input.characterId);
       const next = pickStats(stats);
@@ -89,7 +114,7 @@ export async function buyItem(userId: string, input: { itemId: string; character
     }
 
     const { coins } = await tx.user.findUniqueOrThrow({ where: { id: userId }, select: { coins: true } });
-    return { coins, item: { id: item.id, name: item.name, type: item.type }, upgraded };
+    return { coins, item: { id: item.id, name: item.name, type: item.type }, upgraded, resisted };
   });
 }
 

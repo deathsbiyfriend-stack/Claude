@@ -2,13 +2,14 @@ import { ButtonStyle, SlashCommandBuilder, StringSelectMenuBuilder, type StringS
 import { ApiError } from "../../api";
 import { challenge, getOpenEncounter, resolve, respond, type OpenEncounter } from "../../combat";
 import type { CombatLog } from "../../combat-engine";
-import { defendRestores } from "../../combat-engine";
+import { defendRestores, whyNot } from "../../combat-engine";
+import { energyCost } from "../../stats";
 import { db } from "../../db";
 import { visibleThreads } from "../../forum";
 import type { Viewer } from "../../roles";
 import { act, characterChoices, choice, findCharacter, findThread, pageOf, threadChoices, turner, type Module, type Pages } from "../ask";
 import { at, button, calledBy, COLOR, cornerField, embed, link, row, turnLine, type Card, type Row } from "../cards";
-import { count, plain } from "../text";
+import { clip, count, plain } from "../text";
 
 const OPEN = { in: ["ACTIVE" as const, "CHALLENGED" as const] };
 
@@ -51,8 +52,8 @@ async function moves(viewer: Viewer, fight: OpenEncounter, me: OpenEncounter["fi
     row(
       button(`fight:strike:${fight.id}`, "Strike", ButtonStyle.Danger),
       ...abilities.map((a) => {
-        const wait = me.cooldowns[a.id] ?? 0;
-        return button(`fight:ability:${fight.id}:${a.id}`, `${a.name} (${wait > 0 ? `ready in ${wait}` : `${a.cost} energy`})`, ButtonStyle.Primary, wait > 0 || a.cost > me.energy);
+        const problem = whyNot(me, a);
+        return button(`fight:ability:${fight.id}:${a.id}`, `${clip(a.name, 48)} (${problem ? problem.charAt(0).toLowerCase() + problem.slice(1) : `${energyCost(a, me.weaknesses)} energy`})`, ButtonStyle.Primary, problem !== null);
       }),
       button(`fight:defend:${fight.id}`, `Defend (+${defendRestores(me)} energy)`),
     ),
@@ -70,7 +71,7 @@ async function play(viewer: Viewer, encounterId: string, action: Move) {
   const theirs = found?.combatants.find((c) => c !== mine);
   if (!mine || !theirs) throw new ApiError(403, "You are not in this fight. I admire the enthusiasm.");
   const { log } = await resolve(viewer, { encounterId, attackerId: mine.characterId, defenderId: theirs.characterId, action, narration: "" });
-  return panel(viewer, encounterId, `${turnLine(log)}${log.winnerName ? ` **${plain(log.winnerName)}** wins the fight.` : ""}`);
+  return panel(viewer, encounterId, `${turnLine(log)}${log.winnerName ? ` **${plain(log.winnerName)}** wins the fight.` : log.events?.some((e) => e.type === "time") ? " Nobody wins this one." : ""}`);
 }
 
 async function replay(viewer: Viewer | null, encounterId: string, page: number): Promise<Card> {

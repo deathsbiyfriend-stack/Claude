@@ -33,6 +33,11 @@ export function SiteFooter() {
             </Link>
           </li>
           <li>
+            <Link className="inline-link" href="/registry">
+              Immunity registry
+            </Link>
+          </li>
+          <li>
             <Link className="inline-link" href="/rules">
               How play works
             </Link>

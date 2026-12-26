@@ -7,11 +7,12 @@ import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { useFieldArray, useForm, useWatch, type Control, type FieldErrors, type FieldPath, type UseFormRegister, type UseFormSetValue } from "react-hook-form";
 import { toast } from "sonner";
 import type { z } from "zod";
-import { ABILITY_TYPES, abilityEffect, type AbilityKind } from "@/lib/ability-text";
+import { ABILITY_TYPES, abilityEffect, abilityNotes, type AbilityKind, sentences } from "@/lib/ability-text";
 import { ATTRIBUTE_KEYS, ATTRIBUTE_LIST, ATTRIBUTES, type AttributeKey, type StatBlock } from "@/lib/attributes";
 import type { Allowance } from "@/lib/characters";
 import { api, ClientError, errorMessage } from "@/lib/client";
 import { nameKey } from "@/lib/names";
+import { DAMAGE, weaknessLine, type Weakness } from "@/lib/powers";
 import { RULES } from "@/lib/rules";
 import { EMPTY_CHARACTER, type CharacterDraft } from "@/lib/character-defaults";
 import { characterSchema, type CharacterInput } from "@/lib/schemas";
@@ -30,12 +31,14 @@ import { Input } from "../ui/input";
 import { Textarea } from "../ui/textarea";
 import { LoadoutEditor, type Wearable } from "./loadout";
 import { KindPicker, whyNot } from "./kind-picker";
+import { AttackFields, selectClass, SourceNames, WeaknessStep } from "./power-fields";
 
 type Output = z.output<typeof characterSchema>;
 const STEPS: { title: string; fields: FieldPath<CharacterInput>[] }[] = [
   { title: "Identity", fields: ["kind", "name", "alias", "species", "factionId", "backstory", "portraitUrl"] },
   { title: "Stats", fields: ["stats"] },
   { title: "Abilities", fields: ["abilities"] },
+  { title: "Weakness", fields: ["weaknesses", "resistance"] },
   { title: "Loadout", fields: ["cosmetics"] },
   { title: "Submit", fields: [] },
 ];
@@ -69,7 +72,7 @@ export function CharacterForm({ characterId, defaults, wanted = "", pointCap, ow
     let saved: CharacterDraft | null = null;
     try {
       const found = JSON.parse(localStorage.getItem(DRAFT_KEY) ?? "null");
-      if (typeof found?.name === "string") saved = { ...EMPTY_CHARACTER, ...found };
+      if (typeof found?.name === "string") saved = { ...EMPTY_CHARACTER, ...found, abilities: (found.abilities ?? []).map((a: object) => ({ damageType: null, extra: null, origin: "innate", sources: [], ...a })) };
     } catch {}
     const started = saved && (saved.name || saved.alias || saved.backstory);
     if (saved && (started || !wanted)) reset(saved);
@@ -134,7 +137,7 @@ export function CharacterForm({ characterId, defaults, wanted = "", pointCap, ow
           </Button>
         </div>
       )}
-      <ol className="mb-8 grid grid-cols-5 gap-1">
+      <ol className="mb-8 grid grid-cols-3 gap-x-1 gap-y-2 sm:grid-cols-6">
         {STEPS.map((s, i) => {
           const broken = s.fields.some((f) => f in errors) || (i === 1 && overCap);
           return (
@@ -145,7 +148,7 @@ export function CharacterForm({ characterId, defaults, wanted = "", pointCap, ow
                 aria-current={i === step ? "step" : undefined}
                 onClick={() => go(i)}
                 className={cn(
-                  "flex w-full items-center gap-2 border-t-4 border-border pt-2.5 pb-1 text-left font-bold outline-none focus-visible:ring-3 focus-visible:ring-ring/60 disabled:cursor-default disabled:text-muted-foreground max-sm:justify-center max-sm:text-sm",
+                  "flex w-full items-center gap-2 border-t-4 border-border pt-2.5 pb-1 text-left font-bold outline-none focus-visible:ring-3 focus-visible:ring-ring/60 disabled:cursor-default disabled:text-muted-foreground max-sm:text-sm",
                   i <= step && "border-gold",
                   broken && "border-crimson",
                 )}
@@ -160,7 +163,7 @@ export function CharacterForm({ characterId, defaults, wanted = "", pointCap, ow
 
       <form onSubmit={submit} noValidate>
         <AnimatePresence mode="wait" initial={false}>
-          <motion.div key={step} initial={{ opacity: 0, x: 24 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -24 }} transition={{ duration: 0.18 }}>
+          <motion.div key={step} initial={{ opacity: 0, x: 16 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -16 }} transition={{ duration: 0.18 }}>
             {step === 0 && (
               <div className="space-y-8">
                 <KindPicker value={kind} onChange={(next) => setValue("kind", next, { shouldDirty: true, shouldValidate: true })} allowed={allowed} blocked={blocked} current={characterId ? defaults.kind : undefined} error={errors.kind?.message} />
@@ -169,8 +172,9 @@ export function CharacterForm({ characterId, defaults, wanted = "", pointCap, ow
             )}
             {step === 1 && <Stats control={control} setValue={setValue} errors={errors} pointCap={pointCap} />}
             {step === 2 && <Abilities register={register} control={control} setValue={setValue} errors={errors} />}
-            {step === 3 && <Look owned={owned} selected={getValues("cosmetics") ?? []} onChange={(ids) => setValue("cosmetics", ids, { shouldDirty: true })} />}
-            {step === 4 && <Review control={control} owned={owned} editing={Boolean(characterId)} />}
+            {step === 3 && <WeaknessStep register={register} control={control} setValue={setValue} errors={errors} />}
+            {step === 4 && <Look owned={owned} selected={getValues("cosmetics") ?? []} onChange={(ids) => setValue("cosmetics", ids, { shouldDirty: true })} />}
+            {step === 5 && <Review control={control} owned={owned} editing={Boolean(characterId)} />}
           </motion.div>
         </AnimatePresence>
 
@@ -357,15 +361,15 @@ function Stats({ control, setValue, errors, pointCap }: Omit<StepProps, "registe
   );
 }
 
-function Abilities({ register, control, errors }: StepProps) {
+function Abilities({ register, control, setValue, errors }: StepProps) {
   const { fields, append, remove } = useFieldArray({ control, name: "abilities" });
   const abilities = useWatch({ control, name: "abilities" });
   const energy = useWatch({ control, name: "stats.energy" });
-  const select = "h-10 w-full rounded-md border border-input bg-field px-3 outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50";
   const problem = errors.abilities?.message ?? errors.abilities?.root?.message;
 
   return (
     <div className="space-y-10">
+      <SourceNames />
       <FormError>{problem}</FormError>
       {(Object.keys(ABILITY_TYPES) as AbilityKind[]).map((type) => {
         const info = ABILITY_TYPES[type];
@@ -397,7 +401,7 @@ function Abilities({ register, control, errors }: StepProps) {
                     {type !== "TRAVEL" && (
                       <div className={cn("mt-4 grid gap-4", type === "ACTIVE" && "sm:grid-cols-3")}>
                         <Field id={key("attribute")} label={type === "ACTIVE" ? "Hits with" : "Raises"}>
-                          <select id={key("attribute")} {...register(`abilities.${index}.attribute`)} className={cn(select, type === "PASSIVE" && "sm:w-60")}>
+                          <select id={key("attribute")} {...register(`abilities.${index}.attribute`)} className={cn(selectClass, type === "PASSIVE" && "sm:w-60")}>
                             {ATTRIBUTE_LIST.map((x) => (
                               <option key={x.key} value={x.key}>
                                 {x.label}
@@ -417,12 +421,13 @@ function Abilities({ register, control, errors }: StepProps) {
                         )}
                       </div>
                     )}
-                    {type !== "TRAVEL" && <p className="mt-4 font-semibold text-gold-ink">{abilityEffect({ type, attribute: a.attribute, cost: a.cost || 0, cooldown: a.cooldown || 0 })}</p>}
+                    {type === "ACTIVE" && <AttackFields index={index} register={register} control={control} setValue={setValue} errors={errors} />}
+                    {type !== "TRAVEL" && <p className="mt-4 font-semibold text-gold-ink">{abilityEffect({ ...a, type, cost: a.cost || 0, cooldown: a.cooldown || 0 })}</p>}
                   </div>
                 );
               })}
               {mine.length < info.max && (
-                <Button type="button" variant="outline" className="h-14 w-full border-2 border-dashed" onClick={() => append({ name: "", description: "", type, attribute: "energy", cost: type === "ACTIVE" ? Math.min(8, energy) : 0, cooldown: type === "ACTIVE" ? 1 : 0 })}>
+                <Button type="button" variant="outline" className="h-14 w-full border-2 border-dashed" onClick={() => append({ name: "", description: "", type, attribute: "energy", cost: type === "ACTIVE" ? Math.min(8, energy) : 0, cooldown: type === "ACTIVE" ? 1 : 0, damageType: null, extra: null, origin: "innate", sources: [] })}>
                   <Plus /> Add {type === "ACTIVE" ? "an active ability" : type === "PASSIVE" ? "a passive ability" : "a travel ability"}
                 </Button>
               )}
@@ -466,11 +471,17 @@ function Review({ control, owned, editing }: { control: StepProps["control"]; ow
           <ul className="space-y-1.5">
             {value.abilities.map((a, i) => (
               <li key={i}>
-                <span className="font-bold">{a.name || "Unnamed ability"}</span> <span className="text-muted-foreground">{abilityEffect({ ...a, cost: a.cost || 0, cooldown: a.cooldown || 0, attribute: a.attribute in ATTRIBUTES ? a.attribute : "energy" })}</span>
+                <span className="font-bold">{a.name || "Unnamed ability"}</span> <span className="text-muted-foreground">{sentences([abilityEffect({ ...a, cost: a.cost || 0, cooldown: a.cooldown || 0, attribute: a.attribute in ATTRIBUTES ? a.attribute : "energy" }), ...abilityNotes(a)])}</span>
               </li>
             ))}
           </ul>
         )}
+        <ul className="space-y-1.5">
+          {(value.weaknesses as Weakness[]).map((w, i) => (
+            <li key={i}>{weaknessLine(w)}</li>
+          ))}
+          {value.resistance && <li>Resists {DAMAGE[value.resistance.type].label.toLowerCase()} damage</li>}
+        </ul>
         <p className="max-w-xl text-lg">
           {editing
             ? "A moderator reads every change. Until they approve it, this character cannot post or fight."

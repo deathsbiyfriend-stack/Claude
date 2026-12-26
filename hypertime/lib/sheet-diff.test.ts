@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { diffSheet, type Sheet, type SheetAbility } from "./sheet-diff";
 
-const ability = (name: string, over: Partial<SheetAbility> = {}): SheetAbility => ({ name, description: "Does a thing.", type: "ACTIVE", attribute: "speed", cost: 8, cooldown: 1, ...over });
+const ability = (name: string, over: Partial<SheetAbility> = {}): SheetAbility => ({ name, description: "Does a thing.", type: "ACTIVE", attribute: "speed", cost: 8, cooldown: 1, damageType: null, extra: null, origin: "innate", sources: [], ...over });
 const sheet = (over: Partial<Sheet> = {}): Sheet => ({
   name: "Barry Allen",
   alias: "The Flash",
@@ -9,6 +9,8 @@ const sheet = (over: Partial<Sheet> = {}): Sheet => ({
   backstory: "Late for everything.",
   stats: { strength: 10, speed: 30, intelligence: 15, durability: 14, energy: 20, combat: 10 },
   abilities: [ability("Lightning throw"), ability("Run", { type: "TRAVEL" })],
+  weaknesses: [],
+  resistance: null,
   ...over,
 });
 

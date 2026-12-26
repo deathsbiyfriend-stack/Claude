@@ -6,9 +6,10 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { api, useRequest } from "@/lib/client";
 import type { OpenEncounter } from "@/lib/combat";
-import { defendRestores } from "@/lib/combat-engine";
+import { defendRestores, whyNot } from "@/lib/combat-engine";
+import { DAMAGE, extraOf, immunityLine, resistanceLine, STATUS, weaknessLine } from "@/lib/powers";
 import { isMod } from "@/lib/roles";
-import { abilityPower, resolveAttack } from "@/lib/stats";
+import { abilityPower, energyCost, resolveAttack, type AttackLog } from "@/lib/stats";
 import { cn } from "@/lib/utils";
 import { AnimatedNumber } from "../animated-number";
 import { Portrait } from "../avatar";
@@ -52,8 +53,38 @@ function Corner({ fighter, turn, flip }: { fighter: Fighter; turn: boolean; flip
         </p>
         <Meter label="HP" value={fighter.hp} max={fighter.maxHp} className="bg-crimson" />
         <Meter label="Energy" value={fighter.energy} max={fighter.maxEnergy} className="bg-[#1fb25a]" />
+        {fighter.statuses.length > 0 && (
+          <ul className={cn("space-y-1", flip && "sm:text-right")}>
+            {fighter.statuses.map((s) => (
+              <li key={s.key} className="text-sm leading-snug">
+                <strong className="text-crimson-ink">
+                  {STATUS[s.key].label}
+                  {(s.stacks ?? 1) > 1 && ` × ${s.stacks}`}
+                </strong>{" "}
+                <span className="text-muted-foreground">{s.tick ? `${s.tick} damage a turn, ${s.turns} more ${s.turns === 1 ? "turn" : "turns"}` : `${s.turns} more ${s.turns === 1 ? "turn" : "turns"}`}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+        <Traits fighter={fighter} flip={flip} />
       </div>
     </div>
+  );
+}
+
+/** What works on them and what does not, folded away until somebody wants it. */
+function Traits({ fighter, flip }: { fighter: Fighter; flip?: boolean }) {
+  const lines = [...fighter.weaknesses.map(weaknessLine), ...fighter.resistances.map(resistanceLine), ...(fighter.immunity ? [immunityLine(fighter.immunity)] : [])];
+  if (lines.length === 0) return null;
+  return (
+    <details className={cn("text-sm", flip && "sm:text-right")}>
+      <summary className="cursor-pointer font-semibold text-muted-foreground hover:text-foreground">Weaknesses</summary>
+      <ul className="mt-1.5 space-y-1 [overflow-wrap:anywhere]">
+        {lines.map((line) => (
+          <li key={line}>{line}</li>
+        ))}
+      </ul>
+    </details>
   );
 }
 
@@ -136,21 +167,25 @@ export function FightPanel({ encounter, items, locked }: { encounter: OpenEncoun
 
 type Move = { key: string; label: string; detail: string; result: string; disabled: string | null; action: { type: string; abilityId?: string; itemId?: string } };
 
+/** What makes this hit do more or less, for the line under a move. */
+const twists = (log: AttackLog) => log.changes!.map((c) => c.label).join(", ");
+const said = (...parts: (string | null | undefined | false)[]) => parts.filter(Boolean).join(", ");
+
 /** Every move with the exact number it will do. There are no dice, so the preview is the result. */
 function listMoves(me: Fighter, them: Fighter, items: FightItem[]): Move[] {
   const strike = resolveAttack(me, them);
   return [
-    { key: "strike", label: "Strike", detail: `${strike.log.attributeLabel}. Free.`, result: `${strike.damage} damage`, disabled: null, action: { type: "strike" } },
+    { key: "strike", label: "Strike", detail: said(strike.log.attributeLabel, "free", twists(strike.log)), result: `${strike.damage} damage`, disabled: null, action: { type: "strike" } },
     ...me.abilities
       .filter((a) => a.type === "ACTIVE")
       .map((a): Move => {
-        const wait = me.cooldowns[a.id] ?? 0;
+        const { damage, log } = resolveAttack(me, them, a);
         return {
           key: a.id,
           label: a.name,
-          detail: `${a.cost} energy, power ${abilityPower(a)}`,
-          result: `${resolveAttack(me, them, a).damage} damage`,
-          disabled: wait > 0 ? `Ready in ${wait} ${wait === 1 ? "turn" : "turns"}` : a.cost > me.energy ? "Not enough energy" : null,
+          detail: said(a.damageType && DAMAGE[a.damageType].label, `${energyCost(a, me.weaknesses)} energy`, `power ${abilityPower(a)}`, extraOf(a.extra)?.label, twists(log)),
+          result: `${damage} damage`,
+          disabled: whyNot(me, a),
           action: { type: "ability", abilityId: a.id },
         };
       }),

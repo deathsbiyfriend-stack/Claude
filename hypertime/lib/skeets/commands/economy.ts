@@ -28,6 +28,7 @@ async function shopPage(page: number, viewer: Viewer | null): Promise<Card> {
 async function confirm(viewer: Viewer, itemId: string, characterText: string | null, attribute: AttributeKey | null): Promise<Card | string> {
   const item = await db.shopItem.findFirst({ where: { id: itemId, available: true } });
   if (!item) throw new ApiError(404, "That is not for sale. Pick an item from the list as you type.");
+  if (item.type === "RESISTANCE") return { content: "", embeds: [embed(plain(item.name)).setDescription(`${plain(item.description)}\n\nThe price follows the character’s rank, and starts at **${coins(item.cost)}**. Choose who it is for on the website.`)], components: [row(link("/shop#power", "Choose on the website"))] };
   let target = "";
   let who = "-";
   if (item.type === "ATTRIBUTE_UP") {

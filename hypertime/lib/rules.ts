@@ -37,6 +37,30 @@ export const RULES = {
   /** Intelligence finds openings: guard drops by the attacker's Intelligence divided by this. */
   openingDivisor: 3,
 
+  /** What a hit is multiplied by when it finds a weakness. Several at once never do more than the last of these. */
+  broadWeakness: 1.25,
+  specificWeakness: 1.5,
+  frozenKinetic: 1.25,
+  maxAmplify: 2,
+  /** The share of a hit a resistance takes away. */
+  minorResistance: 0.25,
+  majorResistance: 0.5,
+  maxWeaknesses: 2,
+  /** How often an approved character may change what they are weak to. */
+  weaknessSwaps: 1,
+  weakenedHit: 0.75,
+  poisonedRestore: 0.75,
+  deafenedSpeed: 10,
+  drainPerTurn: 0.1,
+  fuelCost: 4,
+  drainHeals: 1 / 3,
+  ultimatePower: 12,
+  ultimateCost: 20,
+  /** A fight that is still going after this many rounds goes to whoever has more of their HP left. */
+  maxRounds: 30,
+  /** At most this share of the characters in play can have an immunity. One is always allowed. */
+  immuneShare: 0.1,
+
   /**
    * Guard = Durability / guardDivisor, plus the rank HP bonus when rankHpInGuard is on.
    * { guardDivisor: 1, rankHpInGuard: true } gives the original formula, in which two characters
