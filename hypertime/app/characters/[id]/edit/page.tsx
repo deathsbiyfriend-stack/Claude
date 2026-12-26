@@ -17,7 +17,7 @@ export default async function EditCharacterPage({ params }: PageProps<"/characte
   if (viewer.needsConfirm) redirect("/confirm");
   const c = z.uuid().safeParse(id).success ? await getCharacter(id, viewer) : null;
   if (!c?.mine) notFound();
-  const [ranks, data] = await Promise.all([getRanks(), characterFormData(viewer.id)]);
+  const [ranks, data] = await Promise.all([getRanks(), characterFormData(viewer.id, c.id)]);
 
   return (
     <div className="page pb-16">
@@ -27,6 +27,7 @@ export default async function EditCharacterPage({ params }: PageProps<"/characte
         pointCap={pointCap(ranks, c.stats.total)}
         defaults={{
           name: c.name,
+          kind: c.kind,
           alias: c.alias ?? "",
           species: c.species ?? "",
           factionId: c.membership?.factionId ?? null,

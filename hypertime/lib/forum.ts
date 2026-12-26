@@ -61,10 +61,10 @@ export async function createThread(
   viewer: Viewer,
   input: { title: string; category: string; content: string; characterId?: string | null; factionId?: string | null; themeSongUrl?: string | null },
 ) {
-  const board = getBoard(input.category);
+  const board = await getBoard(input.category);
   if (!board) throw new ApiError(422, "Choose a board.");
   const speaker = await assertSpeaker(viewer.id, input.characterId);
-  if (board.inCharacter && !speaker) throw new ApiError(422, `Threads in ${board.name} are in character. Choose who is speaking, or post in Plotting or the Lounge.`);
+  if (board.inCharacter && !speaker) throw new ApiError(422, `Threads in ${board.name} are in character. Choose who is speaking, or post on an out-of-character board.`);
   if (input.factionId && speaker?.membership?.factionId !== input.factionId) throw new ApiError(403, "Only members of that faction can start a faction thread.");
 
   const thread = await db.thread.create({

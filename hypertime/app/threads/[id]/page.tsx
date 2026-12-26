@@ -35,7 +35,7 @@ export default async function ThreadPage({ params }: PageProps<"/threads/[id]">)
   const thread = await loadThread((await params).id);
   if (!thread) notFound();
   const mod = isMod(viewer);
-  const board = getBoard(thread.category);
+  const board = await getBoard(thread.category);
 
   const [encounter, speakers, items] = await Promise.all([
     getOpenEncounter(thread.id),

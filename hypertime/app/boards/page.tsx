@@ -9,19 +9,27 @@ import { getViewer } from "@/lib/viewer";
 export const metadata: Metadata = { title: "Boards" };
 
 export default async function BoardsPage() {
+  const viewer = await getViewer();
   return (
     <div className="page pb-16">
       <PageHeader
         title="Boards"
         actions={
-          <Button asChild>
-            <Link href="/threads/new">Start a thread</Link>
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            {viewer?.role === "ADMIN" && (
+              <Button asChild variant="outline">
+                <Link href="/admin?tab=boards">Add or edit boards</Link>
+              </Button>
+            )}
+            <Button asChild>
+              <Link href="/threads/new">Start a thread</Link>
+            </Button>
+          </div>
         }
       >
-        Each board is a place. Post in character on Earth and beyond, or out of character in Plotting and the Lounge.
+        Most boards are places, where you post in character. The out-of-character ones are for plotting and everything else.
       </PageHeader>
-      <BoardList boards={await boardOverview(await getViewer())} />
+      <BoardList boards={await boardOverview(viewer)} />
     </div>
   );
 }

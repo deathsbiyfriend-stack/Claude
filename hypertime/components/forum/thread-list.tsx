@@ -1,12 +1,13 @@
 import { Lock, Pin, Swords } from "lucide-react";
 import Link from "next/link";
 import type { ThreadListItem } from "@/lib/forum";
-import { getBoard } from "@/lib/boards";
+import { listBoards } from "@/lib/boards";
 import { Portrait, UserAvatar } from "../avatar";
 import { StatusTag } from "../page-header";
 import { TimeAgo } from "../time-ago";
 
-export function ThreadList({ threads, showBoard }: { threads: ThreadListItem[]; showBoard?: boolean }) {
+export async function ThreadList({ threads, showBoard }: { threads: ThreadListItem[]; showBoard?: boolean }) {
+  const boards = showBoard ? new Map((await listBoards()).map((b) => [b.slug, b.name])) : null;
   return (
     <ul className="space-y-1.5">
       {threads.map((t) => {
@@ -27,7 +28,7 @@ export function ThreadList({ threads, showBoard }: { threads: ThreadListItem[]; 
               </div>
               <p className="mt-1 text-sm text-muted-foreground">
                 {speaker ? `${speaker.alias || speaker.name}, played by ${t.author.username}` : t.author.username}
-                {showBoard && ` in ${getBoard(t.category)?.name}`}
+                {boards && ` in ${boards.get(t.category) ?? t.category}`}
                 {t.faction && ` for the ${t.faction.name.replace(/^The /, "")}`}
               </p>
             </div>

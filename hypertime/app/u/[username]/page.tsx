@@ -8,16 +8,17 @@ import { Coin } from "@/components/coins";
 import { CosmeticPreview, toLoadout } from "@/components/cosmetics";
 import { EmptyState, StatusTag } from "@/components/page-header";
 import { BanButton, LiftBanButton } from "@/components/moderation/ban-tools";
+import { TakeDownBanner } from "@/components/moderation/banner-tools";
 import { ProfileSong } from "@/components/profile-song";
 import { RankBadge } from "@/components/rank-badge";
 import { BannerButton } from "@/components/shop/banner-button";
 import { StatStrip } from "@/components/stat-panels";
 import { TimeAgo } from "@/components/time-ago";
 import { Button } from "@/components/ui/button";
-import { ATTRIBUTE_KEYS } from "@/lib/attributes";
 import { banLength, whyNotBan } from "@/lib/ban-rules";
 import { getProfile } from "@/lib/profile";
-import { getViewer } from "@/lib/viewer";
+import { sharedScale } from "@/lib/stats";
+import { getViewer, isMod } from "@/lib/viewer";
 
 const load = cache(async (username: string) => getProfile(decodeURIComponent(username), await getViewer()));
 
@@ -34,7 +35,7 @@ export default async function ProfilePage({ params }: PageProps<"/u/[username]">
   const viewer = await getViewer();
   const canBan = viewer !== null && whyNotBan(viewer, user) === null;
   const past = user.pastBans > 0 && `Banned ${user.pastBans === 1 ? "once" : `${user.pastBans} times`} before.`;
-  const scale = Math.max(40, ...user.characters.flatMap((c) => (c.stats ? ATTRIBUTE_KEYS.map((k) => c.stats![k]) : [])));
+  const scale = sharedScale(user.characters.map((c) => c.stats));
   const joined = new Intl.DateTimeFormat("en", { month: "long", year: "numeric" }).format(user.createdAt);
 
   return (
@@ -70,6 +71,7 @@ export default async function ProfilePage({ params }: PageProps<"/u/[username]">
               <Link href="/settings">Edit profile</Link>
             </Button>
           )}
+          {isMod(viewer) && !user.mine && user.banner?.custom && <TakeDownBanner player={{ id: user.id, username: user.username }} />}
           {canBan && !user.ban && <BanButton player={{ id: user.id, username: user.username }} />}
         </div>
 
@@ -184,11 +186,12 @@ export default async function ProfilePage({ params }: PageProps<"/u/[username]">
                     <ul className="space-y-1.5">
                       {user.inventory.map((i) => {
                         const design = i.item.design as { art?: string; position?: string };
+                        const art = i.art ?? design.art;
                         return (
                           <li key={i.id} className="flex min-h-14 items-center gap-3 rounded-md bg-card px-3 py-2">
                             {i.item.cosmeticType === "BANNER" ? (
-                              <span className="relative h-10 w-16 shrink-0 overflow-hidden rounded-sm">
-                                <Image src={design.art!} alt="" fill sizes="64px" className="object-cover" style={{ objectPosition: design.position }} />
+                              <span className="relative h-10 w-16 shrink-0 overflow-hidden rounded-sm bg-well">
+                                {art && <Image src={art} alt="" fill sizes="64px" className="object-cover" style={{ objectPosition: design.position }} />}
                               </span>
                             ) : (
                               i.item.cosmeticType && (
@@ -198,7 +201,13 @@ export default async function ProfilePage({ params }: PageProps<"/u/[username]">
                               )
                             )}
                             <span className="min-w-0 flex-1 leading-tight font-semibold">{i.item.name}</span>
-                            {i.item.cosmeticType === "BANNER" ? <BannerButton itemId={i.itemId} name={i.item.name} equipped={i.equipped} /> : !i.item.cosmeticType && <span className="num font-bold">×{i.quantity}</span>}
+                            {i.item.cosmeticType === "BANNER" && !art ? (
+                              <Button asChild variant="outline">
+                                <Link href="/shop#banners">Add a picture</Link>
+                              </Button>
+                            ) : i.item.cosmeticType === "BANNER" ? (
+                              <BannerButton itemId={i.itemId} name={i.item.name} equipped={i.equipped} />
+                            ) : !i.item.cosmeticType && <span className="num font-bold">×{i.quantity}</span>}
                           </li>
                         );
                       })}

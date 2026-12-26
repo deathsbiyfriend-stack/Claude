@@ -1,12 +1,14 @@
 "use client";
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 import { Story } from "../story";
 import { Textarea } from "../ui/textarea";
+import { WritingTools } from "./writing-tools";
 
-/** A Markdown box with a preview that matches how the post will look. */
+/** A box to write in, with formatting buttons and a preview that matches how it will look. */
 export function WritingBox({ value, onChange, label, placeholder, rows = 8, error }: { value: string; onChange: (value: string) => void; label: string; placeholder?: string; rows?: number; error?: string }) {
   const id = useId();
+  const box = useRef<HTMLTextAreaElement>(null);
   const [preview, setPreview] = useState(false);
   const tab = "h-9 border-b-[3px] px-3 text-sm font-semibold outline-none focus-visible:ring-3 focus-visible:ring-ring/60";
   return (
@@ -29,10 +31,13 @@ export function WritingBox({ value, onChange, label, placeholder, rows = 8, erro
           {value.trim() ? <Story>{value}</Story> : <p className="text-muted-foreground">Nothing to preview yet.</p>}
         </div>
       ) : (
-        <Textarea id={id} value={value} onChange={(e) => onChange(e.target.value)} rows={rows} placeholder={placeholder} aria-invalid={Boolean(error)} aria-describedby={`${id}-note`} className="!field-sizing-fixed resize-y px-4 py-3 font-prose !text-[1.0625rem] leading-relaxed" />
+        <>
+          <WritingTools box={box} value={value} onChange={onChange} />
+          <Textarea ref={box} id={id} value={value} onChange={(e) => onChange(e.target.value)} rows={rows} placeholder={placeholder} aria-invalid={Boolean(error)} aria-describedby={`${id}-note`} className="!field-sizing-fixed resize-y rounded-t-none px-4 py-3 font-prose !text-[1.0625rem] leading-relaxed" />
+        </>
       )}
       <p id={`${id}-note`} className={cn("mt-1.5 text-sm", error ? "font-semibold text-destructive" : "text-muted-foreground")}>
-        {error ?? "Use *italics*, **bold** and > for quotes. @username lets a player know."}
+        {error ?? "Select some words, then press a button to style them. @username lets a player know."}
       </p>
     </div>
   );

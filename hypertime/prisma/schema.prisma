@@ -32,6 +32,14 @@ enum ItemType {
   ATTRIBUTE_UP
   COSMETIC
   CONSUMABLE
+  CANON_SLOT
+  OC_TOKEN
+}
+
+/// Someone from DC, or the player's own creation. Each has its own limit: see RULES.canonFree and canonMax.
+enum CharacterKind {
+  CANON
+  ORIGINAL
 }
 
 enum Attribute {
@@ -146,6 +154,7 @@ model Character {
   userId           String           @db.Uuid
   name             String
   alias            String?
+  kind             CharacterKind    @default(CANON)
   species          String?
   backstory        String           @db.Text
   portraitUrl      String?
@@ -237,6 +246,22 @@ model Faction {
   threads Thread[]
 
   @@map("factions")
+}
+
+/// A place to post. Threads point here by slug, so a board can be renamed without touching them.
+model Board {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  slug        String   @unique
+  name        String
+  about       String
+  art         String
+  section     String
+  inCharacter Boolean  @default(true)
+  order       Int
+  createdAt   DateTime @default(now())
+
+  @@index([order])
+  @@map("boards")
 }
 
 model FactionMember {
@@ -416,6 +441,8 @@ model Inventory {
   // Player-level equip, used by profile banners. Character slots live in CharacterCosmetic.
   equipped  Boolean  @default(false)
   quantity  Int      @default(1)
+  // The player's own picture, for the custom banner.
+  art       String?
   createdAt DateTime @default(now())
 
   user User     @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -459,7 +486,7 @@ model ModerationAction {
   moderatorId String   @db.Uuid
   targetType  String // CHARACTER | POST | THREAD | CODEX | USER
   targetId    String   @db.Uuid
-  action      String // APPROVE | DENY | RELEASE_COMMENT | HIDE_COMMENT | LOCK | UNLOCK | PIN | UNPIN | END_FIGHT | BAN | UNBAN | RESET_LINK
+  action      String // APPROVE | DENY | RELEASE_COMMENT | HIDE_COMMENT | LOCK | UNLOCK | PIN | UNPIN | END_FIGHT | BAN | UNBAN | RESET_LINK | SET_STATS | REMOVE_BANNER
   comment     String?
   createdAt   DateTime @default(now())
 

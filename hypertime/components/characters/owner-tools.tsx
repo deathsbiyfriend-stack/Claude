@@ -45,7 +45,7 @@ export function FactionPicker({ characterId, factions, current }: { characterId:
   );
 }
 
-export function WithdrawButton({ characterId, name }: { characterId: string; name: string }) {
+export function WithdrawButton({ characterId, name, original }: { characterId: string; name: string; original: boolean }) {
   const router = useRouter();
   const { run, pending, error } = useRequest();
   return (
@@ -55,7 +55,7 @@ export function WithdrawButton({ characterId, name }: { characterId: string; nam
       </DialogTrigger>
       <DialogContent>
         <DialogTitle className="text-2xl">Delete {name}?</DialogTitle>
-        <DialogDescription>The sheet and its review are removed. This cannot be undone.</DialogDescription>
+        <DialogDescription>The sheet and its review are removed. This cannot be undone. {original ? "If they were never approved, you get your OC token back." : "It frees up a canon slot."}</DialogDescription>
         <FormError>{error}</FormError>
         <div className="flex flex-wrap gap-2">
           <Button

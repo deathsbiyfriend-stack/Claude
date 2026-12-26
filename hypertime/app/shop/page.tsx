@@ -1,4 +1,4 @@
-import { Clapperboard, FlaskConical, HeartPulse } from "lucide-react";
+import { Clapperboard, FlaskConical, HeartPulse, ImagePlus, PenLine, UserPlus } from "lucide-react";
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
@@ -11,21 +11,25 @@ import { PageHeader } from "@/components/page-header";
 import { RankInsignia } from "@/components/rank-badge";
 import { BannerButton } from "@/components/shop/banner-button";
 import { BuyButton } from "@/components/shop/buy-button";
+import { CustomBanner } from "@/components/shop/custom-banner";
 import { TrainingButton } from "@/components/shop/training-dialog";
 import { Wardrobe } from "@/components/shop/wardrobe";
 import { Button } from "@/components/ui/button";
 import { pickStats } from "@/lib/attributes";
+import { allowance } from "@/lib/characters";
 import { db } from "@/lib/db";
 import { MILESTONE_REPLIES, REWARDS } from "@/lib/economy";
+import { RULES } from "@/lib/rules";
 import { getViewer } from "@/lib/viewer";
 
 export const metadata: Metadata = { title: "Shop" };
 
 export default async function ShopPage() {
   const viewer = await getViewer();
-  const [items, held, characters] = await Promise.all([
+  const [items, held, allowed, characters] = await Promise.all([
     db.shopItem.findMany({ where: { available: true }, orderBy: [{ cost: "asc" }, { name: "asc" }] }),
-    viewer ? db.inventory.findMany({ where: { userId: viewer.id }, select: { itemId: true, quantity: true, equipped: true } }) : [],
+    viewer ? db.inventory.findMany({ where: { userId: viewer.id }, select: { itemId: true, quantity: true, equipped: true, art: true } }) : [],
+    viewer ? allowance(db, viewer.id) : null,
     viewer
       ? db.character.findMany({ where: { userId: viewer.id, approved: true, stats: { isNot: null } }, orderBy: { stats: { total: "desc" } }, include: { stats: true, cosmetics: { select: { type: true, item: { select: { design: true } } } }, combatants: { where: { encounter: { status: "ACTIVE" } }, take: 1, select: { id: true } } } })
       : [],
@@ -33,7 +37,10 @@ export default async function ShopPage() {
   const mine = new Map(held.map((h) => [h.itemId, h]));
   const token = items.find((i) => i.type === "RANK_UP");
   const tokens = token ? (mine.get(token.id)?.quantity ?? 0) : 0;
-  const banners = items.filter((i) => i.cosmeticType === "BANNER");
+  const custom = items.find((i) => i.sku === "custom-banner");
+  const banners = items.filter((i) => i.cosmeticType === "BANNER" && i !== custom);
+  const canonSlot = items.find((i) => i.type === "CANON_SLOT");
+  const ocToken = items.find((i) => i.type === "OC_TOKEN");
   const signIn = (
     <Button asChild variant="gold">
       <Link href="/login?next=/shop">Sign in to buy</Link>
@@ -57,13 +64,33 @@ export default async function ShopPage() {
         Coins come from playing: {REWARDS.characterApproved} for an approved character, {REWARDS.postApproved} for each approved post, {REWARDS.threadMilestone} when a thread you started reaches {MILESTONE_REPLIES} replies.
       </PageHeader>
 
+      {(canonSlot || ocToken) && (
+        <section aria-labelledby="characters" className="mb-16">
+          <h2 id="characters" className="mb-4 text-3xl">
+            Characters
+          </h2>
+          <ul className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+            {canonSlot && (
+              <Ware icon={ICONS[canonSlot.sku]} name={canonSlot.name} description={canonSlot.description} note={allowed && `Using ${allowed.canon} of ${allowed.slots}`}>
+                {!viewer ? signIn : allowed!.slots >= RULES.canonMax ? <p className="font-semibold text-muted-foreground">You have every slot.</p> : <BuyButton item={canonSlot} coins={viewer.coins} />}
+              </Ware>
+            )}
+            {ocToken && (
+              <Ware icon={ICONS[ocToken.sku]} name={ocToken.name} description={ocToken.description} note={allowed && allowed.tokens > 0 ? `You have ${allowed.tokens}` : null}>
+                {!viewer ? signIn : <BuyButton item={ocToken} coins={viewer.coins} />}
+              </Ware>
+            )}
+          </ul>
+        </section>
+      )}
+
       <section aria-labelledby="power">
         <h2 id="power" className="mb-4 text-3xl">
           Power
         </h2>
         <ul className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
           {items
-            .filter((i) => i.type !== "COSMETIC")
+            .filter((i) => !["COSMETIC", "CANON_SLOT", "OC_TOKEN"].includes(i.type))
             .map((i) => {
               const quantity = mine.get(i.id)?.quantity ?? 0;
               return (
@@ -105,10 +132,24 @@ export default async function ShopPage() {
         />
       </section>
 
-      <section aria-labelledby="banners" className="mt-16">
+      <section aria-labelledby="banners" className="mt-16 scroll-mt-24">
         <h2 id="banners" className="mb-4 text-3xl">
           Profile banners
         </h2>
+        {custom && (
+          <div className="mb-8 rounded-md bg-card p-5">
+            <div className="flex gap-4">
+              <span className="flex w-12 shrink-0 justify-center pt-1 text-gold-ink" aria-hidden>
+                <ImagePlus className="size-9" />
+              </span>
+              <div className="min-w-0 flex-1">
+                <h3 className="text-2xl">{custom.name}</h3>
+                <p className="mt-1 mb-4 text-muted-foreground">{custom.description}</p>
+                {!viewer ? signIn : mine.has(custom.id) ? <CustomBanner itemId={custom.id} name={custom.name} art={mine.get(custom.id)!.art} equipped={mine.get(custom.id)!.equipped} /> : <BuyButton item={custom} coins={viewer.coins} />}
+              </div>
+            </div>
+          </div>
+        )}
         <ul className="grid grid-cols-1 gap-x-4 gap-y-7 md:grid-cols-2">
           {banners.map((b) => {
             const design = b.design as { art: string; position?: string };
@@ -135,6 +176,8 @@ export default async function ShopPage() {
 }
 
 const ICONS: Record<string, ReactNode> = {
+  "canon-slot": <UserPlus className="size-9" />,
+  "oc-token": <PenLine className="size-9" />,
   "rank-token": <RankInsignia order={4} className="h-9 w-11" />,
   "attribute-5": <Clapperboard className="size-9" />,
   "health-pack": <HeartPulse className="size-9" />,

@@ -49,6 +49,9 @@ Register on the site, then run `npm run make-admin -- you@example.com`. After th
 | `lib/email.ts` | Sends through Brevo’s web API |
 | `lib/moderation.ts` | Every review decision. Each writes a `ModerationAction` row |
 | `lib/economy.ts` | Coins, purchases and rank tokens, inside transactions |
+| `lib/characters.ts` | Sheets, canon slots, OC tokens, and attributes set by an admin |
+| `lib/ink.ts`, `lib/writing.ts` | Coloured text, and what the buttons above the writing box do |
+| `lib/uploads.ts` | Shrinks and stores pictures, up to a total size |
 | `lib/codex.ts`, `lib/wikitext.ts` | DC Database search, import and clean-up |
 | `scripts/start.ts` | What a host runs: tables, first-time content, then the server |
 | `lib/jobs.ts` | Runs every 15 minutes: locks threads with no replies after 7 days, flags posts waiting over 48 hours |
@@ -64,7 +67,14 @@ The forum's name and tagline are in `lib/site.ts`.
 - **Moves count at once, words wait for review.** Holding the numbers for a moderator would stall every fight.
 - **Editing sends work back to the queue.** Moderators see what changed, and cannot review their own work. Admins can.
 
-Ranks, shop stock, announcements and factions are edited at `/admin`.
+- **Two canon characters each, four at most.** The other two slots are bought in the shop. Original characters have no limit, and each application spends one OC token. The token comes back if the character is deleted before it was ever approved. The limits are in `lib/rules.ts` and the prices are in the shop tab. They apply to staff as well.
+- **Admins can set any attributes.** The button is on every character's page. It skips the point cap and the queue, tells the player, and is written to the moderation log.
+
+Boards, factions, ranks, shop stock and announcements are edited at `/admin`. A board or faction can only be deleted while nothing is in it.
+
+## Writing
+
+Posts are Markdown, with buttons for people who would rather not type it. Two things are added to it: `[u]underline[/u]` and `[color=#3355ff]colour[/color]`. Colours keep their hue but are made lighter or darker to stay readable on each theme. Only pictures uploaded here are shown in posts. Links to pictures elsewhere stay links, so another site cannot track or swap them.
 
 ## Ask the Codex
 
@@ -89,11 +99,12 @@ Railway builds the forum with its own builder, Railpack, using `railpack.json`. 
 | `AUTH_URL` | The public address, such as `https://example.com`, with no slash at the end. Not needed on a railway.app address |
 | `AUTH_TRUST_HOST` | `true` |
 | `BREVO_API_KEY`, `EMAIL_FROM` | Optional. See Accounts above |
+| `PICTURE_LIMIT_MB` | Optional. The most space uploaded pictures may take up, 250 if unset. Raise it on a plan with a bigger disk |
 | `ADMIN_EMAIL` | Your email. The account that registers with it becomes an admin, so register before you share the link |
 
 - **Use a host that runs a long-lived container**, such as Railway, Fly or a VPS. Serverless hosts such as Vercel cannot run the custom server that live updates need.
 - **Run one instance.** Live updates and rate limits are held in memory. To run several, add the Socket.io Redis adapter and a shared rate limiter first.
-- **Back up the database.** Uploaded portraits are stored in it too, unless you set `UPLOAD_DIR` to a folder on a persistent volume.
+- **Back up the database.** Uploaded pictures are stored in it too, unless you set `UPLOAD_DIR` to a folder on a persistent volume.
 - To run it without Docker: `npm ci`, `npm run build`, `npm run db:deploy`, `npm run db:seed`, then `npm start`.
 
 ## Checks

@@ -6,6 +6,7 @@ import { z } from "zod";
 import { Portrait } from "@/components/avatar";
 import { LoadoutEditor, type Wearable } from "@/components/characters/loadout";
 import { FactionPicker, WithdrawButton } from "@/components/characters/owner-tools";
+import { SetAttributes } from "@/components/characters/set-attributes";
 import { RankUpCard } from "@/components/characters/rank-up";
 import { Figure, toLoadout } from "@/components/cosmetics";
 import { ReviewCharacter } from "@/components/moderation/review-character";
@@ -16,7 +17,7 @@ import { Story } from "@/components/story";
 import { TimeAgo } from "@/components/time-ago";
 import { Button } from "@/components/ui/button";
 import { abilityEffect } from "@/lib/ability-text";
-import { ATTRIBUTE_KEYS, toAttributeKey } from "@/lib/attributes";
+import { ATTRIBUTE_KEYS, pickStats, toAttributeKey } from "@/lib/attributes";
 import { getCharacter } from "@/lib/characters";
 import { db } from "@/lib/db";
 import { getViewer, isMod } from "@/lib/viewer";
@@ -71,18 +72,22 @@ export default async function CharacterPage({ params }: PageProps<"/characters/[
                 <h1 className="display text-5xl [overflow-wrap:anywhere] sm:text-7xl">{display}</h1>
                 <p className="mt-2 text-lg text-muted-foreground">
                   {[c.alias && c.name, c.species].filter(Boolean).join(", ")}
-                  {(c.alias || c.species) && ". "}Played by{" "}
+                  {(c.alias || c.species) && ". "}
+                  {c.kind === "ORIGINAL" && "Original character. "}Played by{" "}
                   <Link href={`/u/${c.user.username}`} className="font-semibold text-foreground hover:underline">
                     {c.user.username}
                   </Link>
                   .
                 </p>
               </div>
-              {c.mine && (
-                <Button asChild variant="outline">
-                  <Link href={`/characters/${c.id}/edit`}>{c.moderationStatus === "DENIED" ? "Make changes" : "Edit sheet"}</Link>
-                </Button>
-              )}
+              <div className="flex flex-wrap gap-2">
+                {viewer?.role === "ADMIN" && <SetAttributes character={{ id: c.id, name: display, stats: pickStats(c.stats), fighting: c.fighting }} />}
+                {c.mine && (
+                  <Button asChild variant="outline">
+                    <Link href={`/characters/${c.id}/edit`}>{c.moderationStatus === "DENIED" ? "Make changes" : "Edit sheet"}</Link>
+                  </Button>
+                )}
+              </div>
             </div>
             <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2.5">
               <span className="hidden items-center gap-2 md:flex">
@@ -210,7 +215,7 @@ export default async function CharacterPage({ params }: PageProps<"/characters/[
               </ul>
             </section>
           )}
-          {c.mine && !c.approved && <WithdrawButton characterId={c.id} name={display} />}
+          {c.mine && !c.approved && <WithdrawButton characterId={c.id} name={display} original={c.kind === "ORIGINAL"} />}
         </aside>
       </div>
     </>

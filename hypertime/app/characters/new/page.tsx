@@ -17,7 +17,7 @@ export default async function NewCharacterPage() {
   return (
     <div className="page pb-16">
       <PageHeader title="Create a character" />
-      <CharacterForm defaults={EMPTY_CHARACTER} pointCap={pointCap(ranks)} {...data} />
+      <CharacterForm defaults={{ ...EMPTY_CHARACTER, kind: data.allowed.canon < data.allowed.slots ? "CANON" : "ORIGINAL" }} pointCap={pointCap(ranks)} {...data} />
     </div>
   );
 }

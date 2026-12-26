@@ -51,6 +51,16 @@ export function attributeCeiling(pointCap: number): number {
   return Math.floor(pointCap * RULES.attributeMaxShare);
 }
 
+/**
+ * What fills a bar completely when several characters are shown together. One character far above the
+ * rest, such as one an admin made unbeatable, fills theirs instead of flattening everyone else's.
+ */
+export function sharedScale(sheets: (StatBlock | null)[]): number {
+  const best = sheets.flatMap((s) => (s ? [Math.max(...ATTRIBUTE_KEYS.map((k) => s[k]))] : [])).sort((a, b) => a - b);
+  const middle = best[Math.floor((best.length - 1) / 2)] ?? 0;
+  return Math.max(40, Math.min(best.at(-1) ?? 0, middle * 2.5));
+}
+
 /** Passives do not raise HP. They already thicken guard, and counting them twice made tanks unbeatable. */
 export function maxHp(stats: StatBlock, rank: Rank): number {
   return stats.durability * RULES.hpPerDurability + rank.hpBonus;

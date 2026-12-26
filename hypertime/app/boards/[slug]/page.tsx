@@ -10,12 +10,12 @@ import { listThreads } from "@/lib/forum";
 import { getViewer } from "@/lib/viewer";
 
 export async function generateMetadata({ params }: PageProps<"/boards/[slug]">): Promise<Metadata> {
-  const board = getBoard((await params).slug);
+  const board = await getBoard((await params).slug);
   return board ? { title: board.name, description: board.about } : {};
 }
 
 export default async function BoardPage({ params, searchParams }: PageProps<"/boards/[slug]">) {
-  const board = getBoard((await params).slug);
+  const board = await getBoard((await params).slug);
   if (!board) notFound();
   const page = Math.max(1, Math.trunc(Number((await searchParams).page)) || 1);
   const { threads, pages, total } = await listThreads(await getViewer(), { category: board.slug, page });

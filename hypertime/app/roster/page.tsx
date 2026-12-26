@@ -8,10 +8,10 @@ import { RankBadge } from "@/components/rank-badge";
 import { StatStrip } from "@/components/stat-panels";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { ATTRIBUTE_KEYS } from "@/lib/attributes";
 import { listRoster } from "@/lib/characters";
 import { db } from "@/lib/db";
 import { getRanks } from "@/lib/economy";
+import { sharedScale } from "@/lib/stats";
 
 export const metadata: Metadata = { title: "Roster" };
 
@@ -23,7 +23,7 @@ export default async function RosterPage({ searchParams }: PageProps<"/roster">)
   const filter = { q: one(params.q), faction: one(params.faction), rank: one(params.rank) };
   const [characters, factions, ranks] = await Promise.all([listRoster(filter), db.faction.findMany({ orderBy: { name: "asc" }, select: { slug: true, name: true } }), getRanks()]);
   const filtered = Boolean(filter.q || filter.faction || filter.rank);
-  const scale = Math.max(40, ...characters.flatMap((c) => (c.stats ? ATTRIBUTE_KEYS.map((k) => c.stats![k]) : [])));
+  const scale = sharedScale(characters.map((c) => c.stats));
 
   return (
     <div className="page pb-16">
@@ -92,7 +92,7 @@ export default async function RosterPage({ searchParams }: PageProps<"/roster">)
                   <span className="hidden w-36 sm:block">
                     <RankBadge rank={c.stats.rank} />
                   </span>
-                  <span className="num w-12 text-right text-2xl font-extrabold sm:text-3xl">{c.stats.total}</span>
+                  <span className="num w-12 text-right text-2xl font-extrabold sm:w-18 sm:text-3xl">{c.stats.total}</span>
                 </>
               )}
             </li>

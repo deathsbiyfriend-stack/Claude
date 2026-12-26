@@ -1,13 +1,25 @@
 import { z } from "zod";
 
+const theme = z.enum(["dark", "light"]);
+const animationLevel = z.enum(["full", "reduced"]);
+export const MAX_COLORS = 12;
+/** Text colours this player keeps for their posts, newest first. */
+const colors = z.array(z.string().regex(/^#[0-9a-f]{6}$/)).max(MAX_COLORS, `You can keep ${MAX_COLORS} colours. Remove one first.`);
+
 export const settingsSchema = z.object({
-  theme: z.enum(["dark", "light"]).default("dark"),
+  theme: theme.default("dark"),
   musicAutoplay: z.boolean().default(true),
   notifications: z
     .object({ modApproval: z.boolean().default(true), mentions: z.boolean().default(true) })
     .default({ modApproval: true, mentions: true }),
-  animationLevel: z.enum(["full", "reduced"]).default("full"),
+  animationLevel: animationLevel.default("full"),
+  colors: colors.default([]),
 });
+
+/** A change to some of them. Without the defaults above, which would put back every setting left out. */
+export const settingsPatchSchema = z
+  .object({ theme, musicAutoplay: z.boolean(), notifications: z.object({ modApproval: z.boolean(), mentions: z.boolean() }), animationLevel, colors })
+  .partial();
 
 export type Settings = z.infer<typeof settingsSchema>;
 export const DEFAULT_SETTINGS: Settings = settingsSchema.parse({});

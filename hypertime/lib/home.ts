@@ -1,4 +1,4 @@
-import { BOARDS } from "./boards";
+import { listBoards } from "./boards";
 import { db } from "./db";
 import { visibleThreads } from "./forum";
 import type { Viewer } from "./roles";
@@ -6,11 +6,12 @@ import type { Viewer } from "./roles";
 /** Thread counts and the latest activity for each board, as this viewer may see them. */
 export async function boardOverview(viewer: Viewer | null) {
   const where = visibleThreads(viewer);
-  const [counts, latest] = await Promise.all([
+  const [boards, counts, latest] = await Promise.all([
+    listBoards(),
     db.thread.groupBy({ by: ["category"], where, _count: { _all: true } }),
     db.thread.findMany({ where, distinct: ["category"], orderBy: { lastPostAt: "desc" }, select: { id: true, title: true, category: true, lastPostAt: true } }),
   ]);
-  return BOARDS.map((board) => ({
+  return boards.map((board) => ({
     ...board,
     threads: counts.find((c) => c.category === board.slug)?._count._all ?? 0,
     latest: latest.find((t) => t.category === board.slug) ?? null,

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { PageHeader } from "@/components/page-header";
-import { getBoard } from "@/lib/boards";
+import { listBoards } from "@/lib/boards";
 import { db } from "@/lib/db";
 import { getViewer } from "@/lib/viewer";
 import { ThreadForm } from "./thread-form";
@@ -19,12 +19,14 @@ export default async function NewThreadPage({ searchParams }: PageProps<"/thread
     select: { id: true, name: true, alias: true, portraitUrl: true, membership: { select: { faction: { select: { id: true, name: true } } } } },
   });
   const speakers = characters.map(({ membership, ...c }) => ({ ...c, faction: membership?.faction ?? null }));
-  const chosen = typeof board === "string" ? getBoard(board)?.slug : undefined;
+  const boards = await listBoards();
+  // Straight to a place they can post: in character once they have someone to post as.
+  const start = boards.find((b) => b.slug === board) ?? boards.find((b) => b.inCharacter === speakers.length > 0) ?? boards[0];
 
   return (
     <div className="page max-w-5xl pb-16">
       <PageHeader title="Start a thread" />
-      <ThreadForm speakers={speakers} initialBoard={chosen ?? (speakers.length > 0 ? "metropolis" : "plotting")} initialFaction={typeof faction === "string" ? faction : null} />
+      <ThreadForm speakers={speakers} boards={boards} initialBoard={start?.slug ?? ""} initialFaction={typeof faction === "string" ? faction : null} />
     </div>
   );
 }

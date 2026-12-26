@@ -2,14 +2,15 @@ import { ApiError } from "./api";
 import { pickStats, type StatBlock } from "./attributes";
 import { toAbilitySpecs } from "./combat";
 import { db, type Tx } from "./db";
-import { getRanks } from "./economy";
-import { queueChanged } from "./notify";
+import { getRanks, saveStats } from "./economy";
+import { notify, queueChanged } from "./notify";
 import { isMod, type Viewer } from "./roles";
+import { RULES } from "./rules";
 import type { characterSchema } from "./schemas";
 import { attributeCeiling, calculateTotal, getNextRank, getRank, maxEnergy, maxHp, type Rank } from "./stats";
 import type { z } from "zod";
 import { ATTRIBUTE_KEYS, ATTRIBUTES } from "./attributes";
-import type { Attribute } from "../generated/prisma/enums";
+import type { Attribute, CharacterKind } from "../generated/prisma/enums";
 import type { Prisma } from "../generated/prisma/client";
 
 type CharacterData = z.output<typeof characterSchema>;
@@ -118,15 +119,49 @@ async function ownedCosmetics(tx: Tx, userId: string, itemIds: string[]) {
   return held.map((h) => ({ itemId: h.itemId, type: h.item.cosmeticType! }));
 }
 
+/** How many canon characters this player may have, how many they do, and what they can spend on an original one. */
+export async function allowance(tx: Tx | typeof db, userId: string, exceptId?: string) {
+  const [canon, held] = await Promise.all([
+    tx.character.count({ where: { userId, kind: "CANON", id: { not: exceptId } } }),
+    tx.inventory.findMany({ where: { userId, item: { type: { in: ["CANON_SLOT", "OC_TOKEN"] } } }, select: { quantity: true, item: { select: { type: true } } } }),
+  ]);
+  const count = (type: string) => held.filter((h) => h.item.type === type).reduce((sum, h) => sum + h.quantity, 0);
+  return { canon, slots: Math.min(RULES.canonMax, RULES.canonFree + count("CANON_SLOT")), tokens: count("OC_TOKEN") };
+}
+export type Allowance = Awaited<ReturnType<typeof allowance>>;
+
+/** Takes a canon slot or spends an OC token, or explains why not. */
+async function claimKind(tx: Tx, userId: string, kind: CharacterKind, exceptId?: string) {
+  // One at a time per player, so two tabs cannot share the last slot.
+  await tx.$queryRaw`SELECT 1 FROM users WHERE id = ${userId}::uuid FOR UPDATE`;
+  if (kind === "CANON") {
+    const { canon, slots } = await allowance(tx, userId, exceptId);
+    if (canon < slots) return;
+    const more = slots < RULES.canonMax ? "Buy another slot in the shop, or make an original character." : "That is the most anyone can have. You can still make original characters.";
+    throw new ApiError(409, `You have room for ${slots} canon characters and you already have ${canon}. ${more}`);
+  }
+  const { count } = await tx.inventory.updateMany({ where: { userId, quantity: { gte: 1 }, item: { type: "OC_TOKEN" } }, data: { quantity: { decrement: 1 } } });
+  if (count === 0) throw new ApiError(409, "An original character costs one OC token. You can buy one in the shop.");
+}
+
+/** A token is only used up once a character has been approved. Until then, giving up the application returns it. */
+async function returnToken(tx: Tx, userId: string, characterId: string) {
+  if (await tx.coinTransaction.findUnique({ where: { dedupeKey: `character:${characterId}:approved` } })) return;
+  await tx.inventory.updateMany({ where: { userId, item: { type: "OC_TOKEN" } }, data: { quantity: { increment: 1 } } });
+}
+
 export async function createCharacter(viewer: Viewer, input: CharacterData) {
+  const kind = input.kind ?? "CANON";
   const created = await db.$transaction(async (tx) => {
     const ranks = await getRanks(tx);
     const total = checkStats(input.stats, pointCap(ranks));
     const waiting = await tx.character.count({ where: { userId: viewer.id, moderationStatus: "PENDING" } });
     if (waiting >= 3) throw new ApiError(409, "You already have three characters waiting for review. Give the moderators a chance to catch up.");
+    await claimKind(tx, viewer.id, kind);
     return tx.character.create({
       data: {
         userId: viewer.id,
+        kind,
         name: input.name,
         alias: input.alias,
         species: input.species,
@@ -151,6 +186,11 @@ export async function updateCharacter(viewer: Viewer, id: string, input: Charact
     if (current.combatants.length > 0) throw new ApiError(409, `${current.name} is in a fight. Finish it before changing the sheet.`);
     const ranks = await getRanks(tx);
     const total = checkStats(input.stats, pointCap(ranks, current.stats.total), pickStats(current.stats));
+    const kind = input.kind ?? current.kind;
+    if (kind !== current.kind) {
+      await claimKind(tx, viewer.id, kind, id);
+      if (current.kind === "ORIGINAL") await returnToken(tx, viewer.id, id);
+    }
 
     await tx.ability.deleteMany({ where: { characterId: id } });
     await tx.characterCosmetic.deleteMany({ where: { characterId: id } });
@@ -159,6 +199,7 @@ export async function updateCharacter(viewer: Viewer, id: string, input: Charact
     await tx.character.update({
       where: { id },
       data: {
+        kind,
         name: input.name,
         alias: input.alias ?? null,
         species: input.species ?? null,
@@ -183,8 +224,28 @@ export async function withdrawCharacter(viewer: Viewer, id: string) {
   const character = await db.character.findUnique({ where: { id }, include: { _count: { select: { posts: true, combatants: true } } } });
   if (!character || character.userId !== viewer.id) throw new ApiError(404, "That character does not exist.");
   if (character._count.posts > 0 || character._count.combatants > 0) throw new ApiError(409, `${character.name} has already appeared in threads, so they cannot be deleted.`);
-  await db.character.delete({ where: { id } });
+  await db.$transaction(async (tx) => {
+    // Deleted first: of two clicks at once, only one gets this far and returns the token.
+    await tx.character.delete({ where: { id } });
+    if (character.kind === "ORIGINAL") await returnToken(tx, viewer.id, id);
+  });
   queueChanged();
+}
+
+/** Admins only. Sets the attributes to anything they like: no point cap, no ceiling, no review. */
+export async function setAttributes(viewer: Viewer, id: string, stats: StatBlock) {
+  const { character, saved } = await db.$transaction(async (tx) => {
+    const character = await tx.character.findUnique({ where: { id }, include: { stats: true, combatants: { where: { encounter: { status: "ACTIVE" } }, take: 1 } } });
+    if (!character?.stats) throw new ApiError(404, "That character does not exist.");
+    if (character.combatants.length > 0) throw new ApiError(409, `${character.name} is in a fight. Finish it, or end it from the thread, before changing the attributes.`);
+    const saved = await saveStats(tx, id, stats, await getRanks(tx));
+    const before = pickStats(character.stats);
+    const changes = ATTRIBUTE_KEYS.filter((k) => before[k] !== stats[k]).map((k) => `${ATTRIBUTES[k].label} ${before[k]} to ${stats[k]}`);
+    await tx.moderationAction.create({ data: { moderatorId: viewer.id, targetType: "CHARACTER", targetId: id, action: "SET_STATS", comment: changes.join(", ") || "No change" } });
+    return { character, saved };
+  });
+  if (character.userId !== viewer.id) await notify(character.userId, { type: "MODERATION", title: `${character.name}’s attributes were changed`, body: `${viewer.username} set them to ${saved.total} points in all.`, href: `/characters/${id}` });
+  return { total: saved.total, rank: saved.rank };
 }
 
 export async function equipCosmetic(viewer: Viewer, characterId: string, itemId: string, equipped: boolean) {
@@ -209,14 +270,16 @@ export async function setFaction(viewer: Viewer, characterId: string, factionId:
   ]);
 }
 
-/** The choices the character form offers: cosmetics this player owns, and every faction. */
-export async function characterFormData(userId: string) {
-  const [inventory, factions] = await Promise.all([
+/** The choices the character form offers: canon slots and OC tokens, cosmetics this player owns, and every faction. */
+export async function characterFormData(userId: string, characterId?: string) {
+  const [allowed, inventory, factions] = await Promise.all([
+    allowance(db, userId, characterId),
     db.inventory.findMany({ where: { userId, item: { cosmeticType: { in: ["OUTFIT", "EMBLEM", "WEAPON"] } } }, include: { item: true }, orderBy: { createdAt: "asc" } }),
     db.faction.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true, motto: true } }),
   ]);
   return {
     owned: inventory.map((i) => ({ id: i.itemId, name: i.item.name, type: i.item.cosmeticType as "OUTFIT" | "EMBLEM" | "WEAPON", design: i.item.design as Record<string, string> })),
     factions,
+    allowed,
   };
 }

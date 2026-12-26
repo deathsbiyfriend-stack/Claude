@@ -9,6 +9,7 @@ import { toast } from "sonner";
 import type { z } from "zod";
 import { ABILITY_TYPES, abilityEffect, type AbilityKind } from "@/lib/ability-text";
 import { ATTRIBUTE_KEYS, ATTRIBUTE_LIST, ATTRIBUTES, type AttributeKey, type StatBlock } from "@/lib/attributes";
+import type { Allowance } from "@/lib/characters";
 import { api, ClientError, errorMessage } from "@/lib/client";
 import { RULES } from "@/lib/rules";
 import { EMPTY_CHARACTER } from "@/lib/character-defaults";
@@ -27,10 +28,11 @@ import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { Textarea } from "../ui/textarea";
 import { LoadoutEditor, type Wearable } from "./loadout";
+import { KindPicker, whyNot } from "./kind-picker";
 
 type Output = z.output<typeof characterSchema>;
 const STEPS: { title: string; fields: FieldPath<CharacterInput>[] }[] = [
-  { title: "Identity", fields: ["name", "alias", "species", "factionId", "backstory", "portraitUrl"] },
+  { title: "Identity", fields: ["kind", "name", "alias", "species", "factionId", "backstory", "portraitUrl"] },
   { title: "Stats", fields: ["stats"] },
   { title: "Abilities", fields: ["abilities"] },
   { title: "Loadout", fields: ["cosmetics"] },
@@ -48,7 +50,7 @@ const BUILDS: { name: string; shape: StatBlock }[] = [
 
 const DRAFT_KEY = "draft:character";
 
-export function CharacterForm({ characterId, defaults, pointCap, owned, factions }: { characterId?: string; defaults: CharacterInput; pointCap: number; owned: Wearable[]; factions: { id: string; name: string; motto: string }[] }) {
+export function CharacterForm({ characterId, defaults, pointCap, owned, factions, allowed }: { characterId?: string; defaults: CharacterInput; pointCap: number; owned: Wearable[]; factions: { id: string; name: string; motto: string }[]; allowed: Allowance }) {
   const router = useRouter();
   const [step, setStep] = useState(0);
   const [reached, setReached] = useState(characterId ? STEPS.length - 1 : 0);
@@ -78,6 +80,9 @@ export function CharacterForm({ characterId, defaults, pointCap, owned, factions
     setReached((r) => Math.max(r, next));
     top.current?.scrollIntoView({ block: "start" });
   };
+  const kind = useWatch({ control, name: "kind" }) ?? "CANON";
+  // An application already sent in has its place, whatever they have left now.
+  const blocked = characterId && kind === defaults.kind ? null : whyNot(kind, allowed);
   const overCap = calculateTotal(useWatch({ control, name: "stats" })) > pointCap;
 
   const submit = handleSubmit(
@@ -86,7 +91,7 @@ export function CharacterForm({ characterId, defaults, pointCap, owned, factions
       try {
         const { id } = await api<{ id: string }>(characterId ? `/api/characters/${characterId}` : "/api/characters", { method: characterId ? "PATCH" : "POST", json: value });
         if (!characterId) localStorage.removeItem(DRAFT_KEY);
-        toast.success(`${value.alias || value.name} is with the moderators`, { description: "You will be told as soon as they have looked." });
+        toast.success(`${value.alias || value.name} is with the moderators`, { description: !characterId && value.kind === "ORIGINAL" ? "One OC token spent. You will be told as soon as they have looked." : "You will be told as soon as they have looked." });
         router.push(`/characters/${id}`);
         router.refresh();
       } catch (e) {
@@ -130,7 +135,12 @@ export function CharacterForm({ characterId, defaults, pointCap, owned, factions
       <form onSubmit={submit} noValidate>
         <AnimatePresence mode="wait" initial={false}>
           <motion.div key={step} initial={{ opacity: 0, x: 24 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -24 }} transition={{ duration: 0.18 }}>
-            {step === 0 && <Identity register={register} control={control} setValue={setValue} errors={errors} factions={factions} />}
+            {step === 0 && (
+              <div className="space-y-8">
+                <KindPicker value={kind} onChange={(next) => setValue("kind", next, { shouldDirty: true })} allowed={allowed} blocked={blocked} current={characterId ? defaults.kind : undefined} />
+                <Identity register={register} control={control} setValue={setValue} errors={errors} factions={factions} />
+              </div>
+            )}
             {step === 1 && <Stats control={control} setValue={setValue} errors={errors} pointCap={pointCap} />}
             {step === 2 && <Abilities register={register} control={control} setValue={setValue} errors={errors} />}
             {step === 3 && <Look owned={owned} selected={getValues("cosmetics") ?? []} onChange={(ids) => setValue("cosmetics", ids, { shouldDirty: true })} />}
@@ -139,7 +149,7 @@ export function CharacterForm({ characterId, defaults, pointCap, owned, factions
         </AnimatePresence>
 
         <div className="mt-10 space-y-4 border-t pt-6">
-          <FormError>{serverError}</FormError>
+          <FormError>{serverError ?? (step === STEPS.length - 1 ? blocked : null)}</FormError>
           <div className="flex flex-wrap gap-2.5">
             {step > 0 && (
               <Button type="button" variant="outline" size="lg" onClick={() => go(step - 1)}>
@@ -159,7 +169,7 @@ export function CharacterForm({ characterId, defaults, pointCap, owned, factions
                 Next: {STEPS[step + 1].title.toLowerCase()}
               </Button>
             ) : (
-              <Button key="submit" type="submit" variant="gold" size="lg" disabled={isSubmitting || overCap}>
+              <Button key="submit" type="submit" variant="gold" size="lg" disabled={isSubmitting || overCap || blocked !== null}>
                 {isSubmitting ? "Sending" : "Send for review"}
               </Button>
             )}

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { readBody, route } from "@/lib/api";
 import { db } from "@/lib/db";
-import { settingsPatchSchema } from "@/lib/schemas";
+import { settingsPatchSchema } from "@/lib/settings";
 import { requireViewer } from "@/lib/viewer";
 
 export const PATCH = route(async (req) => {

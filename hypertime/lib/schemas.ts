@@ -1,8 +1,6 @@
 import { z } from "zod";
 import { ATTRIBUTE_KEYS } from "./attributes";
-import { BOARD_SLUGS } from "./boards";
 import { RULES } from "./rules";
-import { settingsSchema } from "./settings";
 
 const trimmed = (min: number, max: number, label: string) =>
   z
@@ -68,11 +66,12 @@ export const banSchema = z.object({
   reason: trimmed(3, 500, "The reason"),
 });
 
-export const postContent = trimmed(1, 20_000, "Your post");
+export const MAX_PICTURES = 10;
+export const postContent = trimmed(1, 20_000, "Your post").refine((v) => (v.match(/!\[[^\]]*\]\(/g)?.length ?? 0) <= MAX_PICTURES, `A post can hold at most ${MAX_PICTURES} pictures.`);
 
 export const threadSchema = z.object({
   title: trimmed(4, 120, "The title"),
-  category: z.enum(BOARD_SLUGS, "Choose a board."),
+  category: z.string("Choose a board.").min(1, "Choose a board.").max(80),
   content: postContent,
   characterId: z.uuid().nullish(),
   factionId: z.uuid().nullish(),
@@ -111,6 +110,8 @@ export const abilitySchema = z.object({
 export const characterSchema = z
   .object({
     name: trimmed(2, 60, "The name"),
+    // Left out by a page opened before this existed: a new sheet is then canon, and an edit keeps what it was.
+    kind: z.enum(["CANON", "ORIGINAL"]).optional(),
     alias: optionalText(60, "The alias"),
     species: optionalText(60, "Species"),
     factionId: z.uuid().nullish(),
@@ -195,7 +196,6 @@ export const profileSchema = z.object({
   avatarUrl: z.union([z.literal(""), storedImage]).optional(),
   themeSongUrl: z.union([z.literal(""), audioUrl]).optional(),
 });
-export const settingsPatchSchema = settingsSchema.partial();
 
 export const ranksSchema = z
   .array(
@@ -209,6 +209,16 @@ export const ranksSchema = z
   .min(1)
   .refine((r) => r[0].minTotal === 0, "The first rank has to start at 0.")
   .refine((r) => r.every((x, i) => i === 0 || x.minTotal > r[i - 1].minTotal), "Each rank has to start higher than the one before it.");
+
+export const customBannerSchema = z.object({ art: storedImage });
+
+export const boardSchema = z.object({
+  name: trimmed(2, 60, "The name"),
+  about: trimmed(3, 200, "The description"),
+  section: trimmed(2, 40, "The section"),
+  art: z.union([z.literal(""), storedImage]).nullish().transform((v) => v || null),
+  inCharacter: z.boolean(),
+});
 
 export const factionSchema = z.object({
   name: trimmed(3, 60, "The name"),

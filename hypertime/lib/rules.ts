@@ -8,6 +8,12 @@ export const RULES = {
   /** At creation no single attribute may take more than this share of the rank's point cap. */
   attributeMaxShare: 0.4,
 
+  /** Canon characters each player starts with room for, and the most they can have after buying slots. */
+  canonFree: 2,
+  canonMax: 4,
+  /** What "make unbeatable" sets every attribute to. A brand new character has 99 points in all. */
+  unbeatable: 999,
+
   maxActive: 2,
   maxPassive: 2,
   maxTravel: 1,

@@ -2,15 +2,18 @@ import type { Metadata } from "next";
 import Form from "next/form";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Announcements, NewFaction, Players, RankTable, StockList } from "@/components/admin/admin-panels";
+import { Announcements, Players, RankTable, StockList } from "@/components/admin/admin-panels";
 import { EmailPanel } from "@/components/admin/email-panel";
+import { BoardEditor, FactionEditor } from "@/components/admin/places";
 import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { activeBan, banLength } from "@/lib/ban-rules";
+import { boardOverview } from "@/lib/home";
 import { db } from "@/lib/db";
 import { getRanks } from "@/lib/economy";
 import { emailEnabled } from "@/lib/email";
+import { pictureSpace } from "@/lib/uploads";
 import { cn } from "@/lib/utils";
 import { getViewer } from "@/lib/viewer";
 
@@ -19,14 +22,15 @@ export const metadata: Metadata = { title: "Admin" };
 const TABS = [
   ["players", "Players"],
   ["announcements", "Announcements"],
+  ["boards", "Boards"],
+  ["factions", "Factions"],
   ["ranks", "Ranks"],
   ["shop", "Shop"],
-  ["factions", "Factions"],
   ["email", "Email"],
 ] as const;
 type Tab = (typeof TABS)[number][0];
 
-const KIND = { ATTRIBUTE_UP: "Power", RANK_UP: "Power", CONSUMABLE: "Fight supplies" };
+const KIND = { CANON_SLOT: "Characters", OC_TOKEN: "Characters", ATTRIBUTE_UP: "Power", RANK_UP: "Power", CONSUMABLE: "Fight supplies" };
 const COSMETIC = { OUTFIT: "Outfits", EMBLEM: "Emblems", WEAPON: "Weapons", BANNER: "Banners" };
 
 export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
@@ -36,9 +40,11 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
   const tab: Tab = TABS.find(([value]) => value === params.tab)?.[0] ?? "players";
   const q = typeof params.q === "string" ? params.q.trim().slice(0, 60) : "";
 
+  const space = await pictureSpace();
+
   return (
     <div className="page pb-16">
-      <PageHeader title="Admin" />
+      <PageHeader title="Admin">{space && `Uploaded pictures take up ${space.usedMb < 10 ? space.usedMb.toFixed(1) : Math.round(space.usedMb)} of the ${space.limitMb} MB set aside for them.`}</PageHeader>
       <nav aria-label="Admin sections" className="mb-8 flex gap-x-1 overflow-x-auto border-b">
         {TABS.map(([value, label]) => (
           <Link
@@ -60,7 +66,12 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
           items={(await db.shopItem.findMany({ orderBy: [{ type: "asc" }, { cosmeticType: "asc" }, { cost: "asc" }] })).map((i) => ({ id: i.id, name: i.name, cost: i.cost, available: i.available, kind: i.type === "COSMETIC" ? COSMETIC[i.cosmeticType!] : KIND[i.type] }))}
         />
       )}
-      {tab === "factions" && <NewFaction existing={(await db.faction.findMany({ orderBy: { name: "asc" }, include: { _count: { select: { members: true } } } })).map((f) => ({ slug: f.slug, name: f.name, color: f.color, members: f._count.members }))} />}
+      {tab === "boards" && <BoardEditor boards={await boardOverview(viewer)} />}
+      {tab === "factions" && (
+        <FactionEditor
+          factions={(await db.faction.findMany({ orderBy: { name: "asc" }, include: { _count: { select: { members: true, threads: true } } } })).map(({ slug, name, motto, about, color, _count }) => ({ slug, name, motto, about, color, ..._count }))}
+        />
+      )}
     </div>
   );
 }

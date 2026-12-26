@@ -53,6 +53,9 @@ export default async function RulesPage() {
               </Link>{" "}
               with a backstory, a spread of attributes and up to five abilities. A moderator reads it, then approves it or tells you what to change. Only approved characters can post in character, join factions and fight.
             </p>
+            <p>
+              You start with room for {RULES.canonFree} canon characters, and can buy slots in the shop until you have {RULES.canonMax}. You can have as many original characters as you like. Each one costs an OC token, which is spent when you send the sheet in. Changes a moderator asks for do not cost another.
+            </p>
             <p>You can edit a sheet whenever you like. Any edit except cosmetics goes back to the moderators, who see exactly what changed.</p>
           </Section>
 
@@ -154,6 +157,9 @@ export default async function RulesPage() {
 
           <Section id="posting" title="Posting and review">
             <p>Everything you write goes to the moderators before other players see it. In a fight, the numbers post at once and only your narration waits.</p>
+            <p>
+              The buttons above the writing box add bold, italics, colour and pictures. You can save the colours you use most, one for each character’s speech for example. Colours are adjusted slightly so they can be read on both the dark and light theme.
+            </p>
             <p>If something is sent back, the comment tells you what to change. Edit the post and it returns to the queue. Moderators can also release a comment to the whole thread when the ruling matters to everyone.</p>
             <p>A thread nobody answers within seven days locks by itself, and its author is told.</p>
           </Section>
@@ -175,7 +181,7 @@ export default async function RulesPage() {
               <Link className="inline-link" href="/shop">
                 shop
               </Link>{" "}
-              on training, rank tokens, fight supplies and looks.
+              on canon slots, OC tokens, training, rank tokens, fight supplies, looks and your own banner.
             </p>
           </Section>
         </div>

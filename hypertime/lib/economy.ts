@@ -2,6 +2,7 @@ import { ApiError } from "./api";
 import { pickStats, type AttributeKey, type StatBlock } from "./attributes";
 import { db, type Tx } from "./db";
 import { getIO, rooms } from "./realtime";
+import { RULES } from "./rules";
 import type { Sheet } from "./sheet-diff";
 import { calculateTotal, getNextRank, getRank, raiseToTotal, type Rank } from "./stats";
 
@@ -65,6 +66,11 @@ export async function buyItem(userId: string, input: { itemId: string; character
       throw new ApiError(409, `${item.name} costs ${item.cost} coins and you have ${coins}.`);
     }
     await tx.coinTransaction.create({ data: { userId, amount: -item.cost, reason: `Bought ${item.name}` } });
+    if (item.type === "CANON_SLOT") {
+      // Checked after paying, because that locked the player's row: two clicks at once now take turns.
+      const held = await tx.inventory.aggregate({ where: { userId, item: { type: "CANON_SLOT" } }, _sum: { quantity: true } });
+      if (RULES.canonFree + (held._sum.quantity ?? 0) >= RULES.canonMax) throw new ApiError(409, `You already have all ${RULES.canonMax} canon slots.`);
+    }
 
     let upgraded: { name: string; attribute: AttributeKey; from: number; to: number; rankBefore: string; rankAfter: string } | null = null;
     if (item.type === "ATTRIBUTE_UP") {

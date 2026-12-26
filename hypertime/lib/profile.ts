@@ -24,7 +24,7 @@ export async function getProfile(username: string, viewer: Viewer | null) {
       take: 8,
       select: { id: true, kind: true, isOpening: true, createdAt: true, character: { select: { name: true, alias: true } }, thread: { select: { id: true, title: true } } },
     }),
-    db.inventory.findFirst({ where: { userId: user.id, equipped: true, item: { cosmeticType: "BANNER" } }, select: { item: { select: { design: true } } } }),
+    db.inventory.findFirst({ where: { userId: user.id, equipped: true, item: { cosmeticType: "BANNER" } }, select: { art: true, item: { select: { design: true } } } }),
     mine ? db.inventory.findMany({ where: { userId: user.id, quantity: { gt: 0 } }, include: { item: true }, orderBy: { item: { type: "asc" } } }) : [],
     mine ? db.coinTransaction.findMany({ where: { userId: user.id }, orderBy: { createdAt: "desc" }, take: 8 }) : [],
     isMod(viewer) ? db.ban.findFirst({ where: { userId: user.id, ...activeBan() }, select: { until: true, reason: true, by: { select: { username: true } } } }) : null,
@@ -35,6 +35,8 @@ export async function getProfile(username: string, viewer: Viewer | null) {
   const placed = await Promise.all(
     characters.map(async (c) => ({ ...c, place: c.approved && c.stats ? 1 + (await db.characterStats.count({ where: { total: { gt: c.stats.total }, character: { approved: true } } })) : null })),
   );
+  const design = banner?.item.design as { art?: string; position?: string } | undefined;
+  const art = banner?.art ?? design?.art;
   const { coins, ...rest } = user;
-  return { ...rest, coins, mine, insider, characters: placed, posts, banner: (banner?.item.design ?? null) as { art: string; position?: string } | null, inventory, ledger, ban, pastBans: bans - (ban ? 1 : 0) };
+  return { ...rest, coins, mine, insider, characters: placed, posts, banner: art ? { art, position: design?.position, custom: Boolean(banner?.art) } : null, inventory, ledger, ban, pastBans: bans - (ban ? 1 : 0) };
 }

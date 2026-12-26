@@ -5,6 +5,7 @@ import type { CharacterInput } from "./schemas";
 /** A blank sheet. Kept out of the form component so server pages can read it too. */
 export const EMPTY_CHARACTER: CharacterInput = {
   name: "",
+  kind: "CANON",
   alias: "",
   species: "",
   factionId: null,

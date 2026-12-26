@@ -1,3 +1,4 @@
+import { listBoards } from "./boards";
 import { db } from "./db";
 
 const PAGE = 50;
@@ -36,7 +37,8 @@ export async function getQueue() {
     select: { targetId: true, comment: true },
   });
   const requests = new Map(asked.map((a) => [a.targetId, a.comment]));
-  return { characters: characters.map((c) => ({ ...c, lastRequest: requests.get(c.id) ?? null })), posts, codex, totals: { characters: totals[0], posts: totals[1], codex: totals[2] } };
+  const boards = new Map((await listBoards()).map((b) => [b.slug, b.name]));
+  return { characters: characters.map((c) => ({ ...c, lastRequest: requests.get(c.id) ?? null })), posts: posts.map((p) => ({ ...p, board: boards.get(p.thread.category) ?? p.thread.category })), codex, totals: { characters: totals[0], posts: totals[1], codex: totals[2] } };
 }
 export type Queue = Awaited<ReturnType<typeof getQueue>>;
 

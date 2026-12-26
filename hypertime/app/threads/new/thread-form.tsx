@@ -10,12 +10,13 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useDraft } from "@/components/use-draft";
-import { BOARD_GROUPS, BOARDS, getBoard } from "@/lib/boards";
+import { bySection } from "@/lib/board-sections";
+import type { Board } from "@/lib/boards";
 import { api, useRequest } from "@/lib/client";
 
 type SpeakerWithFaction = Speaker & { faction: { id: string; name: string } | null };
 
-export function ThreadForm({ speakers, initialBoard, initialFaction }: { speakers: SpeakerWithFaction[]; initialBoard: string; initialFaction: string | null }) {
+export function ThreadForm({ speakers, boards, initialBoard, initialFaction }: { speakers: SpeakerWithFaction[]; boards: Board[]; initialBoard: string; initialFaction: string | null }) {
   const router = useRouter();
   const { run, pending, error, fields } = useRequest();
   const startWith = speakers.find((s) => s.faction && s.faction.id === initialFaction) ?? speakers[0];
@@ -23,7 +24,9 @@ export function ThreadForm({ speakers, initialBoard, initialFaction }: { speaker
   const [title, setTitle] = useState("");
   const [theme, setTheme] = useState("");
   const [text, setText, clear] = useDraft("new-thread");
+  const getBoard = (slug: string) => boards.find((b) => b.slug === slug);
   const inCharacter = getBoard(board)?.inCharacter ?? true;
+  const elsewhere = boards.find((b) => !b.inCharacter)?.name;
   const [speaker, setSpeaker] = useState<string | null>(inCharacter ? (startWith?.id ?? null) : null);
   const [forFaction, setForFaction] = useState(Boolean(initialFaction));
   const faction = speakers.find((s) => s.id === speaker)?.faction ?? null;
@@ -31,10 +34,10 @@ export function ThreadForm({ speakers, initialBoard, initialFaction }: { speaker
   if (inCharacter && speakers.length === 0 && board)
     return (
       <div className="space-y-6">
-        <BoardSelect value={board} onChange={setBoard} />
+        <BoardSelect boards={boards} value={board} onChange={setBoard} />
         <div className="max-w-xl rounded-md border-2 border-dashed border-input p-6">
           <p className="text-xl font-bold [font-stretch:84%]">You need an approved character to post here</p>
-          <p className="mt-1.5 text-muted-foreground">Threads in {getBoard(board)?.name} are in character. Make one now, or start in Plotting while you wait for approval.</p>
+          <p className="mt-1.5 text-muted-foreground">Threads in {getBoard(board)?.name} are in character. Make one now{elsewhere && `, or start in ${elsewhere} while you wait for approval`}.</p>
           <Button asChild variant="gold" className="mt-5">
             <Link href="/characters/new">Create a character</Link>
           </Button>
@@ -62,6 +65,7 @@ export function ThreadForm({ speakers, initialBoard, initialFaction }: { speaker
           <Input id="title" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} className="h-12 !text-xl font-bold" aria-describedby="title-note" required />
         </Field>
         <BoardSelect
+          boards={boards}
           value={board}
           onChange={(next) => {
             setBoard(next);
@@ -88,7 +92,7 @@ export function ThreadForm({ speakers, initialBoard, initialFaction }: { speaker
   );
 }
 
-function BoardSelect({ value, onChange }: { value: string; onChange: (slug: string) => void }) {
+function BoardSelect({ boards, value, onChange }: { boards: Board[]; value: string; onChange: (slug: string) => void }) {
   return (
     <Field id="board" label="Board">
       <Select value={value} onValueChange={onChange}>
@@ -96,10 +100,10 @@ function BoardSelect({ value, onChange }: { value: string; onChange: (slug: stri
           <SelectValue placeholder="Choose a board" />
         </SelectTrigger>
         <SelectContent>
-          {BOARD_GROUPS.map((group) => (
-            <SelectGroup key={group}>
-              <SelectLabel>{group}</SelectLabel>
-              {BOARDS.filter((b) => b.group === group).map((b) => (
+          {bySection(boards).map(({ section, boards }) => (
+            <SelectGroup key={section}>
+              <SelectLabel>{section}</SelectLabel>
+              {boards.map((b) => (
                 <SelectItem key={b.slug} value={b.slug}>
                   {b.name}
                 </SelectItem>

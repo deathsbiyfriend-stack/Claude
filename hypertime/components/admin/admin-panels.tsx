@@ -15,7 +15,6 @@ import { Button } from "../ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "../ui/dialog";
 import { Input } from "../ui/input";
 import { Switch } from "../ui/switch";
-import { Textarea } from "../ui/textarea";
 import { useViewer } from "../viewer-context";
 import { PlayerMenu } from "./player-menu";
 
@@ -346,64 +345,5 @@ function StockRow({ item }: { item: Stock }) {
       </label>
       {error && <p className="w-full text-sm font-semibold text-destructive">{error}</p>}
     </li>
-  );
-}
-
-export function NewFaction({ existing }: { existing: { slug: string; name: string; color: string; members: number }[] }) {
-  const router = useRouter();
-  const { run, pending, error, fields } = useRequest();
-  const blank = { name: "", motto: "", about: "", color: "#2f6bff" };
-  const [form, setForm] = useState(blank);
-  return (
-    <div className="grid grid-cols-1 gap-x-14 gap-y-10 lg:grid-cols-2">
-      <form
-        className="space-y-5"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void run(async () => {
-            await api("/api/admin/factions", { json: form });
-            toast.success(`${form.name} is open for members`);
-            setForm(blank);
-            router.refresh();
-          });
-        }}
-      >
-        <h2 className="text-2xl">Add a faction</h2>
-        <div className="flex gap-4">
-          <Field id="faction-name" label="Name" error={fields.name} className="flex-1">
-            <Input id="faction-name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
-          </Field>
-          <Field id="faction-color" label="Colour" error={fields.color}>
-            <input id="faction-color" type="color" value={form.color} onChange={(e) => setForm({ ...form, color: e.target.value })} className="h-10 w-16 cursor-pointer rounded-md border border-input bg-field p-1" />
-          </Field>
-        </div>
-        <Field id="faction-motto" label="Motto" error={fields.motto}>
-          <Input id="faction-motto" value={form.motto} onChange={(e) => setForm({ ...form, motto: e.target.value })} />
-        </Field>
-        <Field id="faction-about" label="About" error={fields.about}>
-          <Textarea id="faction-about" rows={6} value={form.about} onChange={(e) => setForm({ ...form, about: e.target.value })} />
-        </Field>
-        <FormError>{error}</FormError>
-        <Button type="submit" disabled={pending}>
-          Add faction
-        </Button>
-      </form>
-      <div>
-        <h2 className="mb-4 text-2xl">Open now</h2>
-        <ul className="space-y-1.5">
-          {existing.map((f) => (
-            <li key={f.slug} className="flex items-center gap-3 rounded-md bg-card px-4 py-3">
-              <span className="size-4 shrink-0 rounded-sm" style={{ background: f.color }} aria-hidden />
-              <Link href={`/factions/${f.slug}`} className="flex-1 font-bold hover:underline">
-                {f.name}
-              </Link>
-              <span className="num text-muted-foreground">
-                {f.members} {f.members === 1 ? "member" : "members"}
-              </span>
-            </li>
-          ))}
-        </ul>
-      </div>
-    </div>
   );
 }

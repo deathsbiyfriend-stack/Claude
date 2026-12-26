@@ -7,7 +7,6 @@ import { toast } from "sonner";
 import { api, errorMessage } from "@/lib/client";
 import { categoryLabel } from "@/lib/codex-labels";
 import type { LogEntry, Queue } from "@/lib/moderation-queue";
-import { getBoard } from "@/lib/boards";
 import { cn } from "@/lib/utils";
 import { Portrait } from "../avatar";
 import { EmptyState } from "../page-header";
@@ -54,7 +53,7 @@ export function Desk({ queue, log, tab }: { queue: Queue; log: LogEntry[]; tab: 
           </Link>
         </h2>
         <p className="mt-2 mb-6 text-muted-foreground">
-          {p.kind === "COMBAT" ? "Narration for a turn" : p.isOpening ? "Starts a thread" : "A reply"} on {getBoard(p.thread.category)?.name}, by{" "}
+          {p.kind === "COMBAT" ? "Narration for a turn" : p.isOpening ? "Starts a thread" : "A reply"} on {p.board}, by{" "}
           <Link href={`/u/${p.author.username}`} className="font-bold text-foreground hover:underline">
             {p.author.username}
           </Link>
@@ -220,6 +219,8 @@ const VERB: Record<string, string> = {
   BAN: "banned",
   UNBAN: "lifted the ban on",
   RESET_LINK: "made a password reset link for",
+  SET_STATS: "set the attributes of",
+  REMOVE_BANNER: "took down the banner of",
 };
 
 function Log({ log }: { log: LogEntry[] }) {
