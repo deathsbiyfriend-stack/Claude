@@ -221,6 +221,7 @@ const VERB: Record<string, string> = {
   RESET_LINK: "made a password reset link for",
   SET_STATS: "set the attributes of",
   REMOVE_BANNER: "took down the banner of",
+  REMOVE_WANTED: "took a wish off the wanted list for",
   REJECT: "rejected",
 };
 

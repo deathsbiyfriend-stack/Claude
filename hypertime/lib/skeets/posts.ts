@@ -1,0 +1,64 @@
+import type { GuildTextBasedChannel } from "discord.js";
+import type { Card } from "./cards";
+import { welcomeCard } from "./greet";
+import { guideCard, rulesCard } from "./guide";
+import { getSettings, guild, PLACES, roomNamed, saveSettings, shutOut, type Place } from "./home";
+import { rolePanels } from "./menus";
+import { edit } from "./relay";
+
+/** The messages staff ask Skeets to leave in a channel. There is one of each, and it can be reworded where it is. */
+
+const KEPT: Record<Exclude<Place, "roles">, { at: "welcomeAt" | "rulesAt" | "guideAt"; card: () => Card }> = {
+  welcome: { at: "welcomeAt", card: welcomeCard },
+  rules: { at: "rulesAt", card: rulesCard },
+  guide: { at: "guideAt", card: guideCard },
+};
+
+async function remove(channelId: string, messageIds: string[]) {
+  const channel = guild()!.channels.cache.get(channelId);
+  if (channel?.isTextBased()) for (const id of messageIds) await channel.messages.delete(id).catch(() => null);
+}
+
+/** Leaves a message in a channel and takes the last one away. With `keep`, one that is already there is reworded and stays where it is. */
+export async function leave(place: Place, channel: GuildTextBasedChannel, keep = false): Promise<"posted" | "updated"> {
+  if (place === "roles") return leavePanels(channel, keep);
+  const { at, card } = KEPT[place];
+  const old = getSettings()[at];
+  if (keep && old?.channelId === channel.id && (await edit(old, card()))) return "updated";
+  const { id } = await channel.send(card());
+  await saveSettings({ [at]: { channelId: channel.id, messageId: id } });
+  if (old) await remove(old.channelId, [old.messageId]);
+  return "posted";
+}
+
+async function leavePanels(channel: GuildTextBasedChannel, keep: boolean) {
+  const old = getSettings().panels;
+  const panels = rolePanels();
+  if (keep && old?.channelId === channel.id && old.messageIds.length === panels.length) {
+    let all = true;
+    for (const [i, { card }] of panels.entries()) all &&= await edit({ channelId: channel.id, messageId: old.messageIds[i] }, card);
+    if (all) return "updated";
+  }
+  const messageIds: string[] = [];
+  for (const { card } of panels) messageIds.push((await channel.send(card)).id);
+  await saveSettings({ panels: { channelId: channel.id, messageIds } });
+  if (old) await remove(old.channelId, old.messageIds);
+  return "posted";
+}
+
+/** Rewords a message that was left earlier, if it is still there. */
+export async function refresh(place: Exclude<Place, "roles">) {
+  const { at, card } = KEPT[place];
+  const old = getSettings()[at];
+  if (old && !(await edit(old, card()))) await saveSettings({ [at]: null });
+}
+
+/** The channel a message belongs in: the one staff chose, else where it is now, else one with the right name. Or why not. */
+export function placeFor(place: Place, chosen?: GuildTextBasedChannel | null): GuildTextBasedChannel | string {
+  const settings = getSettings();
+  const was = place === "roles" ? settings.panels : settings[KEPT[place].at];
+  const now = was && guild()!.channels.cache.get(was.channelId);
+  const channel = (chosen ?? now ?? roomNamed(PLACES[place].names)) as GuildTextBasedChannel | null;
+  if (!channel) return `I found no channel called **${PLACES[place].names[0]}**. Make one, then ask me again.`;
+  return shutOut(channel) ?? channel;
+}

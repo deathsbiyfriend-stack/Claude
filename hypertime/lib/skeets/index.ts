@@ -13,8 +13,11 @@ import { account } from "./commands/account";
 import { characterPages, characters } from "./commands/characters";
 import { combat, combatPages } from "./commands/combat";
 import { economy, economyPages } from "./commands/economy";
+import { guide } from "./commands/guide";
 import { lore } from "./commands/lore";
+import { setup } from "./commands/setup";
 import { staff } from "./commands/staff";
+import { wanted, wantedPages } from "./commands/wanted";
 import { welcome } from "./commands/welcome";
 import { writingCommands } from "./commands/writing";
 import { askToSeeArrivals, greet } from "./greet";
@@ -30,11 +33,11 @@ import { voice } from "./voice";
  * who is asking, and hands each request to lib/skeets/commands.
  */
 
-const MODULES: Module[] = [account, characters, economy, combat, lore, writingCommands, staff, welcome];
+const MODULES: Module[] = [account, characters, economy, combat, lore, writingCommands, wanted, guide, setup, staff, welcome];
 const commands = new Map<string, Command>(MODULES.flatMap((m) => m.commands.map((c) => [c.data.name, c] as const)));
 const presses: Record<string, Press> = Object.assign({}, ...MODULES.map((m) => m.presses));
 const forms: Record<string, Filled> = Object.assign({}, ...MODULES.map((m) => m.forms));
-const pages: Pages = { ...characterPages, ...economyPages, ...combatPages };
+const pages: Pages = { ...characterPages, ...economyPages, ...combatPages, ...wantedPages };
 
 // ---- Who is asking
 

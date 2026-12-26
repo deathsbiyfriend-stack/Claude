@@ -1,5 +1,6 @@
 import { db } from "./db";
 import { notify, notifyMods, queueChanged, threadChanged } from "./notify";
+import { RULES } from "./rules";
 
 const DAY = 24 * 60 * 60_000;
 export const QUIET_THREAD_DAYS = 7;
@@ -45,9 +46,20 @@ export async function flagStaleReviews(now = new Date()) {
   return posts.length;
 }
 
+/** Nobody took them on in two months, so the wanted list lets go of them. Asking again takes a moment. */
+export async function expireWanted(now = new Date()) {
+  const old = await db.wantedCharacter.findMany({ where: { createdAt: { lt: new Date(now.getTime() - RULES.wantedDays * DAY) } } });
+  for (const wish of old) {
+    const { count } = await db.wantedCharacter.deleteMany({ where: { id: wish.id, createdAt: wish.createdAt } });
+    if (count > 0) await notify(wish.userId, { type: "WANTED", title: `Still hoping for ${wish.name}?`, body: "They were on the wanted list for two months, so they came off it. Add them again if you still want them.", href: "/wanted" });
+  }
+  return old.length;
+}
+
 export async function runJobs() {
   await db.accountToken.deleteMany({ where: { expiresAt: { lt: new Date() } } });
   const [locked, flagged] = [await lockQuietThreads(), await flagStaleReviews()];
+  await expireWanted();
   if (locked || flagged) console.log(`Jobs: locked ${locked} quiet threads, flagged ${flagged} overdue posts.`);
   return { locked, flagged };
 }

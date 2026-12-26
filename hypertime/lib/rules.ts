@@ -11,6 +11,9 @@ export const RULES = {
   /** Canon characters each player starts with room for, and the most they can have after buying slots. */
   canonFree: 2,
   canonMax: 4,
+  /** How many characters each player can have on the wanted list, and for how long. */
+  wantedMax: 3,
+  wantedDays: 60,
   /** What "make unbeatable" sets every attribute to. A brand new character has 99 points in all. */
   unbeatable: 999,
 

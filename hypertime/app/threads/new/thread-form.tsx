@@ -82,7 +82,7 @@ export function ThreadForm({ speakers, boards, initialBoard, initialFaction }: {
         </label>
       )}
       <WritingBox label="Opening post" value={text} onChange={setText} rows={14} error={fields.content} />
-      <Field id="theme" label="Theme song (optional)" hint="An https link that ends in .mp3, .ogg or .m4a. It plays in the music player while people read." error={fields.themeSongUrl} className="max-w-xl">
+      <Field id="theme" label="Theme song (optional)" hint="A YouTube link, or a link to an audio file ending in .mp3, .ogg or .m4a. It plays while people read." error={fields.themeSongUrl} className="max-w-xl">
         <Input id="theme" value={theme} onChange={(e) => setTheme(e.target.value)} placeholder="https://" aria-describedby="theme-note" />
       </Field>
       <FormError>{error}</FormError>

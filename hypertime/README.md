@@ -72,11 +72,13 @@ The forum's name and tagline are in `lib/site.ts`.
 - **Fights need consent.** One player challenges, the other accepts, and a thread holds one open fight at a time.
 - **Moves count at once, words wait for review.** Holding the numbers for a moderator would stall every fight.
 - **Editing sends work back to the queue.** Moderators see what changed, and cannot review their own work. Admins can.
-
 - **Two canon characters each, four at most.** The other two slots are bought in the shop. Original characters have no limit, and each application spends one OC token. The token comes back if the character is deleted before it was ever approved. The limits are in `lib/rules.ts` and the prices are in the shop tab. They apply to staff as well.
 - **A dropped character keeps their posts.** The row stays because other people's threads depend on it. It gives up its slot, faction and place on the roster, and `/announcements` says it is free to claim. A moderator rejecting an approved character does the same, except that the player keeps the sheet and can send it in again. The notice uses the name a moderator approved, so nobody can publish an unread edit by dropping it.
 - **Profiles are safe to customize.** Players choose from fixed options and one colour, never their own CSS. Text contrast is worked out from the colour and tested. Scenes stop when they are off screen, when someone pauses them, and for anyone who asks for less motion. Lightning is dim and at least seven seconds apart.
 - **Admins can set any attributes.** The button is on every character's page. It skips the point cap and the queue, tells the player, and is written to the moderation log.
+
+- **The wanted list.** Everyone can name three characters they hope somebody will play, at `/wanted`. When a moderator approves one, whoever asked is told and the name comes off. Names nobody takes on leave after 60 days.
+- **Theme songs** can be a YouTube video or a link to an audio file. A YouTube link is checked when it is saved, because some videos may not play on other sites. YouTube’s rules say its player may never be hidden or covered, so it stays in view while it plays, and nothing is loaded from YouTube until then.
 
 Boards, factions, ranks, shop stock and announcements are edited at `/admin`. A board or faction can only be deleted while nothing is in it.
 
@@ -103,8 +105,9 @@ Skeets runs inside the website, so there is nothing extra to host. He stays off 
 - **What he posts.** News, who claimed whom and who is free again, new threads with a live reply count, a scoreboard for each fight, the review queue with Approve and Deny buttons, and a staff log. He compares the database with what he has already posted, so a restart never loses or repeats anything.
 - **Who he listens to.** Players connect with `/link`. After that Skeets goes by their forum account: its role, its bans and its confirmed email. Discord roles give nobody any power here. Only `/setup` asks for Discord’s Manage Server permission.
 - **What he can see.** He does not ask for access to read messages. He works in one server, and ignores any other.
-- **Where he posts.** He finds channels by name, whatever font or emoji they use: `news`, `claims`, `forum-feed`, `fight-talk`, `review-queue` and `skeets-log`, and greets people in `arrivals` or, without one, `general`. The review queue and the log must be private, or he will not use them. `/setup` can point him somewhere else.
-
+- **Where he posts.** He finds channels by name, whatever font or emoji they use: `news`, `claims`, `forum-feed`, `fight-talk`, `review-queue` and `skeets-log`, and greets people in `arrivals` or, without one, `general`. The review queue and the log must be private, or he will not use them. `/setup channels` can point him somewhere else.
+- **Setting a server up.** `/setup everything` posts the welcome, the rules, a guide with a button for each topic, and the role menus, each in its own channel. Using it again updates those messages where they are. `/setup rules` and `/welcome edit` change the words, and `/setup channels` says where he posts. Anyone can read `/rules` and `/guide` in private. The words he comes with are in `lib/skeets/guide.ts`.
+- **The wanted list.** `/wanted add` puts a character on it. In a channel called `wanted`, if there is one, he keeps a message for each.
 - **New members.** He greets each one with a link to register and a button for choosing roles. `/welcome edit` changes the words, and `/welcome post` leaves a message that stays. For this he turns on Server Members Intent for himself. If Discord refuses, he works without greeting anybody, and the admin page says how to turn it on by hand.
 - **Roles people choose.** `/roles` covers teams, name colors, pings, time zones, gender and pronouns, age, messages and writing style, and `/roles post:True` leaves the menus in a channel with their pictures. The list is in `lib/skeets/menus.ts`. He makes each role the first time somebody picks it, without any permissions, and keeps the colors above the teams. There is deliberately no role for under 18, because it would tell strangers who the children are.
 

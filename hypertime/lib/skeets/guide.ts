@@ -1,0 +1,125 @@
+import { ButtonStyle, ChannelType } from "discord.js";
+import { getRanks, MILESTONE_REPLIES, REWARDS } from "../economy";
+import { RULES } from "../rules";
+import { siteUrl } from "../site-url";
+import { button, COLOR, embed, link, row, type Card } from "./cards";
+import { getSettings, guild, roomNamed } from "./home";
+import { artFor } from "./menus";
+import { clip, plain } from "./text";
+
+/** The server's rules, which staff can reword with /setup rules, and a guide to how everything works. */
+
+export const RULES_TEXT = `1. **Be decent.** No slurs, harassment or hate. Keep the villainy in the story.
+2. **Roleplay on the website, not here.** Only what happens there counts for claims, coins and fights.
+3. **Play your own characters.** Don't decide what someone else's character does, feels or survives.
+4. **Talk before the big moments.** Agree on deaths, disasters and huge reveals before you write them.
+5. **Keep it PG-13.** No explicit content anywhere.
+6. **Hide spoilers** for anything less than two weeks old. Put two bars on each side, ||like this||.
+7. **You must be 13 or older.** That one is Discord's own rule.
+8. **Mods have the last word.** If you disagree, message one of them privately.`;
+
+export const rulesCard = (): Card => ({
+  embeds: [embed(`The rules of ${plain(guild()!.name)}`, COLOR.blue).setDescription(clip(getSettings().rules || RULES_TEXT, 4000)).setImage(artFor("rules"))],
+  components: [row(button("guide:tell:new", "How this place works").setEmoji("🧭"), link("/rules", "How the game works"))],
+});
+
+/** A channel by name as something to press, or just its name in bold if the server has none. */
+const room = (...names: string[]) => {
+  const found = roomNamed(names, ChannelType.GuildText, ChannelType.GuildAnnouncement, ChannelType.GuildForum);
+  return found ? `<#${found.id}>` : `**${names[0]}**`;
+};
+const page = (href: string, words: string) => `[${words}](${siteUrl()}${href})`;
+
+type Topic = { label: string; emoji: string; words: () => string | Promise<string>; links?: [href: string, label: string][] };
+
+export const TOPICS = {
+  new: {
+    label: "New here",
+    emoji: "👋",
+    words: () => `The story is written on ${page("/", "our website")}. This server is for talking, planning and pings.
+
+1. Make your account on the website. You can read everything straight away, so press **Skip for now** if you only want to look around.
+2. Type \`/link\` in ${room("ask-the-bot")}. Then I know who you are, and I can tell you when something needs you.
+3. Pick your team and your name color in ${room("pick-your-roles", "roles", "self-roles")}, or type \`/roles\`.
+4. Say hi in ${room("introductions")}.
+5. Want to play? Press **Making a character** below.`,
+    links: [["/register", "Join the forum"]],
+  },
+  characters: {
+    label: "Making a character",
+    emoji: "🎭",
+    words: async () => `You need an approved character to write in the story and to fight.
+
+1. Type \`/claims\` to see who is taken, or look at ${page("/roster", "the roster")}. Nobody in mind? \`/wanted list\` shows who people are hoping for.
+2. Open ${page("/characters/new", "the character form")} and choose somebody from DC, or an original of your own.
+3. Write who they are, and share ${(await getRanks())[0]?.maxTotal ?? 99} points between six attributes.
+4. Add up to ${RULES.maxActive} attacks, ${RULES.maxPassive} passives and ${RULES.maxTravel} way to travel.
+5. Send it in. A moderator approves it, or tells you what to change.
+
+You have room for ${RULES.canonFree} characters from DC, and can buy ${RULES.canonMax - RULES.canonFree} more slots. An original costs one OC token. Several people can try out for the same character, and the moderators pick one.`,
+    links: [["/characters/new", "Make a character"]],
+  },
+  partner: {
+    label: "Finding a partner",
+    emoji: "🧵",
+    words: () => `Every story needs somebody to answer it.
+
+- Pitch an idea in ${room("plotting")}, or answer somebody else's.
+- Join a thread from ${room("open-scenes")}. Those are open to everyone.
+- Hoping somebody will play a certain character? \`/wanted add\` puts them on the list, and I message you when they are claimed.
+- Look at people's roles. They show time zones and how often somebody writes.
+
+Once you agree, start the thread on ${page("/boards", "the website")}. If it goes quiet, \`/bump\` puts it back in front of people.`,
+    links: [["/boards", "See the boards"]],
+  },
+  fights: {
+    label: "Fights and coins",
+    emoji: "⚔️",
+    words: () => `Fights happen inside a thread, between two characters who are both in it.
+
+- Challenge somebody with \`/combat start\`, or from the thread's page. Nothing happens until they accept.
+- Take your turn with \`/combat show\`. There are no dice: every button says exactly what it will do.
+- You win when the other side runs out of HP, or yields.
+
+**Coins** come from playing: ${REWARDS.characterApproved} for an approved character, ${REWARDS.postApproved} for each approved post, and ${REWARDS.threadMilestone} when a thread you started reaches ${MILESTONE_REPLIES} replies. Spend them in \`/shop\`.`,
+    links: [["/rules#fights", "How the numbers work"], ["/shop", "Open the shop"]],
+  },
+  skeets: {
+    label: "Using Skeets",
+    emoji: "🤖",
+    words: () => `Type \`/\` in ${room("ask-the-bot")} and choose a command. Only you see my answers, unless you share them.
+
+- \`/link\` connects your forum account. Do this one first.
+- \`/sheet\` shows a character, and \`/ranking\` is the leaderboard.
+- \`/forum post\` and \`/forum reply\` write on the website from here.
+- \`/coins\`, \`/shop\` and \`/inventory\` are your things.
+- \`/roll 2d6+3\` rolls dice, and \`/roll strength\` uses your character.
+- \`/codex search\` and \`/ask\` are for lore.
+- \`/alerts\` chooses what I message you about.
+
+\`/help\` has the rest.`,
+  },
+} satisfies Record<string, Topic>;
+export type TopicKey = keyof typeof TOPICS;
+export const TOPIC_KEYS = Object.keys(TOPICS) as TopicKey[];
+export const isTopic = (key: string | undefined): key is TopicKey => Boolean(key && Object.hasOwn(TOPICS, key));
+
+/** In a channel each button answers whoever pressed it. In a private answer it turns the page. */
+const topicButtons = (how: "tell" | "show", open?: TopicKey) => {
+  const buttons = TOPIC_KEYS.map((key) => button(`guide:${how}:${key}`, TOPICS[key].label, key === open ? ButtonStyle.Primary : ButtonStyle.Secondary, key === open).setEmoji(TOPICS[key].emoji));
+  return buttons.length > 5 ? [row(...buttons.slice(0, 3)), row(...buttons.slice(3))] : [row(...buttons)];
+};
+
+export const guideCard = (): Card => ({
+  embeds: [embed("How this place works").setDescription("Press what you want to know. Only you will see the answer.").setImage(artFor("guide"))],
+  components: topicButtons("tell"),
+});
+
+export async function topicCard(key: TopicKey): Promise<Card> {
+  const topic: Topic = TOPICS[key];
+  return {
+    content: "",
+    embeds: [embed(topic.label).setDescription(clip(await topic.words(), 4000))],
+    components: [...(topic.links ? [row(...topic.links.map(([href, label]) => link(href, label)))] : []), ...topicButtons("show", key)],
+  };
+}

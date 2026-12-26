@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { ATTRIBUTE_KEYS } from "./attributes";
 import { RULES } from "./rules";
+import { tidySong, youtubeVideo } from "./youtube";
 
 const trimmed = (min: number, max: number, label: string) =>
   z
@@ -20,13 +21,15 @@ const optionalText = (max: number, label: string) =>
 /** Files we stored ourselves, or art that ships with the site. Never an arbitrary remote address. */
 export const storedImage = z.string().regex(/^\/(api\/files\/[a-z0-9-]+\.webp|art\/[a-z0-9/-]+\.webp)$/, "Upload the image instead of linking to it.");
 
+/** A YouTube video, or an audio file: ours or on the web. */
 export const audioUrl = z
   .string()
   .trim()
   .max(500)
-  .refine((v) => /^\/audio\/[a-z0-9-]+\.mp3$/.test(v) || /^https:\/\/\S+\.(mp3|ogg|oga|m4a|aac|wav|flac|opus)(\?\S*)?$/i.test(v), {
-    message: "Use a direct https link to an audio file, ending in .mp3, .ogg, .m4a or similar. YouTube and Spotify pages will not play.",
-  });
+  .refine((v) => youtubeVideo(v) !== null || /^\/audio\/[a-z0-9-]+\.mp3$/.test(v) || /^https:\/\/\S+\.(mp3|ogg|oga|m4a|aac|wav|flac|opus)(\?\S*)?$/i.test(v), {
+    message: "Use a link to a YouTube video, or a direct https link to an audio file ending in .mp3, .ogg or .m4a. Playlists and Spotify pages will not play.",
+  })
+  .overwrite(tidySong);
 const optionalAudio = z.union([z.literal(""), audioUrl]).optional().transform((v) => v || null);
 
 export const loginSchema = z.object({
@@ -193,6 +196,8 @@ export const codexCreateSchema = z.object({
 export const askSchema = z.object({ question: trimmed(5, 400, "Your question") });
 
 export const announcementSchema = z.object({ title: trimmed(3, 140, "The title"), content: trimmed(1, 8000, "The announcement"), pinned: z.boolean().default(false) });
+
+export const wantedSchema = z.object({ name: trimmed(2, 60, "The name"), note: optionalText(200, "The note") });
 
 export const rejectSchema = z.object({ reason: trimmed(3, 1000, "The reason") });
 

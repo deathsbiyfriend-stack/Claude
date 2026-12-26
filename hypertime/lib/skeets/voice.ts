@@ -34,6 +34,7 @@ export const voice = {
     THREAD: () => pick(["A note about one of your threads.", "Your thread requires attention."]),
     REPLY: () => pick(["Someone is talking about you.", "You have a reply."]),
     COINS: () => pick(["Good news for your balance.", "Funds received."]),
+    WANTED: () => pick(["A wish of yours is on record.", "About that character you were hoping for."]),
     QUEUE: () => pick(["The queue is waiting.", "Moderator attention requested."]),
   } as Record<string, () => string>,
 };

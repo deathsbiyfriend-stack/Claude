@@ -109,6 +109,7 @@ model User {
   bansGiven         Ban[]              @relation("bannedBy")
   tokens            AccountToken[]
   discord           DiscordLink?
+  wanted            WantedCharacter[]
 
   @@map("users")
 }
@@ -518,7 +519,7 @@ model ModerationAction {
 model Notification {
   id        String    @id @default(uuid(7)) @db.Uuid
   userId    String    @db.Uuid
-  type      String // MODERATION | REPLY | COMBAT | COINS | THREAD | QUEUE
+  type      String // MODERATION | REPLY | COMBAT | COINS | THREAD | QUEUE | WANTED
   title     String
   body      String?
   href      String?
@@ -543,6 +544,23 @@ model Upload {
 }
 
 /// One Discord account for one forum account. What the player may do from Discord is decided by the forum account.
+// Somebody a player hopes another player will take on. Gone once they are claimed, or after two months.
+model WantedCharacter {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  userId    String   @db.Uuid
+  name      String
+  // The name without capitals, accents or punctuation, so "Spider Man" and "spider-man" are one person: see lib/names.ts.
+  key       String
+  note      String?
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, key])
+  @@index([key])
+  @@map("wanted_characters")
+}
+
 model DiscordLink {
   userId    String   @id @db.Uuid
   discordId String   @unique

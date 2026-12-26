@@ -104,7 +104,7 @@ export function ProfileForm({ user }: { user: { username: string; avatarUrl: str
       <Field id="bio" label="Bio" error={fields.bio} hint={`${bio.length} of 1000 characters`}>
         <Textarea id="bio" value={bio} onChange={(e) => setBio(e.target.value)} rows={5} maxLength={1000} aria-describedby="bio-note" />
       </Field>
-      <Field id="song" label="Theme song (optional)" error={fields.themeSongUrl} hint="A direct link to an audio file, ending in .mp3, .ogg, .m4a or .wav. It plays on your profile when someone presses play.">
+      <Field id="song" label="Theme song (optional)" error={fields.themeSongUrl} hint="A YouTube link, or a link to an audio file ending in .mp3, .ogg or .m4a. It plays on your profile when someone presses play.">
         <Input id="song" value={song} onChange={(e) => setSong(e.target.value)} placeholder="https://" aria-describedby="song-note" aria-invalid={Boolean(fields.themeSongUrl)} />
       </Field>
       <FormError>{error}</FormError>

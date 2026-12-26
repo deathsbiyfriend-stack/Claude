@@ -1,78 +1,21 @@
-import { ChannelType, GuildScheduledEventEntityType, GuildScheduledEventPrivacyLevel, PermissionFlagsBits, SlashCommandBuilder } from "discord.js";
+import { GuildScheduledEventEntityType, GuildScheduledEventPrivacyLevel, PermissionFlagsBits, SlashCommandBuilder } from "discord.js";
 import { ApiError } from "../../api";
 import { createThread } from "../../forum";
 import { review } from "../../moderation";
 import { reviewSchema, threadSchema } from "../../schemas";
 import { siteUrl } from "../../site-url";
-import { act, boardChoices, characterChoices, choice, findBoard, findCharacter, form, writing, type Module } from "../ask";
-import { button, COLOR, embed, link, row } from "../cards";
-import { channelFor, getSettings, guild, ping, PINGS, report, saveSettings, USES, type Settings, type Use } from "../home";
-import { wake } from "../relay";
-import { plain, stack } from "../text";
+import { act, boardChoices, characterChoices, findBoard, findCharacter, form, writing, zoneChoices, type Module } from "../ask";
+import { button, link, row } from "../cards";
+import { channelFor, getSettings, guild, ping, PINGS } from "../home";
+import { plain } from "../text";
 import { voice } from "../voice";
-import { BadDate, knownZone, readWhen } from "../when";
+import { BadDate, readWhen } from "../when";
 
 const hideButton = (id: string) => button(`rv:hide:${id}`, "Hide the comment again");
 const showButton = (id: string) => button(`rv:show:${id}`, "Show this comment in the thread");
 
-const COMMON = ["America/New_York", "America/Chicago", "America/Denver", "America/Los_Angeles", "America/Toronto", "America/Sao_Paulo", "Europe/London", "Europe/Paris", "Europe/Berlin", "Africa/Lagos", "Asia/Kolkata", "Asia/Manila", "Asia/Tokyo", "Australia/Sydney", "Pacific/Auckland", "UTC"];
-const ALL = [...new Set([...COMMON, ...Intl.supportedValuesOf("timeZone")])];
-const zones = (q: string) => {
-  const want = q.toLowerCase().replace(/\s+/g, "_");
-  return (want ? ALL.filter((z) => z.toLowerCase().includes(want)) : COMMON).slice(0, 25).map((z) => choice(z.replace(/_/g, " "), z));
-};
-
-const PINGED = { nobody: "Nobody is pinged for news.", here: "News pings everyone who is online.", events: "News pings the Event pings role." };
-
-async function setupCard() {
-  const { server, checks } = await report();
-  const good = checks.filter((c) => c.ok);
-  const bad = checks.filter((c) => !c.ok);
-  const { newsPing, keepOpen, zone } = getSettings();
-  const e = embed(bad.length ? "Almost there" : "All systems operational", bad.length ? COLOR.gold : COLOR.green).setDescription(
-    stack([`Serving **${plain(server ?? "")}**.`, ...bad.map((c) => `\n⚠️ **${plain(c.label)}**\n${c.fix}`), good.length ? `\n${good.map((c) => `✅ ${plain(c.label)}`).join("\n")}` : ""]),
-  );
-  return { embeds: [e.addFields({ name: "Choices", value: `${PINGED[newsPing]}\nEvents use ${zone.replace(/_/g, " ")} time unless you say otherwise.${keepOpen.length ? `\nThreads stay open in ${keepOpen.map((id) => `<#${id}>`).join(", ")}.` : ""}` })] };
-}
-
 export const staff: Module = {
   commands: [
-    {
-      data: new SlashCommandBuilder()
-        .setName("setup")
-        .setDescription("Admins: check what Skeets can see, and tell him where to post")
-        .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
-        .addStringOption((o) => o.setName("post").setDescription("Choose the channel for…").addChoices((Object.keys(USES) as Use[]).map((u) => ({ name: USES[u].label, value: u }))))
-        .addChannelOption((o) => o.setName("channel").setDescription("…and which one it is").addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement))
-        .addStringOption((o) => o.setName("news-ping").setDescription("Who gets pinged for news").addChoices({ name: "Nobody", value: "nobody" }, { name: "Everyone online (@here)", value: "here" }, { name: "The Event pings role", value: "events" }))
-        .addChannelOption((o) => o.setName("keep-open").setDescription("Stop threads in this channel from closing by themselves. Choose it again to undo").addChannelTypes(ChannelType.GuildText, ChannelType.GuildForum))
-        .addStringOption((o) => o.setName("time-zone").setDescription("The one your events are in").setAutocomplete(true)),
-      complete: async (i) => zones(i.options.getFocused()),
-      actions: {
-        "": act({
-          who: "anyone",
-          run: async (i) => {
-            if (!i.memberPermissions?.has(PermissionFlagsBits.ManageGuild)) return "Only somebody who can manage this server may adjust my settings. Security protocol. I wrote it.";
-            const use = i.options.getString("post") as Use | null;
-            const channel = i.options.getChannel("channel");
-            if (Boolean(use) !== Boolean(channel)) return "Fill in both “post” and “channel”, so I know what goes where.";
-            const patch: Partial<Settings> = {};
-            const { channels, keepOpen } = getSettings();
-            if (use && channel) patch.channels = { ...channels, [use]: channel.id };
-            const newsPing = i.options.getString("news-ping") as Settings["newsPing"] | null;
-            if (newsPing) patch.newsPing = newsPing;
-            const open = i.options.getChannel("keep-open");
-            if (open) patch.keepOpen = keepOpen.includes(open.id) ? keepOpen.filter((id) => id !== open.id) : [...keepOpen, open.id];
-            const zone = i.options.getString("time-zone");
-            if (zone && !knownZone(zone)) return "I do not know that time zone. Pick one from the list as you type.";
-            if (zone) patch.zone = zone;
-            if (Object.keys(patch).length) await saveSettings(patch);
-            wake();
-            return setupCard();
-          },
-        }),
-      },
-    },
     {
       data: new SlashCommandBuilder()
         .setName("event")
@@ -88,7 +31,7 @@ export const staff: Module = {
         .addStringOption((o) => o.setName("time-zone").setDescription("Leave empty for the usual one").setAutocomplete(true)),
       complete: async (i, viewer) => {
         const { name, value } = i.options.getFocused(true);
-        return name === "board" ? boardChoices(value) : name === "as" ? (viewer ? characterChoices(viewer, value, "ready") : []) : zones(value);
+        return name === "board" ? boardChoices(value) : name === "as" ? (viewer ? characterChoices(viewer, value, "ready") : []) : zoneChoices(value);
       },
       actions: {
         "": act({

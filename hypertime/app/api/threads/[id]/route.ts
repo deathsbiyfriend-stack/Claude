@@ -2,6 +2,7 @@ import { ApiError, readBody, route, uuidOr404 } from "@/lib/api";
 import { db } from "@/lib/db";
 import { setThreadFlags } from "@/lib/moderation";
 import { threadPatchSchema } from "@/lib/schemas";
+import { checkSong } from "@/lib/song-check";
 import { getThread } from "@/lib/thread-view";
 import { getViewer, isMod, requireMember } from "@/lib/viewer";
 
@@ -22,6 +23,7 @@ export const PATCH = route<Ctx>(async (req, { params }) => {
 
   if (themeSongUrl !== undefined) {
     if (thread.authorId !== viewer.id && !isMod(viewer)) throw new ApiError(403, "Only the thread's author can change its theme song.");
+    await checkSong(themeSongUrl);
     await db.thread.update({ where: { id }, data: { themeSongUrl: themeSongUrl || null } });
   }
   if (flags.locked !== undefined || flags.pinned !== undefined) {

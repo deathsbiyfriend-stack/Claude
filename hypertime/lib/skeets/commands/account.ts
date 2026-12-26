@@ -1,37 +1,29 @@
-import { SlashCommandBuilder, type GuildTextBasedChannel, type StringSelectMenuInteraction } from "discord.js";
+import { SlashCommandBuilder, type StringSelectMenuInteraction } from "discord.js";
 import { db } from "../../db";
 import { CODE_MINUTES, disconnect, makeCode, setAlerts, viewerFrom, type Alerts } from "../../discord-link";
 import { act, mayPost, postable, type Module } from "../ask";
 import { COLOR, embed, link, row } from "../cards";
-import { getClient, getSettings, guild, memberOf, saveSettings } from "../home";
-import { chooseRoles, isMenu, roleMenu, rolePanels, rolesHub } from "../menus";
+import { getClient, memberOf } from "../home";
+import { chooseRoles, isMenu, roleMenu, rolesHub } from "../menus";
+import { leave } from "../posts";
 import { health } from "../relay";
 import { count, plain } from "../text";
 import { voice } from "../voice";
 
 const ALERT_TEXT: Record<Alerts, string> = {
-  MAIN: "I will message you about reviews, fights and your own threads.",
+  MAIN: "I will message you about reviews, fights, your own threads and your wanted list.",
   ALL: "I will message you about everything, replies and coins included.",
   OFF: "I will not message you at all. Silence noted.",
 };
 
-/** Leaves the pictures and buttons for choosing roles in a channel, and takes away the last set. */
-async function postPanels(channel: GuildTextBasedChannel) {
-  const old = getSettings().panels;
-  const messageIds: string[] = [];
-  for (const { card } of rolePanels()) messageIds.push((await channel.send(card)).id);
-  await saveSettings({ panels: { channelId: channel.id, messageIds } });
-  const was = old && guild()!.channels.cache.get(old.channelId);
-  if (was?.isTextBased()) for (const id of old!.messageIds) await was.messages.delete(id).catch(() => null);
-}
-
 const COMMANDS: [string, string][] = [
+  ["Start here", "`/guide` explains how everything works\n`/rules` shows the rules"],
   ["Your account", "`/link` connects the forum, `/unlink` undoes it\n`/alerts` picks what I message you about\n`/roles` picks your team, name color, pings, time zone and more\n`/coins`, `/inventory`, `/shop`, `/equip`"],
-  ["Characters", "`/sheet` shows a character\n`/characters` lists a player’s\n`/claims` says who is taken\n`/free` says who opened up\n`/ranking` is the leaderboard"],
+  ["Characters", "`/sheet` shows a character\n`/characters` lists a player’s\n`/claims` says who is taken\n`/free` says who opened up\n`/wanted add` and `/wanted list` are for characters people hope to see\n`/ranking` is the leaderboard"],
   ["Writing", "`/forum post`, `/forum reply`, `/forum search`\nHold or right-click your own message, then Apps, to send it to the forum\n`/bump` revives a quiet thread"],
   ["Fights and dice", "`/combat show` plays your turn\n`/combat start` challenges someone\n`/combat log` replays a fight\n`/roll 2d6+3`, `/roll strength`"],
   ["Lore", "`/codex search`, `/codex random`\n`/ask` answers questions\n`/wiki` links saved pages"],
-  ["Staff", "Approve and deny from the review queue\n`/event` schedules an event\n`/welcome` rewords the greeting for new members\n`/roles post` leaves the role menus in a channel\n`/wiki save`, `/setup`, `/status`"],
+  ["Staff", "Approve and deny from the review queue\n`/event` schedules an event\n`/setup everything` posts the welcome, the rules, the guide and the role menus\n`/setup rules` and `/welcome edit` change the words\n`/setup channels` says where I post\n`/wiki save`, `/status`"],
 ];
 
 export const account: Module = {
@@ -95,7 +87,7 @@ export const account: Module = {
             if (!(await mayPost(i))) return voice.notMod;
             const channel = postable(i);
             if (typeof channel === "string") return channel;
-            await postPanels(channel);
+            await leave("roles", channel);
             return "Posted. Delete any you do not want. To put them somewhere else, use this again there and I will clear these away.";
           },
         }),

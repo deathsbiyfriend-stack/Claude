@@ -13,8 +13,11 @@ export const NAV = [
   { href: "/rules", label: "Rules" },
 ];
 
+const UNDER: Record<string, string> = { "/wanted": "/roster" };
+
 export function useActive() {
-  const path = usePathname();
+  const here = usePathname();
+  const path = UNDER[here] ?? here;
   return (href: string, also?: string) => [href, also].some((base) => base && (path === base || path.startsWith(`${base}/`)));
 }
 

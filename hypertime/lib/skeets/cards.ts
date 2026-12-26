@@ -3,6 +3,7 @@ import type { CharacterSheet } from "../characters";
 import type { CombatLog } from "../combat-engine";
 import type { Queue } from "../moderation-queue";
 import { siteUrl } from "../site-url";
+import type { Wanted } from "../wanted";
 import { bar, clip, count, excerpt, firstPicture, plain, statBars, toDiscord } from "./text";
 
 export const COLOR = { gold: 0xffc629, blue: 0x2f8bff, green: 0x26c268, red: 0xe0263f, quiet: 0x7d8bb8 } as const;
@@ -103,6 +104,14 @@ export function threadCard(t: FeedThread): Card {
     .setDescription(excerpt(t.content, 300) || "Pictures only. Open it to see.")
     .setFooter({ text: [t.replies ? count(t.replies, "reply", "replies") : "No replies yet", t.latest && `latest from ${t.latest}`, t.locked && "locked"].filter(Boolean).join(", ") });
   return { embeds: [withPicture(e, t.portrait)], components: [row(link(`/threads/${t.id}`, t.locked ? "Read it" : "Read and reply"))] };
+}
+
+export const playLink = (name: string) => `/characters/new?as=${encodeURIComponent(name)}`;
+
+export function wantedCard(w: Wanted): Card {
+  const wishes = w.wishes.slice(0, 8).map((wish) => `**${plain(wish.user.username)}**${wish.note ? `: ${plain(wish.note)}` : " would like to see them"}`);
+  if (w.wishes.length > 8) wishes.push(`and ${w.wishes.length - 8} more`);
+  return { embeds: [embed(`Wanted: ${plain(w.name)}`).setURL(at("/wanted")).setDescription(wishes.join("\n"))], components: [row(link(playLink(w.name), "Play them"), button(`wanted:too:${w.key}`, "I want them too"))] };
 }
 
 export type Corner = { characterId: string; name: string; hp: number; maxHp: number; energy: number; maxEnergy: number; defending?: boolean };

@@ -3,7 +3,7 @@ import { db } from "../db";
 import type { Check, Report } from "./handle";
 import { plainName } from "./names";
 
-/** Where Skeets posts. Channels are found by name, whatever font or emoji it is dressed in, or chosen with /setup. */
+/** Where Skeets posts. Channels are found by name, whatever font or emoji it is dressed in, or chosen with /setup channels. */
 export const USES = {
   news: { names: ["news", "announcements"], label: "Announcements", private: false },
   claims: { names: ["claims"], label: "Who was claimed and who is free", private: false },
@@ -12,8 +12,20 @@ export const USES = {
   welcome: { names: ["arrivals", "new-members", "general"], label: "Greeting new members", private: false },
   review: { names: ["review-queue", "moderation-queue"], label: "The review queue", private: true },
   log: { names: ["skeets-log", "skeets-audit", "mod-log"], label: "Staff log and errors", private: true },
-} as const;
+  // A server does fine without this one, so nobody is told off for not having it.
+  wanted: { names: ["wanted", "wanted-list", "wanted-characters"], label: "The wanted list", private: false, optional: true },
+} satisfies Record<string, { names: string[]; label: string; private: boolean; optional?: boolean }>;
 export type Use = keyof typeof USES;
+
+/** Where messages that stay put belong, for /setup everything. A server without a guide channel gets the guide under its welcome. */
+export const PLACES = {
+  welcome: { names: ["welcome"], label: "The welcome message" },
+  rules: { names: ["rules", "server-rules"], label: "The rules" },
+  guide: { names: ["how-it-works", "guide", "server-guide", "start-here", "welcome"], label: "The guide" },
+  roles: { names: ["pick-your-roles", "roles", "self-roles"], label: "The role menus" },
+} as const;
+export type Place = keyof typeof PLACES;
+export type Spot = { channelId: string; messageId: string };
 
 export const PINGS = { events: "event-pings", free: "free-character-pings", fights: "fight-pings" } as const;
 
@@ -28,14 +40,18 @@ export type Settings = {
   /** What staff wrote with /welcome edit. An empty greeting means nobody is greeted. */
   greeting: string | null;
   welcome: string | null;
-  welcomeAt: { channelId: string; messageId: string } | null;
+  welcomeAt: Spot | null;
+  /** What staff wrote with /setup rules, or null for the ones Skeets came with. */
+  rules: string | null;
+  rulesAt: Spot | null;
+  guideAt: Spot | null;
   /** The pictures and buttons for choosing roles, so posting them again replaces them. */
   panels: { channelId: string; messageIds: string[] } | null;
   zone: string;
 };
 
 let client: Client | null = null;
-let settings: Settings = { guildId: null, since: null, channels: {}, newsPing: "nobody", keepOpen: [], wiki: {}, greeting: null, welcome: null, welcomeAt: null, panels: null, zone: "America/New_York" };
+let settings: Settings = { guildId: null, since: null, channels: {}, newsPing: "nobody", keepOpen: [], wiki: {}, greeting: null, welcome: null, welcomeAt: null, rules: null, rulesAt: null, guideAt: null, panels: null, zone: "America/New_York" };
 
 export const getClient = () => client!;
 export const getSettings = () => settings;
@@ -71,16 +87,22 @@ export function shutOut(channel: GuildTextBasedChannel): string | null {
   return missing.length > 0 ? `In that channel’s permissions, add Skeets and turn on ${missing.join(", ")}.` : null;
 }
 
-type Spot = { channel: GuildTextBasedChannel | null; found: string | null; problem: string | null };
+type Found = { channel: GuildTextBasedChannel | null; found: string | null; problem: string | null };
 
-export function channelFor(use: Use): Spot {
+/** The first of these names that is a channel people can write in, or null. */
+export function roomNamed(names: readonly string[], ...types: ChannelType[]) {
+  const rooms = [...(guild()?.channels.cache.values() ?? [])].filter((c) => (types.length ? types : [ChannelType.GuildText, ChannelType.GuildAnnouncement]).includes(c.type));
+  return names.map((n) => rooms.find((c) => plainName(c.name) === n)).find(Boolean) ?? null;
+}
+
+export function channelFor(use: Use): Found {
   const g = guild();
   const { names, private: secret } = USES[use];
   if (!g) return { channel: null, found: null, problem: "Skeets is not in a server yet." };
   const chosen = settings.channels[use];
-  const text = [...g.channels.cache.values()].filter((c) => c.type === ChannelType.GuildText || c.type === ChannelType.GuildAnnouncement);
-  const channel = text.find((c) => c.id === chosen) ?? names.map((n) => text.find((c) => plainName(c.name) === n)).find(Boolean) ?? null;
-  if (!channel) return { channel: null, found: null, problem: `Make a channel called ${names[0]}, or pick one with \`/setup\`.` };
+  const picked = chosen ? g.channels.cache.get(chosen) : null;
+  const channel = ((picked?.type === ChannelType.GuildText || picked?.type === ChannelType.GuildAnnouncement ? picked : null) ?? roomNamed(names)) as GuildTextBasedChannel | null;
+  if (!channel) return { channel: null, found: null, problem: `Make a channel called ${names[0]}, or pick one with \`/setup channels\`.` };
   const shut = shutOut(channel);
   if (shut) return { channel: null, found: channel.name, problem: shut };
   // Unread work and staff decisions must never be posted where players can see them.
@@ -109,8 +131,9 @@ export async function report(): Promise<Report> {
   const online = Boolean(client?.isReady());
   const g = guild();
   if (!g) return { online, fault: null, server: null, invite: inviteUrl(), checks: [] };
-  const checks: Check[] = (Object.keys(USES) as Use[]).map((use) => {
+  const checks: Check[] = (Object.keys(USES) as Use[]).flatMap((use) => {
     const { found, problem } = channelFor(use);
+    if ("optional" in USES[use] && !found) return [];
     return { ok: !problem, label: `${USES[use].label}${found ? `, in ${found}` : ""}`, ...(problem && { fix: problem }) };
   });
   const factions = await db.faction.findMany({ orderBy: { name: "asc" }, select: { name: true } });

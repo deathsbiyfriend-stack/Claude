@@ -116,7 +116,7 @@ export async function roleMenu(member: GuildMember, key: MenuKey, said = ""): Pr
   const m: Menu = MENUS[key];
   const options = await optionsOf(guild()!, key);
   const back = row(button("roles:hub", "All my roles"));
-  if (options.length === 0) return { content: "There is nothing here I can hand out yet. An admin can run `/setup` to see why.", embeds: [], components: [back] };
+  if (options.length === 0) return { content: "There is nothing here I can hand out yet. An admin can run `/setup channels` to see why.", embeds: [], components: [back] };
   let filled = false;
   const menu = new StringSelectMenuBuilder()
     .setCustomId(`roles:set:${key}`)
@@ -133,7 +133,7 @@ export async function roleMenu(member: GuildMember, key: MenuKey, said = ""): Pr
   return { content: said, embeds: [embed(m.label, m.color).setDescription(m.about)], components: [row(menu), back] };
 }
 
-export const artFor = (name: MenuKey | "welcome") => at(`/art/roles/${name}.webp`);
+export const artFor = (name: MenuKey | "welcome" | "rules" | "guide" | "wanted") => at(`/art/roles/${name}.webp`);
 
 /** What a channel gets: a picture, a line about it and a button. */
 export const rolePanels = (): { key: MenuKey; card: Card }[] =>

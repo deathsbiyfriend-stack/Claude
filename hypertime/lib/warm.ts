@@ -17,7 +17,7 @@ async function onePageOfEach() {
     db.user.findFirst({ select: { username: true } }),
   ]);
   return [
-    "/", "/boards", board && `/boards/${board.slug}`, thread && `/threads/${thread.id}`, "/roster", character && `/characters/${character.id}`, "/codex", entry && `/codex/${entry.id}`,
+    "/", "/boards", board && `/boards/${board.slug}`, thread && `/threads/${thread.id}`, "/roster", "/wanted", character && `/characters/${character.id}`, "/codex", entry && `/codex/${entry.id}`,
     "/factions", faction && `/factions/${faction.slug}`, "/shop", "/announcements", "/rules", "/login", "/register", user && `/u/${user.username}`,
     // These send a guest to the sign-in page, which is enough to have their code ready.
     "/threads/new", "/characters/new", "/settings", "/settings/profile", "/moderation", "/admin",

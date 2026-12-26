@@ -1,6 +1,9 @@
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { Story } from "../components/story";
+
+// Links get their page ready ahead of a click, which needs a router. There is none out here.
+vi.mock("next/navigation", () => ({ useRouter: () => ({ prefetch() {} }) }));
 
 const html = (text: string) => renderToStaticMarkup(<Story>{text}</Story>).replace(/^<div class="story">|<\/div>$/g, "");
 const ink = (color: string, text: string) => `<span class="ink" style="--ink:${color}">${text}</span>`;

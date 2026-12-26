@@ -12,9 +12,10 @@ import { getViewer } from "@/lib/viewer";
 
 export const metadata: Metadata = { title: "Create a character" };
 
-export default async function NewCharacterPage() {
-  const viewer = await getViewer();
-  if (!viewer) redirect("/login?next=/characters/new");
+export default async function NewCharacterPage({ searchParams }: PageProps<"/characters/new">) {
+  const [viewer, { as }] = await Promise.all([getViewer(), searchParams]);
+  const wanted = typeof as === "string" ? as.trim().slice(0, 60) : "";
+  if (!viewer) redirect(`/login?next=${encodeURIComponent(`/characters/new${wanted && `?as=${encodeURIComponent(wanted)}`}`)}`);
   if (viewer.needsConfirm) redirect("/confirm");
   const [ranks, data, characters] = await Promise.all([getRanks(), characterFormData(viewer.id), db.character.count({ where: { userId: viewer.id } })]);
   return (
@@ -32,7 +33,7 @@ export default async function NewCharacterPage() {
       >
         {characters === 0 && "Only here to read? Skip this. You can make a character whenever you like."}
       </PageHeader>
-      <CharacterForm defaults={EMPTY_CHARACTER} pointCap={pointCap(ranks)} {...data} />
+      <CharacterForm defaults={EMPTY_CHARACTER} wanted={wanted} pointCap={pointCap(ranks)} {...data} />
     </div>
   );
 }

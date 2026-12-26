@@ -41,12 +41,6 @@ function Bridge({ request }: { request: PlayRequest | null }) {
 
 export default function MusicDock({ tracks, request, dark }: { tracks: Track[]; request: PlayRequest | null; dark: boolean }) {
   const { open, setOpen } = useMusic();
-  // Leaves room under the page so the dock never covers the last control.
-  useEffect(() => {
-    document.body.style.paddingBottom = open ? "5.5rem" : "";
-    return () => void (document.body.style.paddingBottom = "");
-  }, [open]);
-
   return (
     <section aria-label="Music player" className={cn("fixed inset-x-0 bottom-0 z-40 border-t bg-popover", !open && "hidden")}>
       <div className="page flex items-center gap-2 py-1.5">

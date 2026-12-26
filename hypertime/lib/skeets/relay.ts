@@ -9,7 +9,8 @@ import { notify } from "../notify";
 import { takeToken } from "../rate-limit";
 import type { Sheet } from "../sheet-diff";
 import { siteUrl } from "../site-url";
-import { at, calledBy, characterReview, codexReview, COLOR, cornerField, embed, link, postReview, row, button, threadCard, turnLine, withPicture, type Card, type FeedThread } from "./cards";
+import { wantedList } from "../wanted";
+import { at, calledBy, characterReview, codexReview, COLOR, cornerField, embed, link, postReview, row, button, threadCard, turnLine, wantedCard, withPicture, type Card, type FeedThread } from "./cards";
 import { channelFor, getClient, getSettings, guild, harmless, memberOf, ping, PINGS, roleNamed, saveSettings } from "./home";
 import { clip, count, plain, stack, toDiscord } from "./text";
 import { voice } from "./voice";
@@ -38,7 +39,7 @@ const rowsFor = async (keys: string[]) => new Map((await db.discordPost.findMany
 const isGone = (error: unknown) => error instanceof DiscordAPIError && (error.code === Code.UnknownMessage || error.code === Code.UnknownChannel);
 
 /** Changes a message Skeets sent earlier. False when somebody has deleted it. */
-async function edit(post: { channelId: string | null; messageId: string | null }, card: Card) {
+export async function edit(post: { channelId: string | null; messageId: string | null }, card: Card) {
   const channel = post.channelId && (guild()?.channels.cache.get(post.channelId) as GuildTextBasedChannel | undefined);
   if (!channel || !post.messageId) return false;
   try {
@@ -48,6 +49,12 @@ async function edit(post: { channelId: string | null; messageId: string | null }
     if (isGone(error)) return false;
     throw error;
   }
+}
+
+/** Takes down a message Skeets sent earlier, if it is still there. */
+async function unpost(post: { channelId: string | null; messageId: string | null }) {
+  const channel = post.channelId && (guild()?.channels.cache.get(post.channelId) as GuildTextBasedChannel | undefined);
+  if (channel && post.messageId) await channel.messages.delete(post.messageId).catch((error) => void (error instanceof DiscordAPIError || console.error(error)));
 }
 
 /** Marks everything that is already on the forum as old news, the first time Skeets starts. */
@@ -126,6 +133,35 @@ async function claims() {
   }
   // Whoever is left has been given up, and can be announced again if they come back.
   if (seen.size > 0) await db.discordPost.deleteMany({ where: { key: { in: [...seen] } } });
+}
+
+// ---- The wanted list: one message for each character, gone when they are
+
+async function wanted() {
+  const { channel, found } = channelFor("wanted");
+  // Shut out for now. What is there stays, so nothing is posted twice once he is let back in.
+  if (!channel && found) return;
+  const [list, known] = await Promise.all([channel ? wantedList() : [], db.discordPost.findMany({ where: { key: { startsWith: "wanted:" } } })]);
+  const posted = new Map(known.map((k) => [k.key, k]));
+  for (const w of list.reverse()) {
+    const key = `wanted:${w.key}`;
+    const post = posted.get(key);
+    posted.delete(key);
+    const card = wantedCard(w);
+    const state = { card: JSON.stringify(card.embeds) };
+    if (post && (post.state as State).card === state.card && post.channelId === channel!.id) continue;
+    if (post?.channelId === channel!.id && (await edit(post, card))) {
+      await remember(key, { channelId: post.channelId, messageId: post.messageId, open: true, state });
+      continue;
+    }
+    if (post) await unpost(post);
+    const message = await channel!.send({ allowedMentions: SILENT, ...card });
+    await remember(key, { channelId: channel!.id, messageId: message.id, open: true, state });
+  }
+  for (const post of posted.values()) {
+    await unpost(post);
+    await db.discordPost.deleteMany({ where: { key: post.key } });
+  }
 }
 
 // ---- Threads
@@ -353,7 +389,7 @@ async function overdue() {
 
 const DID: Record<string, string> = {
   APPROVE: "approved", DENY: "sent back", RELEASE_COMMENT: "showed the comment on", HIDE_COMMENT: "hid the comment on", LOCK: "locked", UNLOCK: "unlocked", PIN: "pinned", UNPIN: "unpinned",
-  END_FIGHT: "called off the fight in", BAN: "banned", UNBAN: "lifted the ban on", RESET_LINK: "made a password link for", SET_STATS: "set the attributes of", REMOVE_BANNER: "removed the banner of", REJECT: "took back the approval of",
+  END_FIGHT: "called off the fight in", BAN: "banned", UNBAN: "lifted the ban on", RESET_LINK: "made a password link for", SET_STATS: "set the attributes of", REMOVE_BANNER: "removed the banner of", REJECT: "took back the approval of", REMOVE_WANTED: "took a wish off the wanted list for",
 };
 
 async function log() {
@@ -382,7 +418,7 @@ export async function logFault(where: string, error: unknown) {
 
 // ---- Players: direct messages and roles
 
-const MAIN = ["MODERATION", "COMBAT", "THREAD"];
+const MAIN = ["MODERATION", "COMBAT", "THREAD", "WANTED"];
 
 async function messages() {
   const links = await db.discordLink.findMany({ where: { alerts: { not: "OFF" }, user: { bans: { none: activeBan() } } }, include: { user: { select: { sessionVersion: true } } } });
@@ -500,7 +536,7 @@ export const health = { lastSweep: 0 };
 export async function sweep() {
   if (!guild() || !getSettings().since) return;
   if (!(await holdLease())) return void setTimeout(() => wake(0), 10_000).unref();
-  const jobs = { news, claims, feed, fights, review, overdue, log, hellos, messages, roles, comingUp } as Record<string, () => Promise<void>>;
+  const jobs = { news, claims, wanted, feed, fights, review, overdue, log, hellos, messages, roles, comingUp } as Record<string, () => Promise<void>>;
   if (Date.now() > hourly) {
     hourly = Date.now() + HOUR;
     Object.assign(jobs, { quietThreads, tidy });

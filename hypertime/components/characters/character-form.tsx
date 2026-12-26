@@ -11,6 +11,7 @@ import { ABILITY_TYPES, abilityEffect, type AbilityKind } from "@/lib/ability-te
 import { ATTRIBUTE_KEYS, ATTRIBUTE_LIST, ATTRIBUTES, type AttributeKey, type StatBlock } from "@/lib/attributes";
 import type { Allowance } from "@/lib/characters";
 import { api, ClientError, errorMessage } from "@/lib/client";
+import { nameKey } from "@/lib/names";
 import { RULES } from "@/lib/rules";
 import { EMPTY_CHARACTER, type CharacterDraft } from "@/lib/character-defaults";
 import { characterSchema, type CharacterInput } from "@/lib/schemas";
@@ -50,11 +51,13 @@ const BUILDS: { name: string; shape: StatBlock }[] = [
 
 const DRAFT_KEY = "draft:character";
 
-export function CharacterForm({ characterId, defaults, pointCap, owned, factions, allowed, holdsPlace = false }: { characterId?: string; defaults: CharacterDraft; pointCap: number; owned: Wearable[]; factions: { id: string; name: string; motto: string }[]; allowed: Allowance; /** Whether this character already has their slot or token, so sending them in again takes nothing. */ holdsPlace?: boolean }) {
+export function CharacterForm({ characterId, defaults, wanted = "", pointCap, owned, factions, allowed, holdsPlace = false }: { characterId?: string; defaults: CharacterDraft; /** Somebody from the wanted list, to start a new sheet with. */ wanted?: string; pointCap: number; owned: Wearable[]; factions: { id: string; name: string; motto: string }[]; allowed: Allowance; /** Whether this character already has their slot or token, so sending them in again takes nothing. */ holdsPlace?: boolean }) {
   const router = useRouter();
   const [step, setStep] = useState(0);
   const [reached, setReached] = useState(characterId ? STEPS.length - 1 : 0);
   const [serverError, setServerError] = useState<string | null>(null);
+  // A draft of somebody else, found when they came here to play one from the wanted list.
+  const [unfinished, setUnfinished] = useState<string | null>(null);
   const top = useRef<HTMLDivElement>(null);
   const form = useForm<CharacterInput, unknown, Output>({ resolver: zodResolver(characterSchema), defaultValues: defaults, mode: "onTouched" });
   const { register, control, handleSubmit, trigger, setValue, setError, reset, getValues, formState } = form;
@@ -63,17 +66,22 @@ export function CharacterForm({ characterId, defaults, pointCap, owned, factions
   // A new sheet is a lot of typing, so it survives a closed tab. Edits start from the saved sheet instead.
   useEffect(() => {
     if (characterId) return;
+    let saved: CharacterDraft | null = null;
     try {
-      const saved = JSON.parse(localStorage.getItem(DRAFT_KEY) ?? "null");
-      if (typeof saved?.name === "string") reset({ ...EMPTY_CHARACTER, ...saved });
+      const found = JSON.parse(localStorage.getItem(DRAFT_KEY) ?? "null");
+      if (typeof found?.name === "string") saved = { ...EMPTY_CHARACTER, ...found };
     } catch {}
+    const started = saved && (saved.name || saved.alias || saved.backstory);
+    if (saved && (started || !wanted)) reset(saved);
+    else if (wanted) reset({ ...EMPTY_CHARACTER, kind: "CANON", name: wanted });
+    if (wanted && started && ![saved!.name, saved!.alias].some((name) => name && nameKey(name) === nameKey(wanted))) queueMicrotask(() => setUnfinished(saved!.alias || saved!.name || "somebody"));
     const subscription = form.watch((value) => {
       try {
         localStorage.setItem(DRAFT_KEY, JSON.stringify(value));
       } catch {}
     });
     return () => subscription.unsubscribe();
-  }, [characterId, form, reset]);
+  }, [characterId, form, reset, wanted]);
 
   const go = (next: number) => {
     setStep(next);
@@ -107,6 +115,25 @@ export function CharacterForm({ characterId, defaults, pointCap, owned, factions
 
   return (
     <div ref={top} className="scroll-mt-24">
+      {unfinished && (
+        <div className="mb-8 flex flex-wrap items-center gap-x-5 gap-y-3 rounded-md bg-card p-5">
+          <p className="min-w-0 flex-1 basis-60 [overflow-wrap:anywhere]">
+            You were in the middle of <strong>{unfinished}</strong>, so that is what you see here.
+          </p>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => {
+              reset({ ...EMPTY_CHARACTER, kind: "CANON", name: wanted });
+              setUnfinished(null);
+              setStep(0);
+              setReached(0);
+            }}
+          >
+            Start over as {wanted}
+          </Button>
+        </div>
+      )}
       <ol className="mb-8 grid grid-cols-5 gap-1">
         {STEPS.map((s, i) => {
           const broken = s.fields.some((f) => f in errors) || (i === 1 && overCap);

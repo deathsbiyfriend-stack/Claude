@@ -7,6 +7,7 @@ import { getIO, rooms } from "./realtime";
 import { readSettings } from "./settings";
 import type { Viewer } from "./roles";
 import { toSheet } from "./sheet-diff";
+import { wantedPlayed } from "./wanted";
 
 type Review = { targetType: "CHARACTER" | "POST" | "CODEX"; targetId: string; action: "APPROVE" | "DENY" | "RELEASE_COMMENT" | "HIDE_COMMENT"; comment?: string; seen?: Date };
 
@@ -41,7 +42,10 @@ export async function review(viewer: Viewer, input: Review) {
     owner = character.userId;
     title = character.name;
     href = `/characters/${character.id}`;
-    if (status === "APPROVED") await award(owner, REWARDS.characterApproved, `${character.name} approved`, `character:${character.id}:approved`);
+    if (status === "APPROVED") {
+      await award(owner, REWARDS.characterApproved, `${character.name} approved`, `character:${character.id}:approved`);
+      await wantedPlayed(character);
+    }
   } else if (input.targetType === "POST") {
     const post = await db.post.findUnique({ where: { id: input.targetId }, include: { thread: { select: { id: true, title: true } } } });
     if (!post) throw new ApiError(404, "That post no longer exists.");

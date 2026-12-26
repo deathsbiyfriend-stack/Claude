@@ -2,7 +2,7 @@ import { DiscordAPIError, REST, Routes, type GuildMember } from "discord.js";
 import { db } from "../db";
 import { takeToken } from "../rate-limit";
 import { button, embed, link, row, type Card } from "./cards";
-import { channelFor, getSettings, guild, saveSettings } from "./home";
+import { channelFor, getSettings, guild } from "./home";
 import { artFor } from "./menus";
 import { wake } from "./relay";
 import { clip, plain } from "./text";
@@ -35,15 +35,6 @@ export function greetingCard(discordId: string): Card | null {
 }
 
 export const welcomeCard = (): Card => ({ embeds: [embed(`Welcome to ${plain(guild()!.name)}`).setDescription(clip(getSettings().welcome || WELCOME, 4000)).setImage(artFor("welcome"))], components: [buttons()] });
-
-/** Rewords the message in the welcome channel, if there is one. */
-export async function refreshWelcome() {
-  const at = getSettings().welcomeAt;
-  if (!at) return;
-  const channel = guild()?.channels.cache.get(at.channelId);
-  if (!channel?.isTextBased()) return;
-  await channel.messages.edit(at.messageId, welcomeCard()).catch(() => saveSettings({ welcomeAt: null }));
-}
 
 export async function greet(member: GuildMember) {
   if (member.guild.id !== getSettings().guildId || member.user.bot) return;

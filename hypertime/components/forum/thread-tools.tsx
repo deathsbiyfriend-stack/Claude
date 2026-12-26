@@ -42,7 +42,7 @@ export function ThreadTools({ thread, canModerate, canEditTheme }: { thread: { i
           </DialogTrigger>
           <DialogContent>
             <DialogTitle className="text-2xl">Theme song</DialogTitle>
-            <DialogDescription>Plays in the music player while someone reads this thread, if they have thread themes turned on.</DialogDescription>
+            <DialogDescription>Plays while someone reads this thread, if they have thread themes turned on.</DialogDescription>
             <form
               className="space-y-4"
               onSubmit={(e) => {
@@ -50,7 +50,7 @@ export function ThreadTools({ thread, canModerate, canEditTheme }: { thread: { i
                 void patch({ themeSongUrl: url });
               }}
             >
-              <Field id="theme-url" label="Link to an audio file" hint="An https link that ends in .mp3, .ogg or .m4a. Leave it empty to remove the theme." error={fields.themeSongUrl}>
+              <Field id="theme-url" label="Link to a song" hint="A YouTube link, or a link to an audio file ending in .mp3, .ogg or .m4a. Leave it empty to remove the theme." error={fields.themeSongUrl}>
                 <Input id="theme-url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://" aria-describedby="theme-url-note" />
               </Field>
               <Button type="submit" disabled={pending}>

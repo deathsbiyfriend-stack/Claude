@@ -30,9 +30,14 @@ export default async function RosterPage({ searchParams }: PageProps<"/roster">)
       <PageHeader
         title="Roster"
         actions={
-          <Button asChild variant="gold">
-            <Link href="/characters/new">Create a character</Link>
-          </Button>
+          <>
+            <Button asChild variant="outline">
+              <Link href="/wanted">Wanted list</Link>
+            </Button>
+            <Button asChild variant="gold">
+              <Link href="/characters/new">Create a character</Link>
+            </Button>
+          </>
         }
       >
         Every approved character, strongest first.

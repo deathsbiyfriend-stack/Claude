@@ -28,6 +28,11 @@ export function SiteFooter() {
             </Link>
           </li>
           <li>
+            <Link className="inline-link" href="/wanted">
+              Wanted characters
+            </Link>
+          </li>
+          <li>
             <Link className="inline-link" href="/rules">
               How play works
             </Link>
