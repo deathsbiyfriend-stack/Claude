@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { StatBlock } from "./attributes";
 import { RULES } from "./rules";
-import { abilityLimits, abilityPower, calculateTotal, DEFAULT_RANKS, getNextRank, getRank, maxEnergy, maxHp, raiseToTotal, resolveAttack, type AbilitySpec } from "./stats";
+import { abilityLimits, abilityPower, calculateTotal, DEFAULT_RANKS, getNextRank, getRank, maxEnergy, maxHp, raiseToTotal, rankUp, resolveAttack, trainingProblem, type AbilitySpec } from "./stats";
 
 const stats = (over: Partial<StatBlock> = {}): StatBlock => ({ strength: 10, speed: 10, intelligence: 10, durability: 10, energy: 10, combat: 10, ...over });
 const epic = DEFAULT_RANKS[0];
@@ -85,4 +85,36 @@ describe("raiseToTotal", () => {
   it("leaves a build alone when it is already there", () => {
     expect(raiseToTotal(stats(), 60)).toEqual(stats());
   });
+});
+
+describe("rankUp", () => {
+  const to = (total: number, ranks = DEFAULT_RANKS) => { const up = rankUp(total, ranks); return up && [up.next.rankName, up.target]; };
+  it("goes to the next rank, one at a time, and stops at the top", () => {
+    expect([100, 200, 300, 400, 500].map((t) => to(t))).toEqual([["Mythological", 200], ["Veteran", 300], ["Champion", 400], ["Divine", 500], ["Titanic", 600]]);
+    expect(to(600)).toBeNull();
+    expect(to(5994)).toBeNull();
+  });
+  it("always adds something worth having, even one point short of the next rank", () => {
+    expect(to(99)).toEqual(["Legendary", 124]);
+    expect(to(60)).toEqual(["Legendary", 100]);
+  });
+  it("brings trained points along, in whichever order they were bought", () => {
+    expect(to(145)).toEqual(["Mythological", 245]);
+    expect(rankUp(rankUp(120, DEFAULT_RANKS)!.target, DEFAULT_RANKS)!.target).toBe(320);
+    expect(rankUp(rankUp(100, DEFAULT_RANKS)!.target + 20, DEFAULT_RANKS)!.target).toBe(320);
+  });
+  it("never skips a rank, even if an admin has made one of them small", () => {
+    const small = DEFAULT_RANKS.map((r) => (r.order >= 4 ? { ...r, minTotal: r.minTotal - 80 } : r));
+    expect(to(195, small)).toEqual(["Mythological", 219]);
+  });
+});
+
+describe("trainingProblem", () => {
+  it("works inside a rank and stops at its last point", () => {
+    expect(trainingProblem("Wally", 124, 5, DEFAULT_RANKS)).toBeNull();
+    expect(trainingProblem("Wally", 194, 5, DEFAULT_RANKS)).toBeNull();
+    expect(trainingProblem("Wally", 195, 5, DEFAULT_RANKS)).toMatch(/as Legendary. Ranking up to Mythological/);
+  });
+  it("cannot be used instead of the first rank-up", () => expect(trainingProblem("Wally", 99, 5, DEFAULT_RANKS)).not.toBeNull());
+  it("has no end at the top", () => expect(trainingProblem("Dream", 5994, 5, DEFAULT_RANKS)).toBeNull());
 });

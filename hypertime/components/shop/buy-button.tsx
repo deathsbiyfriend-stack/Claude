@@ -47,7 +47,7 @@ export function BuyButton({ item, coins, body, onBought, onOpen, from, className
       type="button"
       onClick={buy}
       disabled={short > 0}
-      aria-label={short > 0 ? `${item.name} costs ${item.cost} coins. You need ${short} more.` : `Buy ${item.name} for ${item.cost} coins`}
+      aria-label={short > 0 ? `${item.name} costs ${item.cost.toLocaleString("en-US")} coins. You need ${short.toLocaleString("en-US")} more.` : `Buy ${item.name} for ${item.cost.toLocaleString("en-US")} coins`}
       whileHover={{ y: -2 }}
       whileTap={{ scale: 0.94, y: 1 }}
       transition={{ type: "spring", stiffness: 500, damping: 22 }}
@@ -68,13 +68,13 @@ export function BuyButton({ item, coins, body, onBought, onOpen, from, className
               <Coin className="size-6" />
             </motion.span>
           ) : short > 0 ? (
-            <span className="num">{short} short</span>
+            <span className="num">{short.toLocaleString("en-US")} short</span>
           ) : (
             <>
               <Coin />
               <span className="num">
                 {from && "from "}
-                {item.cost}
+                {item.cost.toLocaleString("en-US")}
               </span>
             </>
           )}

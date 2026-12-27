@@ -1,7 +1,8 @@
 "use client";
 import { useState } from "react";
 import { ATTRIBUTE_KEYS, ATTRIBUTE_LIST, type AttributeKey, type StatBlock } from "@/lib/attributes";
-import { calculateTotal, getRank } from "@/lib/stats";
+import { priceAtRank } from "@/lib/pricing";
+import { calculateTotal, getRank, trainingProblem } from "@/lib/stats";
 import { cn } from "@/lib/utils";
 import { AnimatedNumber } from "../animated-number";
 import { Portrait } from "../avatar";
@@ -21,15 +22,17 @@ export function TrainingButton({ item, coins, characters }: { item: { id: string
   const character = characters.find((c) => c.id === who) ?? characters[0];
   if (!character) return <p className="text-sm text-muted-foreground">Needs an approved character</p>;
   const after = { ...character.stats, [attribute]: character.stats[attribute] + item.value };
+  const total = calculateTotal(character.stats);
+  const problem = character.fighting ? `${character.name} has to finish their fight first` : trainingProblem(character.name, total, item.value, ranks);
   const max = Math.max(...ATTRIBUTE_KEYS.map((k) => character.stats[k])) + item.value;
 
   return (
     <>
-      <BuyButton item={item} coins={coins} onOpen={() => setOpen(true)} />
+      <BuyButton item={item} coins={Infinity} onOpen={() => setOpen(true)} from />
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="sm:max-w-xl">
           <DialogTitle className="text-2xl">{item.name}</DialogTitle>
-          <DialogDescription>Adds {item.value} to one attribute, straight away.</DialogDescription>
+          <DialogDescription>Adds {item.value} to one attribute, straight away. It costs more for higher ranks.</DialogDescription>
           {characters.length > 1 && (
             <fieldset>
               <legend className="mb-2 font-bold">Who is training?</legend>
@@ -67,11 +70,17 @@ export function TrainingButton({ item, coins, characters }: { item: { id: string
             </div>
           </fieldset>
           <div className="flex flex-wrap items-center justify-between gap-4 border-t pt-4">
-            <p className="flex items-center gap-3">
-              <span className="num font-bold">{calculateTotal(after)} points</span>
-              <RankBadge rank={getRank(calculateTotal(after), ranks).rankName} />
-            </p>
-            {character.fighting ? <p className="font-semibold">{character.name} has to finish their fight first.</p> : <BuyButton item={item} coins={coins} body={{ characterId: character.id, attribute }} />}
+            {problem ? (
+              <p className="font-semibold">{problem}.</p>
+            ) : (
+              <>
+                <p className="flex items-center gap-3">
+                  <span className="num font-bold">{calculateTotal(after)} points</span>
+                  <RankBadge rank={getRank(calculateTotal(after), ranks).rankName} />
+                </p>
+                <BuyButton item={{ ...item, cost: priceAtRank(item.cost, getRank(total, ranks).order) }} coins={coins} body={{ characterId: character.id, attribute }} />
+              </>
+            )}
           </div>
         </DialogContent>
       </Dialog>

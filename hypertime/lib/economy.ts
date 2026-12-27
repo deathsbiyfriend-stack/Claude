@@ -1,15 +1,16 @@
 import { ApiError } from "./api";
 import { pickStats, type AttributeKey, type StatBlock } from "./attributes";
 import { db, type Tx } from "./db";
-import { cannotResist, clash, readResistances, readWeaknesses, resistancePrice, type DamageType, type Origin, type Resistance } from "./powers";
+import { cannotResist, clash, readResistances, readWeaknesses, type DamageType, type Origin, type Resistance } from "./powers";
+import { priceAtRank, risesWithRank } from "./pricing";
 import { getIO, rooms } from "./realtime";
 import { RULES } from "./rules";
 import type { Sheet } from "./sheet-diff";
-import { calculateTotal, getNextRank, getRank, raiseToTotal, type Rank } from "./stats";
+import { calculateTotal, getRank, raiseToTotal, rankUp, trainingProblem, type Rank } from "./stats";
 import { unlocksBetween } from "./unlocks";
 import { coinsForLength, writtenLength, WRITING_PAY } from "./writing-coins";
 
-export const REWARDS = { characterApproved: 50, postApproved: WRITING_PAY.post, threadMilestone: 20, moderationAction: 1 } as const;
+export const REWARDS = { characterApproved: 100, postApproved: WRITING_PAY.post, threadMilestone: 50, moderationAction: 2 } as const;
 export const MILESTONE_REPLIES = 10;
 
 /**
@@ -82,12 +83,13 @@ export async function buyItem(userId: string, input: { itemId: string; character
       if (owned) throw new ApiError(409, `You already own ${item.name}.`);
     }
 
-    // What a resistance costs depends on who it is for.
+    if (item.type === "RANK_UP") throw new ApiError(422, "Choose who ranks up, in the shop or on the character’s page.");
+    // What makes a character stronger costs more at a higher rank.
     let cost = item.cost;
-    if (item.type === "RESISTANCE") {
+    if (risesWithRank(item.type)) {
       if (!input.characterId) throw new ApiError(422, "Choose a character.");
       const { stats } = await upgradeable(tx, userId, input.characterId);
-      cost = resistancePrice(item.cost, getRank(stats.total, await getRanks(tx)).order);
+      cost = priceAtRank(item.cost, getRank(stats.total, await getRanks(tx)).order);
     }
 
     // The balance check and the deduction are one statement, so two quick clicks cannot overspend.
@@ -123,9 +125,11 @@ export async function buyItem(userId: string, input: { itemId: string; character
     } else if (item.type === "ATTRIBUTE_UP") {
       if (!input.characterId || !input.attribute) throw new ApiError(422, "Choose a character and an attribute.");
       const { character, stats } = await upgradeable(tx, userId, input.characterId);
+      const ranks = await getRanks(tx);
+      const problem = trainingProblem(character.name, stats.total, item.value, ranks);
+      if (problem) throw new ApiError(409, `${problem}.`);
       const next = pickStats(stats);
       next[input.attribute] += item.value;
-      const ranks = await getRanks(tx);
       const saved = await saveStats(tx, character.id, next, ranks);
       upgraded = { name: character.name, attribute: input.attribute, from: stats[input.attribute], to: next[input.attribute], rankBefore: stats.rank, rankAfter: saved.rank, unlocked: gained(stats, next, ranks) };
     } else {
@@ -143,24 +147,42 @@ export async function buyItem(userId: string, input: { itemId: string; character
 
 const gained = (before: StatBlock, after: StatBlock, ranks: Rank[]) => unlocksBetween(getRank(calculateTotal(before), ranks).order, getRank(calculateTotal(after), ranks).order);
 
-/** Spends one rank token: the character's build is scaled up to the first point of the next rank. */
-export async function applyRankToken(userId: string, itemId: string, characterId: string) {
+/**
+ * Moves a character up one rank, for coins or for a rank token the player already holds. `to` and `price` are what they were
+ * shown, and no price means a token. If either has changed since, nothing is spent: a second tap must not buy the rank after.
+ */
+export async function buyRank(userId: string, input: { itemId: string; characterId: string; to: string; price: number | null }) {
   return db.$transaction(async (tx) => {
-    const { character, stats } = await upgradeable(tx, userId, characterId);
+    // Two taps at once take turns, so the second one sees the rank the first one bought.
+    await tx.$queryRaw`SELECT 1 FROM users WHERE id = ${userId}::uuid FOR UPDATE`;
+    const item = await tx.shopItem.findFirst({ where: { id: input.itemId, type: "RANK_UP" } });
+    if (!item) throw new ApiError(404, "That item is not for sale.");
+    const { character, stats } = await upgradeable(tx, userId, input.characterId);
     const ranks = await getRanks(tx);
     const before = pickStats(stats);
-    const next = getNextRank(calculateTotal(before), ranks);
-    if (!next) throw new ApiError(409, `${character.name} already holds the highest rank.`);
+    const up = rankUp(calculateTotal(before), ranks);
+    if (!up) throw new ApiError(409, `${character.name} already holds the highest rank.`);
+    if (up.next.rankName !== input.to) throw new ApiError(409, `${character.name}’s rank has changed since you opened this page. Reload it and look again.`);
 
-    const { count } = await tx.inventory.updateMany({
-      where: { userId, itemId, quantity: { gte: 1 }, item: { type: "RANK_UP" } },
-      data: { quantity: { decrement: 1 } },
-    });
-    if (count === 0) throw new ApiError(409, "You do not have a rank token.");
-    await tx.inventory.deleteMany({ where: { userId, itemId, quantity: { lte: 0 } } });
+    if (input.price === null) {
+      const { count } = await tx.inventory.updateMany({ where: { userId, itemId: item.id, quantity: { gte: 1 } }, data: { quantity: { decrement: 1 } } });
+      if (count === 0) throw new ApiError(409, "You do not have a rank token.");
+      await tx.inventory.deleteMany({ where: { userId, itemId: item.id, quantity: { lte: 0 } } });
+    } else {
+      if (!item.available) throw new ApiError(404, "That item is not for sale.");
+      const cost = priceAtRank(item.cost, getRank(stats.total, ranks).order);
+      if (cost !== input.price) throw new ApiError(409, `The price has changed to ${cost} coins. Reload the page and look again.`);
+      const { count } = await tx.user.updateMany({ where: { id: userId, coins: { gte: cost } }, data: { coins: { decrement: cost } } });
+      if (count === 0) {
+        const { coins } = await tx.user.findUniqueOrThrow({ where: { id: userId }, select: { coins: true } });
+        throw new ApiError(409, `Raising ${character.name} to ${up.next.rankName} costs ${cost} coins and you have ${coins}.`);
+      }
+      await tx.coinTransaction.create({ data: { userId, amount: -cost, reason: `Raised ${character.name} to ${up.next.rankName}` } });
+    }
 
-    const after = raiseToTotal(before, next.minTotal);
+    const after = raiseToTotal(before, up.target);
     await saveStats(tx, character.id, after, ranks);
-    return { character: { id: character.id, name: character.name }, before, after, rankBefore: stats.rank, rankAfter: next.rankName, unlocked: gained(before, after, ranks) };
+    const { coins } = await tx.user.findUniqueOrThrow({ where: { id: userId }, select: { coins: true } });
+    return { coins, character: { id: character.id, name: character.name }, before, after, rankBefore: stats.rank, rankAfter: up.next.rankName, unlocked: gained(before, after, ranks) };
   });
 }

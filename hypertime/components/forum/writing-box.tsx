@@ -82,8 +82,9 @@ function Worth({ text }: { text: string }) {
   const length = writtenLength(text);
   const coins = text.trim() ? coinsForPost(length) : 0;
   return (
-    <p className="num" title={`${WRITING_PAY.post} coins for a post and ${WRITING_PAY.coins} for every ${WRITING_PAY.every} characters, when it is approved`} data-testid="worth">
+    <p className="num" title={`${WRITING_PAY.post} coins for a post and ${WRITING_PAY.coins} for every ${WRITING_PAY.every} characters, up to ${WRITING_PAY.longest.toLocaleString("en-US")}, when it is approved`} data-testid="worth">
       {length.toLocaleString("en-US")} characters, <span className={cn(coins > 0 && "font-bold text-foreground")}>{coins.toLocaleString("en-US")} coins</span>
+      {length >= WRITING_PAY.longest && ", the most one post can earn"}
     </p>
   );
 }

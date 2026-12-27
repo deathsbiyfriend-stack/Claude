@@ -48,7 +48,8 @@ Register on the site, then run `npm run make-admin -- you@example.com`. After th
 | `lib/bans.ts`, `lib/ban-rules.ts` | Bans, and who may ban whom |
 | `lib/email.ts` | Sends through Brevo’s web API |
 | `lib/moderation.ts` | Every review decision. Each writes a `ModerationAction` row |
-| `lib/economy.ts` | Coins, purchases and rank tokens, inside transactions |
+| `lib/economy.ts` | Coins, purchases and rank-ups, inside transactions |
+| `lib/pricing.ts` | How the shop is priced, and why |
 | `lib/characters.ts` | Sheets, canon slots, OC tokens, and attributes set by an admin |
 | `lib/claims.ts` | Dropping a character, taking back an approval, and the notices about both |
 | `lib/profile-style.ts`, `lib/accent.ts`, `lib/scenes.ts` | How a profile can look: the choices, colours that stay readable, and the animated scenes |
@@ -85,7 +86,9 @@ The forum's name and tagline are in `lib/site.ts`.
 - **Immunity is not for sale.** A player asks from the character’s page, and two different members of staff have to agree, neither of them the player. It costs one more weakness and a passive ability, at most one in ten characters can have one, and `/registry` lists them all for everyone to see.
 - **Fights end.** After thirty rounds, whoever has the larger share of their HP left wins.
 - **Ranks unlock things.** A third attack at Mythological, a third passive at Champion, and card decorations along the way. The numbers are in `lib/stats.ts` (`abilityLimits`) and `lib/cards/catalog.ts`.
-- **Coins follow the writing.** An approved post pays 5 coins, plus 2 for every 100 characters in it (`lib/writing-coins.ts`). Shop prices are set around that: a 1,500 character reply earns 35. Formatting, pictures and link addresses do not count. `posts.paidLength` remembers how much was paid for, so an edit only pays for what it adds.
+- **Coins follow the writing.** An approved post pays 5 coins, plus 5 for every 100 characters in it, up to 10,000 (`lib/writing-coins.ts`). Formatting, pictures and link addresses do not count. `posts.paidLength` remembers how much was paid for, so an edit only pays for what it adds.
+- **Prices are counted in replies.** A 1,500 character reply earns 80 coins, and every price is set from that: `lib/pricing.ts` has the reasoning and `lib/pricing.test.ts` holds it in place. The first rank is 8 replies and each one after is 2 more. Whatever makes a character stronger costs a quarter of its price more for every rank they hold. Admins can change any price in Admin, Shop.
+- **Only a rank-up crosses into the next rank.** Training stops at the last point of a rank, because a new character starts one point short of the second one and would otherwise get there for the price of one session. Trained points come along when they rank up (`rankUp` in `lib/stats.ts`).
 - **Character cards are only for looks.** They read a character's numbers and never store or change them, so nothing about a fight depends on one. Players design them at `/characters/[id]/card` with their own colour codes, and up to six looks each: a main one, one that comes on by itself in fights, and others to pick per thread. The server checks every colour, piece and picture, and refuses pieces the player does not own.
 - **Posts have a look too**, saved with each look of the card. It can match the card or have its own background, picture, ring, colours and fonts. The colours people pick are moved as little as it takes to reach a contrast of 4.5, and a test tries hundreds of combinations. Readers can turn all of it off with "Plain posts" in their settings.
 - **Card pictures wait for a moderator**, and until then only their owner and staff see them. After 20 approved posts a player's pictures go up at once. If one is turned down they wait again until 10 more posts are approved. The words on a card go up at once, and staff can take words or pictures off from the big version of the card.

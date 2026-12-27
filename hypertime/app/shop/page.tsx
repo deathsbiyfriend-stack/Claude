@@ -29,6 +29,7 @@ import { db } from "@/lib/db";
 import { getRanks, MILESTONE_REPLIES, REWARDS } from "@/lib/economy";
 import { WRITING_PAY } from "@/lib/writing-coins";
 import { fontOf, FONTS, PAID_FONTS } from "@/lib/fonts";
+import { priceAtRank } from "@/lib/pricing";
 import { readResistances, readWeaknesses } from "@/lib/powers";
 import { RULES } from "@/lib/rules";
 import { isScene } from "@/lib/scenes";
@@ -49,8 +50,9 @@ export default async function ShopPage() {
     getRanks(),
   ]);
   const mine = new Map(held.map((h) => [h.itemId, h]));
-  const token = items.find((i) => i.type === "RANK_UP");
+  const token = await db.shopItem.findFirst({ where: { type: "RANK_UP" }, select: { id: true, cost: true, available: true } });
   const tokens = token ? (mine.get(token.id)?.quantity ?? 0) : 0;
+  const raise = token && viewer && characters.length > 0 && (token.available || tokens > 0);
   const custom = items.find((i) => i.sku === "custom-banner");
   const banners = items.filter((i) => i.cosmeticType === "BANNER" && i !== custom);
   const scenes = items.filter((i) => i.cosmeticType === "SCENE");
@@ -65,6 +67,8 @@ export default async function ShopPage() {
     const font = i.cosmeticType === "FONT" ? fontOf((i.design as { font?: string }).font) : undefined;
     return font ? [{ id: i.id, name: i.name, cost: i.cost, font: font.key, owned: mine.has(i.id) }] : [];
   });
+  // Somebody can play two Green Lanterns, and has to see which one they are paying for.
+  const called = (c: { name: string; alias: string | null }) => (c.alias && characters.filter((x) => x.alias === c.alias).length > 1 ? `${c.alias} (${c.name})` : c.alias || c.name);
   // The decorations are shown on their own strongest character, or on a stand-in for guests.
   const model = (characters[0] && (await cardsFor([characters[0].id], viewer))[characters[0].id]) || STAND_IN;
   const signIn = (
@@ -87,7 +91,7 @@ export default async function ShopPage() {
           )
         }
       >
-        Coins come from playing: {REWARDS.characterApproved} for an approved character, {REWARDS.postApproved} for each approved post and {WRITING_PAY.coins} more for every {WRITING_PAY.every} characters in it, {REWARDS.threadMilestone} when a thread you started reaches {MILESTONE_REPLIES} replies.
+        Coins come from playing: {REWARDS.characterApproved} for an approved character, {REWARDS.postApproved} for each approved post and {WRITING_PAY.coins} more for every {WRITING_PAY.every} characters in it, and {REWARDS.threadMilestone} when a thread you started reaches {MILESTONE_REPLIES} replies.
       </PageHeader>
 
       {(canonSlot || ocToken) && (
@@ -123,13 +127,24 @@ export default async function ShopPage() {
                 <Ware key={i.id} icon={ICONS[i.sku]} name={i.name} description={i.description} note={quantity > 0 && !["ATTRIBUTE_UP", "RESISTANCE"].includes(i.type) ? `You have ${quantity}` : null}>
                   {!viewer ? (
                     signIn
+                  ) : i.type === "RANK_UP" ? (
+                    raise ? (
+                      <Button asChild variant="gold" className="h-10 min-w-28 px-4 font-bold">
+                        <a href="#rank-up">
+                          <Coin />
+                          <span className="num">from {i.cost.toLocaleString("en-US")}</span>
+                        </a>
+                      </Button>
+                    ) : (
+                      <p className="text-sm text-muted-foreground">Needs an approved character</p>
+                    )
                   ) : i.type === "ATTRIBUTE_UP" ? (
-                    <TrainingButton item={i} coins={viewer.coins} characters={characters.map((c) => ({ id: c.id, name: c.alias || c.name, portraitUrl: c.portraitUrl, stats: pickStats(c.stats!), fighting: c.combatants.length > 0 }))} />
+                    <TrainingButton item={i} coins={viewer.coins} characters={characters.map((c) => ({ id: c.id, name: called(c), portraitUrl: c.portraitUrl, stats: pickStats(c.stats!), fighting: c.combatants.length > 0 }))} />
                   ) : i.type === "RESISTANCE" ? (
                     <ResistanceButton
                       item={i}
                       coins={viewer.coins}
-                      characters={characters.map((c) => ({ id: c.id, name: c.alias || c.name, portraitUrl: c.portraitUrl, fighting: c.combatants.length > 0, rankOrder: getRank(c.stats!.total, ranks).order, resistances: readResistances(c.resistances), weakTypes: readWeaknesses(c.weaknesses).flatMap((w) => (w.kind === "broad" ? [w.type] : [])) }))}
+                      characters={characters.map((c) => ({ id: c.id, name: called(c), portraitUrl: c.portraitUrl, fighting: c.combatants.length > 0, rankOrder: getRank(c.stats!.total, ranks).order, resistances: readResistances(c.resistances), weakTypes: readWeaknesses(c.weaknesses).flatMap((w) => (w.kind === "broad" ? [w.type] : [])) }))}
                     />
                   ) : (
                     <BuyButton item={i} coins={viewer.coins} />
@@ -138,15 +153,16 @@ export default async function ShopPage() {
               );
             })}
         </ul>
-        {token && tokens > 0 && characters.length > 0 && (
-          <div className="mt-8">
-            <h3 className="mb-1 text-2xl">Use a rank token</h3>
-            <p className="mb-4 text-muted-foreground">
-              You have {tokens}. A token lifts a character to the start of the next rank, sharing the points out in proportion to what they already have.
+        {raise && (
+          <div id="rank-up" className="mt-8 scroll-mt-24">
+            <h3 className="mb-1 text-2xl">Rank up</h3>
+            <p className="mb-4 max-w-3xl text-muted-foreground">
+              {tokens > 0 && `You already hold ${tokens === 1 ? "a rank token" : `${tokens} rank tokens`}, so the next one is free. `}
+              The first rank costs {token.cost.toLocaleString("en-US")} coins, and each one after that costs {(priceAtRank(token.cost, 2) - token.cost).toLocaleString("en-US")} more. The new points are shared out in proportion to what a character already has, and everything they trained comes with them.
             </p>
             <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2 lg:grid-cols-3">
               {characters.map((c) => (
-                <RankUpCard key={c.id} itemId={token.id} tokens={tokens} character={{ id: c.id, name: c.alias || c.name, portraitUrl: c.portraitUrl, loadout: toLoadout(c.cosmetics), stats: pickStats(c.stats!), rank: c.stats!.rank, fighting: c.combatants.length > 0 }} />
+                <RankUpCard key={c.id} item={{ ...token, held: tokens }} coins={viewer.coins} character={{ id: c.id, name: called(c), portraitUrl: c.portraitUrl, loadout: toLoadout(c.cosmetics), stats: pickStats(c.stats!), rank: c.stats!.rank, fighting: c.combatants.length > 0 }} />
               ))}
             </div>
           </div>

@@ -282,7 +282,7 @@ export function RankTable({ ranks }: { ranks: Rank[] }) {
   );
 }
 
-type Stock = { id: string; name: string; kind: string; cost: number; available: boolean };
+type Stock = { id: string; name: string; kind: string; cost: number; available: boolean; /** The price is for the first rank, and goes up from there. */ rises: boolean };
 
 export function StockList({ items }: { items: Stock[] }) {
   const kinds = [...new Set(items.map((i) => i.kind))];
@@ -318,7 +318,10 @@ function StockRow({ item }: { item: Stock }) {
   const changed = cost !== "" && Number(cost) !== item.cost;
   return (
     <li className={cn("flex flex-wrap items-center gap-x-4 gap-y-2 rounded-md bg-card px-4 py-2.5", !available && "opacity-70")}>
-      <span className="min-w-0 flex-1 basis-40 font-bold">{item.name}</span>
+      <span className="min-w-0 flex-1 basis-40 font-bold">
+        {item.name}
+        {item.rises && <span className="block text-sm font-normal text-muted-foreground">Price at the first rank. A quarter of it is added for every rank after.</span>}
+      </span>
       <form
         className="flex items-center gap-2"
         onSubmit={(e) => {

@@ -43,7 +43,7 @@ export default async function CharacterPage({ params }: PageProps<"/characters/[
   const loadout = toLoadout(c.cosmetics);
   const faction = c.membership?.faction;
 
-  const [looks, posts, inventory, factions] = await Promise.all([
+  const [looks, posts, inventory, factions, rankItem] = await Promise.all([
     showcase(c.id, viewer),
     db.post.findMany({
       where: { characterId: c.id, moderationStatus: "APPROVED" },
@@ -54,10 +54,11 @@ export default async function CharacterPage({ params }: PageProps<"/characters/[
     }),
     c.mine ? db.inventory.findMany({ where: { userId: viewer!.id }, include: { item: true }, orderBy: { createdAt: "asc" } }) : [],
     c.mine && c.approved ? db.faction.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } }) : [],
+    c.mine && c.approved ? db.shopItem.findFirst({ where: { type: "RANK_UP" }, select: { id: true, cost: true, available: true } }) : null,
   ]);
   const shown = looks.length > 0;
   const wearables = inventory.filter((i) => ["OUTFIT", "EMBLEM", "WEAPON"].includes(i.item.cosmeticType ?? "")).map((i): Wearable => ({ id: i.itemId, name: i.item.name, type: i.item.cosmeticType as Wearable["type"], design: i.item.design as Record<string, string> }));
-  const token = inventory.find((i) => i.item.type === "RANK_UP");
+  const tokens = inventory.find((i) => i.itemId === rankItem?.id)?.quantity ?? 0;
   const equipped = Object.fromEntries(c.cosmetics.map((x) => [x.type, { id: x.itemId, name: x.item.name, type: x.type, design: x.item.design }])) as Partial<Record<Wearable["type"], Wearable>>;
   const scale = Math.max(40, ...ATTRIBUTE_KEYS.map((k) => c.stats[k])) * 1.08;
   const display = c.alias || c.name;
@@ -216,7 +217,7 @@ export default async function CharacterPage({ params }: PageProps<"/characters/[
 
           <Powers character={c} canAsk={c.mine && c.approved} staff={isMod(viewer)} />
 
-          {c.mine && c.approved && token && <RankUpCard itemId={token.itemId} tokens={token.quantity} character={{ id: c.id, name: display, portraitUrl: c.portraitUrl, loadout, stats: c.stats, rank: c.stats.rank, fighting: c.fighting }} />}
+          {rankItem && (rankItem.available || tokens > 0) && <RankUpCard item={{ ...rankItem, held: tokens }} coins={viewer!.coins} character={{ id: c.id, name: display, portraitUrl: c.portraitUrl, loadout, stats: c.stats, rank: c.stats.rank, fighting: c.fighting }} />}
           {c.mine && c.approved && <FactionPicker characterId={c.id} factions={factions} current={faction?.id ?? null} />}
 
           {(!c.mine || dropped) && c.cosmetics.length > 0 && (

@@ -175,9 +175,6 @@ export const resists = (r: Resistance) => (r.tier === "major" ? RULES.majorResis
 export const resistanceLine = (r: Resistance) => `${r.tier === "major" ? "Major" : "Minor"} resistance to ${DAMAGE[r.type].label.toLowerCase()} damage, which does ${Math.round(resists(r) * 100)}% less${r.origin === "gear" ? ". From gear" : ""}`;
 export const immunityLine = (i: Immunity) => (i.kind === "type" ? `Immune to ${DAMAGE[i.type].label.toLowerCase()} damage` : `No longer shut down by ${i.source}`);
 
-/** Stronger characters pay more for a resistance, because it saves them more. A quarter more for each rank. */
-export const resistancePrice = (cost: number, rankOrder: number) => Math.round(cost * (1 + 0.25 * (rankOrder - 1)));
-
 /** Why this character cannot buy a second resistance (1) or raise theirs to major (2), or null. */
 export function cannotResist(held: Resistance[], step: number): string | null {
   if (held.length === 0) return "Edit the sheet and choose their free resistance first";

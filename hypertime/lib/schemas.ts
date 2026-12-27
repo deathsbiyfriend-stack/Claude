@@ -232,7 +232,7 @@ export const buySchema = z.object({
   characterId: z.uuid().nullish(),
   attribute: z.enum(ATTRIBUTE_KEYS).nullish(),
 });
-export const rankTokenSchema = z.object({ itemId: z.uuid(), characterId: z.uuid() });
+export const rankUpSchema = z.object({ itemId: z.uuid(), characterId: z.uuid(), to: z.string().max(60), price: z.number().int().min(0).nullable() });
 export const equipSchema = z.object({ itemId: z.uuid(), equipped: z.boolean() });
 
 export const codexCategory = z.enum(["CONCEPT", "CHARACTER", "LOCATION", "TEAM"]);

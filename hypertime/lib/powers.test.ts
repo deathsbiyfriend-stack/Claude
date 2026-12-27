@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { StatBlock } from "./attributes";
 import { callTime, IllegalMove, takeTurn, whyNot, type CombatAction, type Fighter } from "./combat-engine";
-import { afflict, cannotResist, clash, EXTRA_KEYS, extraOf, extrasFor, powersOf, readStatuses, readWeaknesses, resistancePrice, weaknessKey, type Resistance, type Status, type Weakness } from "./powers";
+import { afflict, cannotResist, clash, EXTRA_KEYS, extraOf, extrasFor, powersOf, readStatuses, readWeaknesses, weaknessKey, type Resistance, type Status, type Weakness } from "./powers";
 import { RULES } from "./rules";
 import { characterSchema, immunitySchema } from "./schemas";
 import { DEFAULT_RANKS, energyCost, maxEnergy, maxHp, resolveAttack, type AbilitySpec, type AttackSide } from "./stats";
@@ -162,9 +162,6 @@ describe("resistances", () => {
     expect([cannotResist([minor("cold")], 1), cannotResist([minor("cold")], 2)]).toEqual([null, null]);
     expect(cannotResist([minor("cold"), minor("heat")], 2)).toMatch(/two/);
     expect(cannotResist([{ ...minor("cold"), tier: "major" }], 1)).toMatch(/major/);
-  });
-  it("costs more at a higher rank", () => {
-    expect([1, 2, 7].map((rank) => resistancePrice(200, rank))).toEqual([200, 250, 500]);
   });
 });
 

@@ -4,7 +4,9 @@ import Link from "@/components/link";
 import { PageHeader } from "@/components/page-header";
 import { RankBadge } from "@/components/rank-badge";
 import { ATTRIBUTE_LIST } from "@/lib/attributes";
+import { db } from "@/lib/db";
 import { getRanks, MILESTONE_REPLIES, REWARDS } from "@/lib/economy";
+import { priceAtRank } from "@/lib/pricing";
 import { coinsForPost, WRITING_PAY } from "@/lib/writing-coins";
 import { DAMAGE, DAMAGE_KEYS, DRAWBACKS, EXTRA_KEYS, extraOf, WEAKNESS_KINDS, type WeaknessKind } from "@/lib/powers";
 import { MOST_LOOKS } from "@/lib/cards/cards";
@@ -37,7 +39,9 @@ const CONTENTS = [
 ];
 
 export default async function RulesPage() {
-  const ranks = await getRanks();
+  const [ranks, items] = await Promise.all([getRanks(), db.shopItem.findMany({ where: { type: { in: ["RANK_UP", "ATTRIBUTE_UP"] }, available: true }, select: { type: true, cost: true, value: true } })]);
+  const rankUps = items.find((i) => i.type === "RANK_UP");
+  const training = items.find((i) => i.type === "ATTRIBUTE_UP");
   const cap = (ranks[0]?.maxTotal ?? 99) as number;
   return (
     <div className="page pb-20">
@@ -117,6 +121,16 @@ export default async function RulesPage() {
 
           <Section id="ranks" title="Ranks">
             <p>Your rank follows from your total. It adds HP and attack, and most ranks unlock something new.</p>
+            {rankUps && (
+              <p>
+                You rank up with the coins your writing earns, and each rank costs more than the last. The first one is about {Math.round(rankUps.cost / coinsForPost(1500))} good replies. A rank-up shares out the new points in proportion to what the character already has.
+              </p>
+            )}
+            {training && (
+              <p>
+                <strong>Training</strong> adds {training.value} to one attribute that you choose. It makes a character stronger within their rank, up to its last point, and only a rank-up takes them into the next one. Nothing trained is lost: it all comes along. Every new character starts at the top of {ranks[0]?.rankName}, so their first rank-up comes before any training.
+              </p>
+            )}
             <div className="relative overflow-x-auto outline-none focus-visible:ring-3 focus-visible:ring-ring/60" tabIndex={0} role="region" aria-label="Ranks table">
               <table className="w-full min-w-2xl text-base">
                 <thead>
@@ -125,11 +139,12 @@ export default async function RulesPage() {
                     <th className="py-2 pl-4 text-right font-semibold">Points</th>
                     <th className="py-2 pl-4 text-right font-semibold">HP</th>
                     <th className="py-2 pl-4 text-right font-semibold">Attack</th>
+                    {rankUps && <th className="py-2 pl-4 text-right font-semibold">Coins</th>}
                     <th className="py-2 pl-6 font-semibold">Unlocks</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {ranks.map((r) => (
+                  {ranks.map((r, i) => (
                     <tr key={r.rankName} className="border-b">
                       <td className="py-2.5">
                         <RankBadge rank={r.rankName} />
@@ -137,6 +152,7 @@ export default async function RulesPage() {
                       <td className="num py-2.5 pl-4 text-right whitespace-nowrap">{r.maxTotal === null ? `${r.minTotal} and up` : `${r.minTotal} to ${r.maxTotal}`}</td>
                       <td className="num py-2.5 pl-4 text-right whitespace-nowrap">+{r.hpBonus}</td>
                       <td className="num py-2.5 pl-4 text-right whitespace-nowrap">+{r.attackBonus}</td>
+                      {rankUps && <td className="num py-2.5 pl-4 text-right whitespace-nowrap">{i === 0 ? "" : priceAtRank(rankUps.cost, ranks[i - 1].order).toLocaleString("en-US")}</td>}
                       <td className="py-2.5 pl-6 leading-snug">{unlocksAt(r.order).join(". ")}</td>
                     </tr>
                   ))}
@@ -291,7 +307,7 @@ export default async function RulesPage() {
                 <span className="num font-bold">{REWARDS.postApproved}</span> for each approved post
               </li>
               <li>
-                <span className="num font-bold">{WRITING_PAY.coins}</span> more for every {WRITING_PAY.every} characters in it, so longer posts earn more. A reply of 1,500 characters earns {coinsForPost(1500)} in all, and a solo of 4,000 earns {coinsForPost(4000)}. Formatting and pictures do not count, and an edit pays for what it adds
+                <span className="num font-bold">{WRITING_PAY.coins}</span> more for every {WRITING_PAY.every} characters in it, so longer posts earn more. A reply of 1,500 characters earns {coinsForPost(1500)} in all, and a solo of 4,000 earns {coinsForPost(4000)}. One post is paid for up to {WRITING_PAY.longest.toLocaleString("en-US")} characters. Formatting and pictures do not count, and an edit pays for what it adds
               </li>
               <li>
                 <span className="num font-bold">{REWARDS.threadMilestone}</span> to a thread’s author when it reaches {MILESTONE_REPLIES} approved replies
@@ -302,7 +318,7 @@ export default async function RulesPage() {
               <Link className="inline-link" href="/shop">
                 shop
               </Link>{" "}
-              on canon slots, OC tokens, training, rank tokens, fight supplies, looks, card decorations, fonts, your own banner and animated scenes for your profile.
+              on ranks, training, canon slots, OC tokens, resistances, fight supplies, looks, card decorations, fonts, your own banner and animated scenes for your profile.
             </p>
             <p>
               The rest of how your profile looks is free: a colour, name effects, frames and patterns, all on the{" "}

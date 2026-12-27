@@ -19,6 +19,9 @@ export const RULES = {
   /** What "make unbeatable" sets every attribute to. A brand new character has 99 points in all. */
   unbeatable: 999,
 
+  /** A rank-up always adds at least this many points, or somebody one point short of the next rank would pay for one point. */
+  rankUpLeast: 25,
+
   maxActive: 2,
   maxPassive: 2,
   maxTravel: 1,

@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
-import { cannotResist, DAMAGE, DAMAGE_KEYS, ORIGIN_KEYS, ORIGINS, resistanceLine, resistancePrice, type DamageType, type Origin, type Resistance } from "@/lib/powers";
+import { cannotResist, DAMAGE, DAMAGE_KEYS, ORIGIN_KEYS, ORIGINS, resistanceLine, type DamageType, type Origin, type Resistance } from "@/lib/powers";
+import { priceAtRank } from "@/lib/pricing";
 import { Portrait } from "../avatar";
 import { selectClass } from "../characters/power-fields";
 import { Field } from "../field";
@@ -71,7 +72,7 @@ export function ResistanceButton({ item, coins, characters }: { item: { id: stri
             ) : (
               <>
                 <p className="min-w-0 flex-1 basis-52 font-semibold">{resistanceLine(after)}</p>
-                <BuyButton item={{ ...item, cost: resistancePrice(item.cost, character.rankOrder) }} coins={coins} body={{ characterId: character.id, damageType: type, origin }} onBought={() => setOpen(false)} />
+                <BuyButton item={{ ...item, cost: priceAtRank(item.cost, character.rankOrder) }} coins={coins} body={{ characterId: character.id, damageType: type, origin }} onBought={() => setOpen(false)} />
               </>
             )}
           </div>

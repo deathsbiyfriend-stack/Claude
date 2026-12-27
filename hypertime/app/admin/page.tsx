@@ -15,6 +15,7 @@ import { TROPHIES } from "@/lib/cards/catalog";
 import { db } from "@/lib/db";
 import { getRanks } from "@/lib/economy";
 import { emailEnabled } from "@/lib/email";
+import { risesWithRank } from "@/lib/pricing";
 import { getSkeets } from "@/lib/skeets/handle";
 import { pictureSpace } from "@/lib/uploads";
 import { cn } from "@/lib/utils";
@@ -68,7 +69,7 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
       {tab === "ranks" && <RankTable ranks={await getRanks()} />}
       {tab === "shop" && (
         <StockList
-          items={(await db.shopItem.findMany({ orderBy: [{ type: "asc" }, { cosmeticType: "asc" }, { cost: "asc" }] })).filter((i) => !(i.design as { trophy?: boolean } | null)?.trophy).map((i) => ({ id: i.id, name: i.name, cost: i.cost, available: i.available, kind: i.type === "COSMETIC" ? COSMETIC[i.cosmeticType!] : KIND[i.type] }))}
+          items={(await db.shopItem.findMany({ orderBy: [{ type: "asc" }, { cosmeticType: "asc" }, { cost: "asc" }] })).filter((i) => !(i.design as { trophy?: boolean } | null)?.trophy).map((i) => ({ id: i.id, name: i.name, cost: i.cost, available: i.available, rises: risesWithRank(i.type), kind: i.type === "COSMETIC" ? COSMETIC[i.cosmeticType!] : KIND[i.type] }))}
         />
       )}
       {tab === "boards" && <BoardEditor boards={await boardOverview(viewer)} />}

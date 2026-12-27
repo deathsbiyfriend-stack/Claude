@@ -54,6 +54,26 @@ export function getNextRank(total: number, thresholds: Rank[]): Rank | null {
   return [...thresholds].sort((a, b) => a.minTotal - b.minTotal).find((r) => r.minTotal > current.minTotal) ?? null;
 }
 
+/**
+ * Where a rank-up takes a character: the next rank, and the total they arrive with.
+ * Points trained since the last rank-up come along on top. The first rank has none, because everybody starts there with their points already spent.
+ */
+export function rankUp(total: number, thresholds: Rank[]): { next: Rank; target: number } | null {
+  const current = getRank(total, thresholds);
+  const next = getNextRank(total, thresholds);
+  if (!next) return null;
+  const trained = thresholds.some((r) => r.minTotal < current.minTotal) ? total - current.minTotal : 0;
+  const after = getNextRank(next.minTotal, thresholds);
+  return { next, target: Math.min(Math.max(next.minTotal + trained, total + RULES.rankUpLeast), after ? after.minTotal - 1 : Infinity) };
+}
+
+/** Why a character cannot be trained by this much, or null. Training works inside a rank. Only a rank-up crosses into the next one. */
+export function trainingProblem(name: string, total: number, points: number, thresholds: Rank[]): string | null {
+  const next = getNextRank(total, thresholds);
+  if (!next || total + points < next.minTotal) return null;
+  return `${name} has gone as far as training takes them as ${getRank(total, thresholds).rankName}. Ranking up to ${next.rankName} makes room for more`;
+}
+
 export type AbilityLimits = Record<AbilitySpec["type"], number>;
 /** How many abilities of each kind a character of this rank has room for. */
 export const abilityLimits = (rankOrder: number): AbilityLimits => ({
