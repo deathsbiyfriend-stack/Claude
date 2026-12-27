@@ -11,7 +11,7 @@ import { takeToken } from "../rate-limit";
 import type { Sheet } from "../sheet-diff";
 import { siteUrl } from "../site-url";
 import { wantedList } from "../wanted";
-import { at, calledBy, characterReview, codexReview, COLOR, cornerField, embed, immunityReview, immunityWords, link, postReview, row, button, threadCard, turnLine, wantedCard, withPicture, type Card, type FeedThread } from "./cards";
+import { at, calledBy, characterReview, codexReview, COLOR, cornerField, embed, immunityReview, pictureReview, immunityWords, link, postReview, row, button, threadCard, turnLine, wantedCard, withPicture, type Card, type FeedThread } from "./cards";
 import { channelFor, getClient, getSettings, guild, harmless, memberOf, ping, PINGS, roleNamed, saveSettings } from "./home";
 import { clip, count, plain, stack, toDiscord } from "./text";
 import { voice } from "./voice";
@@ -352,6 +352,7 @@ async function review() {
     ...(await Promise.all(queue.characters.map(async (c) => ({ key: reviewKey("CHARACTER", c.id), seen: c.updatedAt, card: characterReview(c, await rivalsOf(c)) })))),
     ...queue.posts.map((p) => ({ key: reviewKey("POST", p.id), seen: p.updatedAt, card: postReview(p) })),
     ...queue.codex.map((c) => ({ key: reviewKey("CODEX", c.id), seen: c.createdAt, card: codexReview(c) })),
+    ...queue.pictures.map((p) => ({ key: reviewKey("CARD_PICTURE", p.id), seen: p.createdAt, card: pictureReview(p) })),
     ...queue.immunities.map((r) => ({ key: reviewKey("IMMUNITY", r.id), seen: r.createdAt, card: immunityReview(r) })),
   ];
   const posted = await rowsFor(waiting.map((w) => w.key));
@@ -382,6 +383,7 @@ async function review() {
 async function stillPending(type: string, id: string) {
   if (type === "IMMUNITY") return (await db.immunity.count({ where: { id, status: { in: ["ASKED", "GRANTED"] } } })) > 0;
   const where = { id, moderationStatus: "PENDING" as const };
+  if (type === "CARD_PICTURE") return (await db.cardPicture.count({ where })) > 0;
   return (type === "CHARACTER" ? await db.character.count({ where }) : type === "POST" ? await db.post.count({ where }) : await db.codexEntry.count({ where })) > 0;
 }
 

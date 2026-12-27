@@ -6,6 +6,7 @@ import { getIO, rooms } from "./realtime";
 import { RULES } from "./rules";
 import type { Sheet } from "./sheet-diff";
 import { calculateTotal, getNextRank, getRank, raiseToTotal, type Rank } from "./stats";
+import { unlocksBetween } from "./unlocks";
 
 export const REWARDS = { characterApproved: 50, postApproved: 5, threadMilestone: 20, moderationAction: 1 } as const;
 export const MILESTONE_REPLIES = 10;
@@ -55,6 +56,8 @@ export async function buyItem(userId: string, input: { itemId: string; character
     const item = await tx.shopItem.findUnique({ where: { id: input.itemId } });
     if (!item || !item.available) throw new ApiError(404, "That item is not for sale.");
 
+    // Trophies are in the stock table so that they can be owned. Even an admin who puts one on sale by mistake cannot sell it.
+    if ((item.design as { trophy?: boolean } | null)?.trophy) throw new ApiError(404, "Trophies are given out by staff. They are not for sale.");
     if (item.type === "COSMETIC") {
       const owned = await tx.inventory.findUnique({ where: { userId_itemId: { userId, itemId: item.id } } });
       if (owned) throw new ApiError(409, `You already own ${item.name}.`);
@@ -81,7 +84,7 @@ export async function buyItem(userId: string, input: { itemId: string; character
       if (RULES.canonFree + (held._sum.quantity ?? 0) >= RULES.canonMax) throw new ApiError(409, `You already have all ${RULES.canonMax} canon slots.`);
     }
 
-    let upgraded: { name: string; attribute: AttributeKey; from: number; to: number; rankBefore: string; rankAfter: string } | null = null;
+    let upgraded: { name: string; attribute: AttributeKey; from: number; to: number; rankBefore: string; rankAfter: string; unlocked: string[] } | null = null;
     let resisted: { name: string; held: Resistance[] } | null = null;
     if (item.type === "RESISTANCE") {
       const { character } = await upgradeable(tx, userId, input.characterId!);
@@ -103,8 +106,9 @@ export async function buyItem(userId: string, input: { itemId: string; character
       const { character, stats } = await upgradeable(tx, userId, input.characterId);
       const next = pickStats(stats);
       next[input.attribute] += item.value;
-      const saved = await saveStats(tx, character.id, next, await getRanks(tx));
-      upgraded = { name: character.name, attribute: input.attribute, from: stats[input.attribute], to: next[input.attribute], rankBefore: stats.rank, rankAfter: saved.rank };
+      const ranks = await getRanks(tx);
+      const saved = await saveStats(tx, character.id, next, ranks);
+      upgraded = { name: character.name, attribute: input.attribute, from: stats[input.attribute], to: next[input.attribute], rankBefore: stats.rank, rankAfter: saved.rank, unlocked: gained(stats, next, ranks) };
     } else {
       await tx.inventory.upsert({
         where: { userId_itemId: { userId, itemId: item.id } },
@@ -114,9 +118,11 @@ export async function buyItem(userId: string, input: { itemId: string; character
     }
 
     const { coins } = await tx.user.findUniqueOrThrow({ where: { id: userId }, select: { coins: true } });
-    return { coins, item: { id: item.id, name: item.name, type: item.type }, upgraded, resisted };
+    return { coins, item: { id: item.id, name: item.name, type: item.type, card: item.cosmeticType === "CARD" }, upgraded, resisted };
   });
 }
+
+const gained = (before: StatBlock, after: StatBlock, ranks: Rank[]) => unlocksBetween(getRank(calculateTotal(before), ranks).order, getRank(calculateTotal(after), ranks).order);
 
 /** Spends one rank token: the character's build is scaled up to the first point of the next rank. */
 export async function applyRankToken(userId: string, itemId: string, characterId: string) {
@@ -136,6 +142,6 @@ export async function applyRankToken(userId: string, itemId: string, characterId
 
     const after = raiseToTotal(before, next.minTotal);
     await saveStats(tx, character.id, after, ranks);
-    return { character: { id: character.id, name: character.name }, before, after, rankBefore: stats.rank, rankAfter: next.rankName };
+    return { character: { id: character.id, name: character.name }, before, after, rankBefore: stats.rank, rankAfter: next.rankName, unlocked: gained(before, after, ranks) };
   });
 }

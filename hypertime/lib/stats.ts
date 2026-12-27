@@ -54,6 +54,16 @@ export function getNextRank(total: number, thresholds: Rank[]): Rank | null {
   return [...thresholds].sort((a, b) => a.minTotal - b.minTotal).find((r) => r.minTotal > current.minTotal) ?? null;
 }
 
+export type AbilityLimits = Record<AbilitySpec["type"], number>;
+/** How many abilities of each kind a character of this rank has room for. */
+export const abilityLimits = (rankOrder: number): AbilityLimits => ({
+  ACTIVE: RULES.maxActive + (rankOrder >= RULES.extraActiveRank ? 1 : 0),
+  PASSIVE: RULES.maxPassive + (rankOrder >= RULES.extraPassiveRank ? 1 : 0),
+  TRAVEL: RULES.maxTravel,
+});
+/** The most anybody can ever have, whatever their rank. */
+export const MOST_ABILITIES = abilityLimits(Infinity);
+
 /** Highest value one attribute may have when a character is submitted. */
 export function attributeCeiling(pointCap: number): number {
   return Math.floor(pointCap * RULES.attributeMaxShare);

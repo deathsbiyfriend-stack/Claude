@@ -26,6 +26,7 @@ enum CosmeticType {
   WEAPON
   BANNER
   SCENE
+  CARD
 }
 
 enum ItemType {
@@ -91,6 +92,8 @@ model User {
   settings         Json      @default("{}")
   // How their public profile looks: see lib/profile-style.ts.
   style            Json      @default("{}")
+  // The last time a moderator turned down one of their card pictures: see trusted() in lib/cards/pictures.ts.
+  pictureDeniedAt  DateTime?
   // Goes up when the password changes, which ends every session started before.
   sessionVersion   Int       @default(0)
   emailConfirmedAt DateTime?
@@ -186,15 +189,18 @@ model Character {
   createdAt        DateTime         @default(now())
   updatedAt        DateTime         @updatedAt
 
-  user       User                @relation(fields: [userId], references: [id], onDelete: Cascade)
-  stats      CharacterStats?
-  abilities  Ability[]
-  cosmetics  CharacterCosmetic[]
-  membership FactionMember?
-  posts      Post[]
-  combatants Combatant[]
-  notices    Announcement[]
-  immunities Immunity[]
+  user        User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  stats       CharacterStats?
+  abilities   Ability[]
+  cosmetics   CharacterCosmetic[]
+  membership  FactionMember?
+  posts       Post[]
+  combatants  Combatant[]
+  notices     Announcement[]
+  immunities  Immunity[]
+  looks       CardLook[]
+  pictures    CardPicture[]
+  threadLooks ThreadLook[]
 
   @@index([userId])
   @@index([approved])
@@ -259,6 +265,64 @@ model CharacterCosmetic {
   @@map("character_cosmetics")
 }
 
+/// One way a character's card can look. `use` says where it shows by itself: MAIN everywhere, FIGHT while they
+/// are in a fight, or nowhere until their player picks it for a thread. The design is described in lib/cards/design.ts.
+model CardLook {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  characterId String   @db.Uuid
+  name        String
+  use         String?
+  design      Json
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  character Character    @relation(fields: [characterId], references: [id], onDelete: Cascade)
+  threads   ThreadLook[]
+
+  // One of each kind. Postgres lets any number of rows have no use.
+  @@unique([characterId, use])
+  @@unique([characterId, name])
+  @@map("card_looks")
+}
+
+/// A picture a player uploaded for their character's card. Only they and the moderators see it until it is approved.
+model CardPicture {
+  id               String           @id @default(uuid(7)) @db.Uuid
+  characterId      String           @db.Uuid
+  file             String
+  width            Int
+  height           Int
+  alt              String           @default("")
+  // A few pixels of it, shown while the real one loads.
+  blur             String
+  moderationStatus ModerationStatus @default(PENDING)
+  modComment       String?
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+
+  character Character @relation(fields: [characterId], references: [id], onDelete: Cascade)
+
+  @@index([characterId])
+  @@index([moderationStatus, createdAt])
+  @@map("card_pictures")
+}
+
+/// The look a player picked for one of their characters in one thread.
+model ThreadLook {
+  threadId    String @db.Uuid
+  characterId String @db.Uuid
+  lookId      String @db.Uuid
+
+  thread    Thread    @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  character Character @relation(fields: [characterId], references: [id], onDelete: Cascade)
+  look      CardLook  @relation(fields: [lookId], references: [id], onDelete: Cascade)
+
+  @@id([threadId, characterId])
+  @@index([characterId])
+  @@index([lookId])
+  @@map("thread_looks")
+}
+
 model Faction {
   id        String   @id @default(uuid(7)) @db.Uuid
   slug      String   @unique
@@ -317,10 +381,11 @@ model Thread {
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
-  author     User        @relation(fields: [authorId], references: [id], onDelete: Cascade)
-  faction    Faction?    @relation(fields: [factionId], references: [id], onDelete: SetNull)
+  author     User         @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  faction    Faction?     @relation(fields: [factionId], references: [id], onDelete: SetNull)
   posts      Post[]
   encounters Encounter[]
+  looks      ThreadLook[]
 
   @@index([authorId])
   @@index([factionId])

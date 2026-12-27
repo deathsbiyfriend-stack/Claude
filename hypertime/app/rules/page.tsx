@@ -6,7 +6,10 @@ import { RankBadge } from "@/components/rank-badge";
 import { ATTRIBUTE_LIST } from "@/lib/attributes";
 import { getRanks, MILESTONE_REPLIES, REWARDS } from "@/lib/economy";
 import { DAMAGE, DAMAGE_KEYS, DRAWBACKS, EXTRA_KEYS, extraOf, WEAKNESS_KINDS, type WeaknessKind } from "@/lib/powers";
+import { MOST_LOOKS } from "@/lib/cards/cards";
+import { TRUST } from "@/lib/cards/pictures";
 import { RULES } from "@/lib/rules";
+import { unlocksAt } from "@/lib/unlocks";
 import { attributeCeiling } from "@/lib/stats";
 
 export const metadata: Metadata = { title: "How play works" };
@@ -20,6 +23,7 @@ const Section = ({ id, title, children }: { id: string; title: string; children:
 
 const CONTENTS = [
   ["characters", "Characters"],
+  ["cards", "Character cards"],
   ["attributes", "Attributes"],
   ["ranks", "Ranks"],
   ["abilities", "Abilities"],
@@ -56,7 +60,7 @@ export default async function RulesPage() {
               <Link className="inline-link" href="/characters/new">
                 Create a character
               </Link>{" "}
-              with a backstory, a spread of attributes and up to five abilities. A moderator reads it, then approves it or tells you what to change. Only approved characters can post in character, join factions and fight.
+              with a backstory, a spread of attributes and a few abilities. A moderator reads it, then approves it or tells you what to change. Only approved characters can post in character, join factions and fight.
             </p>
             <p>
               Every character is either canon, meaning they come from DC, or an original of your own. You choose which when you make them. You start with room for {RULES.canonFree} canon characters, and can buy {RULES.canonMax - RULES.canonFree} more slots in the shop, for {RULES.canonMax} in all. You can have as many original characters as you like. Each one costs an OC token, which is spent when you send the sheet in. Changes a moderator asks for do not cost another.
@@ -71,14 +75,30 @@ export default async function RulesPage() {
             </p>
           </Section>
 
+          <Section id="cards" title="Character cards">
+            <p>
+              Every character has a card that goes next to what they post. Open your character’s page and choose <strong>Design their card</strong> to pick its colours, lettering, picture, frame and effects, by hand or with colour codes such as #ffc629. Most of it is free. The{" "}
+              <Link className="inline-link" href="/shop#cards">
+                shop
+              </Link>{" "}
+              sells more, some comes with a <a href="#ranks" className="inline-link">rank</a>, and a few trophies are only given out by staff. A card is only for looks. It changes nothing in a fight.
+            </p>
+            <p>
+              A character can have up to {MOST_LOOKS} looks: a main one, one they change into for fights, and others to pick when you write in a thread.
+            </p>
+            <p>
+              A moderator checks each picture you upload before anyone else sees it. After {TRUST.posts} approved posts your pictures go up right away. If one is ever turned down, they are checked again until you have {TRUST.again} more approved posts. The words on a card follow the same rules as your posts.
+            </p>
+          </Section>
+
           <Section id="attributes" title="Attributes">
             <p>
               A new character has {cap} points to spend. Every attribute needs at least {RULES.attributeMin}, and none can start above {attributeCeiling(cap)}.
             </p>
             <dl className="space-y-1.5">
               {ATTRIBUTE_LIST.map((a) => (
-                <div key={a.key} className="flex flex-wrap gap-x-5 rounded-md border-l-8 bg-card px-4 py-2.5" style={{ borderLeftColor: a.color }}>
-                  <dt className="w-28 font-bold">{a.label}</dt>
+                <div key={a.key} className="flex gap-x-5 rounded-md max-sm:flex-wrap border-l-8 bg-card px-4 py-2.5" style={{ borderLeftColor: a.color }}>
+                  <dt className="w-28 shrink-0 font-bold">{a.label}</dt>
                   <dd className="text-muted-foreground">{a.does}</dd>
                 </div>
               ))}
@@ -86,15 +106,16 @@ export default async function RulesPage() {
           </Section>
 
           <Section id="ranks" title="Ranks">
-            <p>Your rank follows from your total. It adds HP and attack.</p>
+            <p>Your rank follows from your total. It adds HP and attack, and most ranks unlock something new.</p>
             <div className="relative overflow-x-auto outline-none focus-visible:ring-3 focus-visible:ring-ring/60" tabIndex={0} role="region" aria-label="Ranks table">
-              <table className="w-full min-w-md text-base">
+              <table className="w-full min-w-2xl text-base">
                 <thead>
                   <tr className="border-b text-left text-sm text-muted-foreground">
                     <th className="py-2 font-semibold">Rank</th>
-                    <th className="py-2 text-right font-semibold">Points</th>
-                    <th className="py-2 text-right font-semibold">HP</th>
-                    <th className="py-2 text-right font-semibold">Attack</th>
+                    <th className="py-2 pl-4 text-right font-semibold">Points</th>
+                    <th className="py-2 pl-4 text-right font-semibold">HP</th>
+                    <th className="py-2 pl-4 text-right font-semibold">Attack</th>
+                    <th className="py-2 pl-6 font-semibold">Unlocks</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -103,9 +124,10 @@ export default async function RulesPage() {
                       <td className="py-2.5">
                         <RankBadge rank={r.rankName} />
                       </td>
-                      <td className="num py-2.5 text-right">{r.maxTotal === null ? `${r.minTotal} and up` : `${r.minTotal} to ${r.maxTotal}`}</td>
-                      <td className="num py-2.5 text-right">+{r.hpBonus}</td>
-                      <td className="num py-2.5 text-right">+{r.attackBonus}</td>
+                      <td className="num py-2.5 pl-4 text-right whitespace-nowrap">{r.maxTotal === null ? `${r.minTotal} and up` : `${r.minTotal} to ${r.maxTotal}`}</td>
+                      <td className="num py-2.5 pl-4 text-right whitespace-nowrap">+{r.hpBonus}</td>
+                      <td className="num py-2.5 pl-4 text-right whitespace-nowrap">+{r.attackBonus}</td>
+                      <td className="py-2.5 pl-6 leading-snug">{unlocksAt(r.order).join(". ")}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -115,7 +137,7 @@ export default async function RulesPage() {
 
           <Section id="abilities" title="Abilities">
             <p>
-              Up to {RULES.maxActive} active, {RULES.maxPassive} passive and {RULES.maxTravel} travel.
+              Up to {RULES.maxActive} active, {RULES.maxPassive} passive and {RULES.maxTravel} travel. Climbing the <a href="#ranks" className="inline-link">ranks</a> makes room for one more active, and later one more passive.
             </p>
             <p>
               An <strong>active</strong> ability hits with one attribute plus its power. Power is its energy cost plus {RULES.powerPerCooldown} for each turn of cooldown, so the big ones have to be paid for.
@@ -260,7 +282,7 @@ export default async function RulesPage() {
               <Link className="inline-link" href="/shop">
                 shop
               </Link>{" "}
-              on canon slots, OC tokens, training, rank tokens, fight supplies, looks, your own banner and animated scenes for your profile.
+              on canon slots, OC tokens, training, rank tokens, fight supplies, looks, card decorations, your own banner and animated scenes for your profile.
             </p>
             <p>
               The rest of how your profile looks is free: a colour, name effects, frames and patterns, all on the{" "}

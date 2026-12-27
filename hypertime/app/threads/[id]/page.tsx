@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 import { cache } from "react";
 import { z } from "zod";
 import { Portrait } from "@/components/avatar";
+import { CardsProvider } from "@/components/cards/cards-context";
 import { ChallengeButton } from "@/components/combat/challenge-button";
 import { FightPanel } from "@/components/combat/fight-panel";
 import { Post } from "@/components/forum/post";
@@ -18,6 +19,8 @@ import { RankBadge } from "@/components/rank-badge";
 import { TimeAgo } from "@/components/time-ago";
 import { Button } from "@/components/ui/button";
 import { getBoard } from "@/lib/boards";
+import { cardsFor, looksFor } from "@/lib/cards/cards";
+import type { CardLive } from "@/lib/cards/view";
 import { getOpenEncounter } from "@/lib/combat";
 import { db } from "@/lib/db";
 import { getThread, type ThreadPost } from "@/lib/thread-view";
@@ -47,6 +50,14 @@ export default async function ThreadPage({ params }: PageProps<"/threads/[id]">)
   const cast = [...new Map(flat.filter((p) => p.character).map((p) => [p.character!.id, p])).values()];
   const others = cast.filter((p) => p.author.id !== viewer?.id).map((p) => ({ ...p.character!, player: p.author.username }));
   const last = flat.filter((p) => p.mine).at(-1);
+  const fighting = encounter?.status === "ACTIVE" ? encounter.fighters : [];
+  const [cards, looks] = await Promise.all([
+    cardsFor([...new Set([...cast.map((p) => p.character!.id), ...(encounter?.fighters ?? []).map((f) => f.characterId)])], viewer, { threadId: thread.id, fighting: fighting.map((f) => f.characterId) }),
+    looksFor(speakers.map((s) => s.id), thread.id),
+  ]);
+  const live = Object.fromEntries(fighting.map(({ characterId, hp, maxHp, energy, maxEnergy, defending, statuses }): [string, CardLive] => [characterId, { hp, maxHp, energy, maxEnergy, defending, statuses }]));
+  // The first time somebody speaks up, they get their whole card.
+  const leads = new Set([...new Map(thread.posts.filter((p) => p.character).toReversed().map((p) => [p.character!.id, p.id])).values()]);
   const canReply = Boolean(viewer) && (!thread.locked || mod);
   const opening = thread.posts.find((p) => p.isOpening);
   // eslint-disable-next-line react-hooks/purity -- a server component renders once per request
@@ -54,6 +65,7 @@ export default async function ThreadPage({ params }: PageProps<"/threads/[id]">)
 
   return (
     <ThreadProvider threadId={thread.id} canReply={canReply}>
+      <CardsProvider cards={cards} live={live}>
       {thread.themeSongUrl && <ThreadTheme src={thread.themeSongUrl} title={thread.title} />}
       <div className="relative isolate overflow-hidden bg-well">
         {board && (
@@ -101,7 +113,7 @@ export default async function ThreadPage({ params }: PageProps<"/threads/[id]">)
         <div className="min-w-0 space-y-3">
           {thread.posts.map((post) => (
             <div key={post.id} className="space-y-1.5">
-              <Post post={post} now={now} locked={thread.locked} />
+              <Post post={post} now={now} locked={thread.locked} lead={leads.has(post.id)} />
               {post.replies.length > 0 && (
                 <div className="space-y-1.5 border-l-4 border-border pl-3 sm:ml-10 sm:pl-5">
                   {post.replies.map((r: ThreadPost) => (
@@ -115,7 +127,7 @@ export default async function ThreadPage({ params }: PageProps<"/threads/[id]">)
           <div className="space-y-6 pt-6">
             {encounter && <FightPanel encounter={encounter} locked={thread.locked} items={items.map((i) => ({ id: i.itemId, name: i.item.name, value: i.item.value, quantity: i.quantity }))} />}
             {canReply ? (
-              <ReplyBox threadId={thread.id} speakers={speakers} defaultSpeaker={last ? (last.character?.id ?? null) : board?.inCharacter ? (speakers[0]?.id ?? null) : null} />
+              <ReplyBox threadId={thread.id} speakers={speakers} looks={looks} defaultSpeaker={last ? (last.character?.id ?? null) : board?.inCharacter ? (speakers[0]?.id ?? null) : null} />
             ) : thread.locked ? (
               <p className="rounded-md bg-card p-5 text-muted-foreground">This thread is locked, so it cannot take new posts.</p>
             ) : (
@@ -160,6 +172,7 @@ export default async function ThreadPage({ params }: PageProps<"/threads/[id]">)
           )}
         </aside>
       </div>
+      </CardsProvider>
     </ThreadProvider>
   );
 }

@@ -3,7 +3,17 @@ import { cookies } from "next/headers";
 import "@fontsource-variable/archivo/wdth.css";
 import "@fontsource-variable/literata/index.css";
 import "@fontsource-variable/literata/wght-italic.css";
+// For names on character cards. A browser only downloads the ones a page uses.
+import "@fontsource/bangers/latin-400.css";
+import "@fontsource/cinzel/latin-800.css";
+import "@fontsource/creepster/latin-400.css";
+import "@fontsource/orbitron/latin-800.css";
+import "@fontsource/permanent-marker/latin-400.css";
+import "@fontsource/pirata-one/latin-400.css";
+import "@fontsource/silkscreen/latin-400.css";
+import "@fontsource/special-elite/latin-400.css";
 import "./globals.css";
+import "./cards.css";
 import { MotionProvider } from "@/components/providers/motion-provider";
 import { MusicProvider } from "@/components/providers/music-provider";
 import { SocketProvider } from "@/components/providers/socket-provider";

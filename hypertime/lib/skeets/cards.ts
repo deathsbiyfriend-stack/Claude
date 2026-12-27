@@ -1,3 +1,4 @@
+import { readDesign } from "../cards/design";
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, type MessageActionRowComponentBuilder } from "discord.js";
 import type { CharacterSheet } from "../characters";
 import { abilityEffect } from "../ability-text";
@@ -27,13 +28,17 @@ export const calledBy = (c: { name: string; alias: string | null }) => c.alias |
 export const hex = (color: string | null | undefined, fallback: number = COLOR.gold) => (color && /^#[0-9a-f]{6}$/i.test(color) ? parseInt(color.slice(1), 16) : fallback);
 
 type Ability = { name: string; description: string; type: "ACTIVE" | "PASSIVE" | "TRAVEL"; attribute: string; cost: number; cooldown: number; damageType: string | null; extra: string | null; origin: string; sources: string[] };
-const abilityLine = (a: Ability, room: number) => {
+const abilityLine = (a: Ability) => {
   const make = readMake(a);
   const more = a.type === "ACTIVE" ? [extraOf(make.extra)?.label, make.sources.length > 0 && `made of ${make.sources.map(plain).join(" and ")}`, make.origin === "gear" && "from gear"].filter(Boolean) : [];
-  return `**${plain(a.name)}**. ${abilityEffect({ ...a, ...make, attribute: toAttributeKey(a.attribute) })}${more.length ? `. ${more.join(", ")}` : ""}\n${clip(excerpt(a.description, room), room)}`;
+  return `**${plain(a.name)}**. ${abilityEffect({ ...a, ...make, attribute: toAttributeKey(a.attribute) })}${more.length ? `. ${more.join(", ")}` : ""}`;
 };
-/** A field may hold 1,024 characters, so each ability gets an equal share. */
-const abilityList = (abilities: Ability[]) => abilities.map((a) => abilityLine(a, Math.floor(900 / abilities.length) - 150)).join("\n");
+/** A field may hold 1,024 characters. The numbers go in first, and the descriptions share what is left, if it is worth having. */
+export const abilityList = (abilities: Ability[]) => {
+  const lines = abilities.map(abilityLine);
+  const room = Math.floor((1000 - lines.join("\n").length) / abilities.length) - 1;
+  return lines.map((line, i) => (room >= 30 ? `${line}\n${clip(excerpt(abilities[i].description, room), room)}` : line)).join("\n");
+};
 
 /** Weaknesses first, then whatever does less to them. */
 const powerLines = ({ weaknesses, resistances, immunity }: ReturnType<typeof powersOf>) => [...weaknesses.map((w) => `🔻 ${plain(weaknessLine(w))}`), ...resistances.map((r) => `🛡️ ${resistanceLine(r)}`), ...(immunity ? [`💠 ${plain(immunityLine(immunity))}`] : [])];
@@ -42,9 +47,12 @@ export const immunityWords = (r: { kind: string; subject: string; weakness: stri
 
 export function sheetCard(c: CharacterSheet) {
   const faction = c.membership?.faction;
-  const e = embed(plain(calledBy(c)), hex(faction?.color))
+  // The card somebody designed on the website sets the colour here too, and lends its title and quote.
+  const look = c.looks[0] && readDesign(c.looks[0].design);
+  const words = look && [look.title && `**${plain(look.title)}**`, look.quote && `*“${plain(look.quote)}”*`].filter(Boolean).join("\n");
+  const e = embed(plain(calledBy(c)), hex(look?.accent ?? faction?.color))
     .setURL(at(`/characters/${c.id}`))
-    .setDescription(`${c.alias ? `${plain(c.name)}, played` : "Played"} by **${plain(c.user.username)}**${faction ? `\n${plain(faction.name)}` : ""}\n${statBars(c.stats)}`)
+    .setDescription(`${c.alias ? `${plain(c.name)}, played` : "Played"} by **${plain(c.user.username)}**${faction ? `\n${plain(faction.name)}` : ""}${words ? `\n${words}` : ""}\n${statBars(c.stats)}`)
     .addFields(
       { name: "Rank", value: `${c.rank.rankName}\n${count(c.stats.total, "point")}${c.place ? `, #${c.place}` : ""}`, inline: true },
       { name: "In a fight", value: `${c.hp} HP\n${c.energyPool} energy`, inline: true },
@@ -64,7 +72,7 @@ const LONG = 3200;
 const cutShort = (text: string) => (text.length > LONG ? "\n\n**This is cut short.** Read the rest on the website before you decide." : "");
 const waiting = (at: Date) => `<t:${Math.floor(at.getTime() / 1000)}:R>`;
 
-export const reviewButtons = (type: "CHARACTER" | "POST" | "CODEX" | "IMMUNITY", id: string, seen: Date, href: string) =>
+export const reviewButtons = (type: "CHARACTER" | "POST" | "CODEX" | "IMMUNITY" | "CARD_PICTURE", id: string, seen: Date, href: string) =>
   row(button(`rv:approve:${type}:${id}:${seen.getTime()}`, "Approve", ButtonStyle.Success), button(`rv:deny:${type}:${id}:${seen.getTime()}`, "Deny", ButtonStyle.Danger), link(href, "Open on the website"));
 
 export type Rivals = { holder: string | null; others: number };
@@ -104,6 +112,15 @@ export function codexReview(c: Queue["codex"][number]) {
     .setAuthor({ name: `Codex entry, ${c.category.toLowerCase()}` })
     .setDescription(`Imported by **${plain(c.importedBy?.username ?? "someone who left")}** ${waiting(c.createdAt)}.\n\n${clip(plain(c.summary) || "No summary.", 1200)}`);
   return { embeds: [e], components: [reviewButtons("CODEX", c.id, c.createdAt, "/moderation?tab=codex")] };
+}
+
+export function pictureReview(p: Queue["pictures"][number]) {
+  const e = embed(plain(calledBy(p.character)), COLOR.blue)
+    .setURL(at(`/characters/${p.character.id}`))
+    .setAuthor({ name: "Picture for a character card" })
+    .setDescription(`From **${plain(p.character.user.username)}** ${waiting(p.createdAt)}.\n\n${p.alt ? `They describe it as: ${plain(p.alt)}` : "They did not describe it."}`)
+    .setImage(at(p.file));
+  return { embeds: [e], components: [reviewButtons("CARD_PICTURE", p.id, p.createdAt, "/moderation?tab=pictures")] };
 }
 
 /** The first yes leaves this waiting, with whoever said it on the card. */

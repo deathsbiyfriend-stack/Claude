@@ -1,12 +1,13 @@
 import { ApiError } from "./api";
 import { db, type Tx } from "./db";
-import { award, REWARDS } from "./economy";
+import { award, getRanks, REWARDS } from "./economy";
 import { audit } from "./moderation";
 import { notify, queueChanged } from "./notify";
 import { immunityLine, isDamageType, readWeaknesses } from "./powers";
 import { nameKey } from "./names";
 import { isMod, type Viewer } from "./roles";
 import { RULES } from "./rules";
+import { abilityLimits, getRank } from "./stats";
 import type { Immunity as Row } from "../generated/prisma/client";
 
 /**
@@ -31,11 +32,12 @@ const full = ({ most }: { most: number }) => new ApiError(409, `${most === 1 ? "
 async function assertFits(tx: Tx, characterId: string, input: Pick<Asked, "kind" | "subject" | "weakness">) {
   // One at a time for each character, so two tabs cannot ask twice.
   await tx.$queryRaw`SELECT 1 FROM characters WHERE id = ${characterId}::uuid FOR UPDATE`;
-  const character = await tx.character.findUnique({ where: { id: characterId }, include: { abilities: { where: { type: "PASSIVE" }, select: { id: true } } } });
+  const character = await tx.character.findUnique({ where: { id: characterId }, include: { stats: { select: { total: true } }, abilities: { where: { type: "PASSIVE" }, select: { id: true } } } });
   if (!character?.claimedAs || character.droppedAt) throw new ApiError(409, "They have to be approved first.");
   const weaknesses = readWeaknesses(character.weaknesses);
   if (weaknesses.length === 0) throw new ApiError(409, `${character.name} needs a weakness before an immunity. Edit the sheet and choose one.`);
-  if (character.abilities.length >= RULES.maxPassive) throw new ApiError(409, `An immunity takes up one of the ${RULES.maxPassive} passive abilities, and ${character.name} uses both. Edit the sheet and give one up first.`);
+  const room = abilityLimits(getRank(character.stats?.total ?? 0, await getRanks(tx)).order).PASSIVE;
+  if (character.abilities.length >= room) throw new ApiError(409, `An immunity takes up one of the ${room} passive abilities, and ${character.name} uses all of them. Edit the sheet and give one up first.`);
   if (input.kind === "type" && weaknesses.some((w) => w.kind === "broad" && w.type === input.subject)) throw new ApiError(422, "Nobody can be weak to something and immune to it too.", { subject: "They are weak to this." });
   if (input.kind === "source" && !weaknesses.some((w) => w.kind === "suppress" && nameKey(w.source) === nameKey(input.subject))) throw new ApiError(422, `${character.name} has no weakness that ${input.subject} shuts down.`, { subject: "Write it the way their weakness does." });
   if (weaknesses.some((w) => w.kind === "specific" && nameKey(w.source) === nameKey(input.weakness)) || (input.kind === "source" && nameKey(input.weakness) === nameKey(input.subject))) throw new ApiError(422, "That is not a new weakness.", { weakness: "It has to be something they are not weak to yet." });

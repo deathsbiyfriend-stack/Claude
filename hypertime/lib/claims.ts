@@ -1,3 +1,5 @@
+import { pictureFiles } from "./cards/pictures";
+import { removeImage } from "./uploads";
 import { ApiError } from "./api";
 import { allowanceToken } from "./characters";
 import { endFight } from "./combat";
@@ -44,6 +46,7 @@ export async function dropCharacter(viewer: Viewer, id: string) {
   if (character.combatants.length > 0) throw new ApiError(409, `${character.name} is in a fight. Finish it or yield first.`);
 
   const unused = !character.claimedAs && character._count.posts === 0 && character._count.combatants === 0;
+  const files = unused ? await pictureFiles(id) : [];
   await db.$transaction(async (tx) => {
     if (unused) {
       // Deleted first: of two clicks at once, only one gets this far and returns the token.
@@ -57,6 +60,7 @@ export async function dropCharacter(viewer: Viewer, id: string) {
     await leaveRegistry(tx, id, viewer.id, "Left the story");
     await endClaim(tx, character, viewer.id);
   });
+  await Promise.all(files.map(removeImage));
   queueChanged();
   return { deleted: unused };
 }

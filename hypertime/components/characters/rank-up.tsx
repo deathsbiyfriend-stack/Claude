@@ -17,7 +17,7 @@ import { StatPanels } from "../stat-panels";
 import { Button } from "../ui/button";
 
 export type RankUpCharacter = { id: string; name: string; portraitUrl: string | null; loadout: Loadout; stats: StatBlock; rank: string; fighting: boolean };
-type Result = { before: StatBlock; after: StatBlock; rankBefore: string; rankAfter: string };
+type Result = { before: StatBlock; after: StatBlock; rankBefore: string; rankAfter: string; unlocked: string[] };
 
 /** A character card with a token button. When it works, the card's portrait and badge grow into the full-screen reveal. */
 export function RankUpCard({ character, itemId, tokens, className }: { character: RankUpCharacter; itemId: string; tokens: number; className?: string }) {
@@ -110,6 +110,18 @@ function Reveal({ result, character, ids, onClose }: { result: Result | null; ch
                   <motion.div className="mt-9" initial={{ opacity: 0, y: 30 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ delay: 0.45 }}>
                     <StatPanels stats={stats} scale={scale} height="h-40 sm:h-56" />
                   </motion.div>
+                  {result.unlocked.length > 0 && (
+                    <motion.div className="mt-8" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ delay: 1 }}>
+                      <h3 className="mb-2 text-xl">New with this rank</h3>
+                      <ul className="flex flex-wrap gap-2">
+                        {result.unlocked.map((u) => (
+                          <li key={u} className="rounded-md bg-gold px-3 py-1.5 font-bold text-[#0b1437]">
+                            {u}
+                          </li>
+                        ))}
+                      </ul>
+                    </motion.div>
+                  )}
                   <DialogPrimitive.Close asChild>
                     <Button variant="gold" size="lg" className="mt-8">
                       Back to it

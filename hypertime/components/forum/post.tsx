@@ -1,76 +1,65 @@
 import Link from "@/components/link";
 import type { ThreadPost } from "@/lib/thread-view";
 import { cn } from "@/lib/utils";
-import { Portrait, UserAvatar } from "../avatar";
+import { UserAvatar } from "../avatar";
+import { PostCard } from "../cards/post-card";
 import { CombatLogCard } from "../combat/combat-log-card";
-import { toLoadout } from "../cosmetics";
 import { StatusTag } from "../page-header";
-import { RankBadge } from "../rank-badge";
 import { Story } from "../story";
 import { TimeAgo } from "../time-ago";
 import { PostTools } from "./post-tools";
 
 const HELD = { PENDING: "The writing for this turn is waiting for a moderator.", DENIED: "A moderator asked for changes to this post.", APPROVED: "" };
 
-/** `now` comes from the server so a turn is only "fresh", and animated, for a few minutes. */
-export function Post({ post, now, locked, parentId, nested }: { post: ThreadPost; now: number; locked: boolean; parentId?: string; nested?: boolean }) {
+/**
+ * `now` comes from the server so a turn is only "fresh", and animated, for a few minutes. `lead` is a character's
+ * first post in the thread, which gets their whole card. The ones after it make do with a smaller one.
+ */
+export function Post({ post, now, locked, parentId, nested, lead }: { post: ThreadPost; now: number; locked: boolean; parentId?: string; nested?: boolean; lead?: boolean }) {
   const { character, author } = post;
   const speaker = character ? character.alias || character.name : author.username;
-  const faction = character?.membership?.faction;
   const combat = post.kind === "COMBAT" && post.combatLog;
 
   return (
     <article id={`post-${post.id}`} className={cn("scroll-mt-24 target:[&>div]:shadow-[inset_0_0_0_2px_var(--gold)]")} aria-label={`Post by ${speaker}`}>
       <div className={cn("rounded-md bg-card", nested ? "p-4 sm:p-5" : "p-4 sm:p-6")}>
         <div className={cn("flex flex-col gap-x-7 gap-y-4", !nested && "sm:flex-row")}>
-          <header className={cn("flex shrink-0 gap-3.5", !nested && "sm:w-36 sm:flex-col sm:gap-2.5")}>
-            {character ? (
-              <Link href={`/characters/${character.id}`} className="shrink-0 self-start" tabIndex={-1} aria-hidden>
-                <Portrait src={character.portraitUrl} name={character.name} loadout={toLoadout(character.cosmetics)} className={cn("w-16", !nested && "sm:w-36")} sizes="144px" />
-              </Link>
-            ) : (
+          {character?.stats ? (
+            <header className={cn("shrink-0", !nested && (lead ? "sm:w-48 lg:w-60" : "sm:w-36"))}>
+              <PostCard id={character.id} variant="strip" className={cn(!nested && "sm:hidden")} />
+              {!nested && (
+                <div className="max-sm:hidden sm:sticky sm:top-20">
+                  <PostCard id={character.id} variant={lead ? "full" : "mini"} />
+                </div>
+              )}
+            </header>
+          ) : (
+            <header className={cn("flex shrink-0 gap-3.5", !nested && "sm:w-36 sm:flex-col sm:gap-2.5")}>
               <UserAvatar user={author} size={nested ? 52 : 60} />
-            )}
-            <div className="min-w-0 space-y-1.5">
-              <p className={cn("leading-none font-extrabold [font-stretch:78%] [overflow-wrap:anywhere]", nested ? "text-xl" : "text-2xl")}>
-                {character ? (
-                  <Link href={`/characters/${character.id}`} className="hover:underline">
+              <div className="min-w-0 space-y-1.5">
+                <p className={cn("leading-none font-extrabold [font-stretch:78%] [overflow-wrap:anywhere]", nested ? "text-xl" : "text-2xl")}>
+                  <Link href={character ? `/characters/${character.id}` : `/u/${author.username}`} className="hover:underline">
                     {speaker}
                   </Link>
-                ) : (
-                  <Link href={`/u/${author.username}`} className="hover:underline">
-                    {speaker}
-                  </Link>
-                )}
-              </p>
-              {character?.stats && <RankBadge rank={character.stats.rank} />}
-              <div className="text-sm leading-snug text-muted-foreground">
-                {character && (
-                  <p>
-                    Played by{" "}
-                    <Link href={`/u/${author.username}`} className="hover:underline">
-                      {author.username}
-                    </Link>
-                  </p>
-                )}
-                {!character && author.role !== "USER" && <p>{author.role === "ADMIN" ? "Admin" : "Moderator"}</p>}
-                {faction && (
-                  <p className="mt-0.5">
-                    <Link href={`/factions/${faction.slug}`} className="inline-flex items-center gap-1.5 hover:underline">
-                      <span className="size-2.5 shrink-0 rounded-[2px]" style={{ background: faction.color }} aria-hidden />
-                      {faction.name}
-                    </Link>
-                  </p>
-                )}
+                </p>
+                {!character && author.role !== "USER" && <p className="text-sm leading-snug text-muted-foreground">{author.role === "ADMIN" ? "Admin" : "Moderator"}</p>}
               </div>
-            </div>
-          </header>
+            </header>
+          )}
 
           <div className="min-w-0 flex-1">
             <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-sm text-muted-foreground">
               <a href={`#post-${post.id}`} className="hover:underline">
                 <TimeAgo date={post.createdAt} />
               </a>
+              {character && (
+                <span>
+                  Played by{" "}
+                  <Link href={`/u/${author.username}`} className="font-semibold hover:underline">
+                    {author.username}
+                  </Link>
+                </span>
+              )}
               {post.editedAt && <span>edited</span>}
               {post.status !== "APPROVED" && (post.mine || !post.held) && <StatusTag status={post.status} />}
             </div>

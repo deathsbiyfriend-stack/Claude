@@ -130,7 +130,7 @@ function AnnouncementForm({ item, onDone }: { item?: Announcement; onDone: () =>
   );
 }
 
-type Player = { id: string; username: string; email: string; role: "USER" | "MODERATOR" | "ADMIN"; coins: number; avatarUrl: string | null; createdAt: Date; characters: number; ban: string | null; unconfirmed: boolean };
+type Player = { id: string; username: string; email: string; role: "USER" | "MODERATOR" | "ADMIN"; coins: number; avatarUrl: string | null; createdAt: Date; characters: number; ban: string | null; unconfirmed: boolean; trophies: string[] };
 
 export function Players({ players }: { players: Player[] }) {
   return (
@@ -196,7 +196,7 @@ function PlayerRow({ player }: { player: Player }) {
             {amount < 0 ? "Take" : "Give"}
           </Button>
         </form>
-        <PlayerMenu player={{ id: player.id, username: player.username, role: player.role, banned: player.ban !== null, unconfirmed: player.unconfirmed }} />
+        <PlayerMenu player={{ id: player.id, username: player.username, role: player.role, banned: player.ban !== null, unconfirmed: player.unconfirmed, trophies: player.trophies }} />
       </div>
       {error && <p className="mt-2 text-sm font-semibold text-destructive">{error}</p>}
     </li>

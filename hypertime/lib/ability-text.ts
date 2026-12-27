@@ -4,9 +4,9 @@ import { RULES } from "./rules";
 import { abilityPower, energyCost } from "./stats";
 
 export const ABILITY_TYPES = {
-  ACTIVE: { label: "Active", max: RULES.maxActive, does: "An attack you choose on your turn." },
-  PASSIVE: { label: "Passive", max: RULES.maxPassive, does: `Always on. Adds ${RULES.passiveBonus} to one attribute in a fight.` },
-  TRAVEL: { label: "Travel", max: RULES.maxTravel, does: "How they get around. For the story, with no effect on fights." },
+  ACTIVE: { label: "Active", plural: "attacks", does: "An attack you choose on your turn." },
+  PASSIVE: { label: "Passive", plural: "passive abilities", does: `Always on. Adds ${RULES.passiveBonus} to one attribute in a fight.` },
+  TRAVEL: { label: "Travel", plural: "ways to travel", does: "How they get around. For the story, with no effect on fights." },
 } as const;
 export type AbilityKind = keyof typeof ABILITY_TYPES;
 

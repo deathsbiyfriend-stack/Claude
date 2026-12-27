@@ -54,7 +54,7 @@ export const TOPICS = {
 1. Type \`/claims\` to see who is taken, or look at ${page("/roster", "the roster")}. Nobody in mind? \`/wanted list\` shows who people are hoping for.
 2. Open ${page("/characters/new", "the character form")} and choose somebody from DC, or an original of your own.
 3. Write who they are, and share ${(await getRanks())[0]?.maxTotal ?? 99} points between six attributes.
-4. Add up to ${RULES.maxActive} attacks, ${RULES.maxPassive} passives and ${RULES.maxTravel} way to travel.
+4. Add up to ${RULES.maxActive} attacks, ${RULES.maxPassive} passives and ${RULES.maxTravel} way to travel. Higher ranks make room for more.
 5. Choose what hurts them most, and one thing they shrug off.
 6. Send it in. A moderator approves it, or tells you what to change.
 

@@ -13,7 +13,8 @@ const SHELF = 12;
 const coins = (n: number) => count(n, "coin");
 
 async function shopPage(page: number, viewer: Viewer | null): Promise<Card> {
-  const stock = await db.shopItem.findMany({ where: { available: true }, orderBy: [{ type: "asc" }, { cosmeticType: "asc" }, { cost: "asc" }], select: { id: true, name: true, description: true, cost: true } });
+  // Decorations only make sense when you can see them, so those stay on the website.
+  const stock = await db.shopItem.findMany({ where: { available: true, OR: [{ cosmeticType: null }, { cosmeticType: { not: "CARD" } }] }, orderBy: [{ type: "asc" }, { cosmeticType: "asc" }, { cost: "asc" }], select: { id: true, name: true, description: true, cost: true } });
   if (stock.length === 0) return { embeds: [embed("The shop is empty").setDescription("Even the 25th century has supply problems.")] };
   const { at: now, pages, items } = pageOf(stock, page, SHELF);
   const e = embed("The shop")
@@ -21,7 +22,7 @@ async function shopPage(page: number, viewer: Viewer | null): Promise<Card> {
     .setDescription(stack(items.map((i) => `**${plain(i.name)}**, ${coins(i.cost)}\n${clip(plain(i.description), 200)}`)));
   if (viewer) e.setFooter({ text: `You have ${coins(viewer.coins)}` });
   const menu = new StringSelectMenuBuilder().setCustomId("shop:look").setPlaceholder("Buy something").addOptions(items.map((i) => ({ label: clip(i.name, 100), description: coins(i.cost), value: i.id })));
-  return { embeds: [e], components: [row(menu), ...turner("shop", now, pages)] };
+  return { embeds: [e], components: [row(menu), ...turner("shop", now, pages), row(link("/shop#cards", "See card decorations"))] };
 }
 
 /** Asks before any coins are spent. Everything needed to finish is in the button. */
@@ -46,7 +47,7 @@ export const economyPages: Pages = { shop: (_, page, viewer) => shopPage(page, v
 
 const wearable = (userId: string, q: string) =>
   db.inventory.findMany({ where: { userId, item: { cosmeticType: { in: ["OUTFIT", "EMBLEM", "WEAPON"] }, name: { contains: q, mode: "insensitive" } } }, include: { item: true }, orderBy: { item: { name: "asc" } }, take: 25 });
-const SLOT: Record<string, string> = { OUTFIT: "outfit", EMBLEM: "emblem", WEAPON: "weapon", BANNER: "banner", SCENE: "animated scene" };
+const SLOT: Record<string, string> = { OUTFIT: "outfit", EMBLEM: "emblem", WEAPON: "weapon", BANNER: "banner", SCENE: "animated scene", CARD: "card decoration" };
 
 export const economy: Module = {
   commands: [
@@ -143,9 +144,9 @@ export const economy: Module = {
       run: async (_, [itemId, who, attribute], viewer) => {
         const { coins: left, item, upgraded } = await buyItem(viewer.id, { itemId, characterId: who === "-" ? null : who, attribute: attribute === "-" ? null : (attribute as AttributeKey) });
         const what = upgraded
-          ? `**${plain(upgraded.name)}’s ${ATTRIBUTES[upgraded.attribute].label}** went from ${upgraded.from} to **${upgraded.to}**.${upgraded.rankAfter !== upgraded.rankBefore ? ` They are now **${plain(upgraded.rankAfter)}**.` : ""}`
-          : `**${plain(item.name)}** is yours.${item.type === "COSMETIC" ? " Put it on with `/equip`, or on the website." : item.type === "RANK_UP" ? " Use it from the character’s page." : ""}`;
-        return { content: "", embeds: [embed("Purchase complete", COLOR.green).setDescription(`${what}\n\nYou have ${coins(left)} left.`)], components: item.type === "RANK_UP" ? [row(link("/roster", "Open the roster"))] : [] };
+          ? `**${plain(upgraded.name)}’s ${ATTRIBUTES[upgraded.attribute].label}** went from ${upgraded.from} to **${upgraded.to}**.${upgraded.rankAfter !== upgraded.rankBefore ? ` They are now **${plain(upgraded.rankAfter)}**.${upgraded.unlocked.length ? `\nUnlocked: ${upgraded.unlocked.join(", ")}.` : ""}` : ""}`
+          : `**${plain(item.name)}** is yours.${item.card ? " Put it on from the character’s page: choose **Design their card**." : item.type === "COSMETIC" ? " Put it on with `/equip`, or on the website." : item.type === "RANK_UP" ? " Use it from the character’s page." : ""}`;
+        return { content: "", embeds: [embed("Purchase complete", COLOR.green).setDescription(`${what}\n\nYou have ${coins(left)} left.`)], components: item.type === "RANK_UP" || item.card ? [row(link("/roster", "Open the roster"))] : [] };
       },
     },
   },

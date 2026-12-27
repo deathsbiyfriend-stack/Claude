@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import type { ReactNode } from "react";
 import { BLUR } from "@/components/avatar";
+import { CardWindow, type OnSale } from "@/components/cards/show-window";
 import { CanonSlots } from "@/components/characters/canon-slots";
 import { RankUpCard } from "@/components/characters/rank-up";
 import { Coin } from "@/components/coins";
@@ -19,6 +20,9 @@ import { TrainingButton } from "@/components/shop/training-dialog";
 import { Wardrobe } from "@/components/shop/wardrobe";
 import { Button } from "@/components/ui/button";
 import { pickStats } from "@/lib/attributes";
+import { cardsFor } from "@/lib/cards/cards";
+import { PART_KEYS, pieceOf } from "@/lib/cards/catalog";
+import { STAND_IN } from "@/lib/cards/view";
 import { allowance } from "@/lib/characters";
 import { db } from "@/lib/db";
 import { getRanks, MILESTONE_REPLIES, REWARDS } from "@/lib/economy";
@@ -49,6 +53,13 @@ export default async function ShopPage() {
   const scenes = items.filter((i) => i.cosmeticType === "SCENE");
   const canonSlot = items.find((i) => i.type === "CANON_SLOT");
   const ocToken = items.find((i) => i.type === "OC_TOKEN");
+  const pieces = items.flatMap((i): OnSale[] => {
+    const { part, key } = (i.cosmeticType === "CARD" ? i.design : {}) as { part?: string; key?: string };
+    const piece = PART_KEYS.find((p) => p === part);
+    return piece && key && pieceOf(piece, key) ? [{ id: i.id, name: i.name, cost: i.cost, part: piece, key, owned: mine.has(i.id) }] : [];
+  });
+  // The decorations are shown on their own strongest character, or on a stand-in for guests.
+  const model = (characters[0] && (await cardsFor([characters[0].id], viewer))[characters[0].id]) || STAND_IN;
   const signIn = (
     <Button asChild variant="gold">
       <Link href="/login?next=/shop">Sign in to buy</Link>
@@ -142,9 +153,22 @@ export default async function ShopPage() {
         <p className="mb-5 text-muted-foreground">Press anything to try it on. Once it is yours, any of your characters can wear it.</p>
         <Wardrobe
           coins={viewer?.coins ?? null}
-          items={items.flatMap((i) => (i.cosmeticType && i.cosmeticType !== "BANNER" && i.cosmeticType !== "SCENE" ? [{ id: i.id, name: i.name, type: i.cosmeticType, cost: i.cost, design: i.design as Record<string, string>, owned: mine.has(i.id) }] : []))}
+          items={items.flatMap((i) => (i.cosmeticType && i.cosmeticType !== "BANNER" && i.cosmeticType !== "SCENE" && i.cosmeticType !== "CARD" ? [{ id: i.id, name: i.name, type: i.cosmeticType, cost: i.cost, design: i.design as Record<string, string>, owned: mine.has(i.id) }] : []))}
         />
       </section>
+
+      {pieces.length > 0 && (
+        <section aria-labelledby="cards" className="mt-16 scroll-mt-24">
+          <h2 id="cards" className="text-3xl">
+            Card decorations
+          </h2>
+          <p className="mb-5 max-w-3xl text-muted-foreground">
+            Every character has a card that goes next to what they post. The colours, lettering, name styles and plenty more are free. These are the extras, and once you own one, all of your characters can wear it.
+          </p>
+          <CardWindow items={pieces} view={model} design={model.design} coins={viewer?.coins ?? null} studio={characters[0] ? `/characters/${characters[0].id}/card` : null} />
+          {!viewer && <div className="mt-6">{signIn}</div>}
+        </section>
+      )}
 
       {scenes.length > 0 && (
         <section aria-labelledby="scenes" className="mt-16 scroll-mt-24">

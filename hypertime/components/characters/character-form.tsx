@@ -16,7 +16,7 @@ import { DAMAGE, weaknessLine, type Weakness } from "@/lib/powers";
 import { RULES } from "@/lib/rules";
 import { EMPTY_CHARACTER, type CharacterDraft } from "@/lib/character-defaults";
 import { characterSchema, type CharacterInput } from "@/lib/schemas";
-import { attributeCeiling, calculateTotal, getRank, maxHp, resolveAttack } from "@/lib/stats";
+import { abilityLimits, attributeCeiling, calculateTotal, getRank, maxHp, resolveAttack } from "@/lib/stats";
 import { cn } from "@/lib/utils";
 import { AnimatedNumber } from "../animated-number";
 import { Portrait } from "../avatar";
@@ -365,6 +365,9 @@ function Abilities({ register, control, setValue, errors }: StepProps) {
   const { fields, append, remove } = useFieldArray({ control, name: "abilities" });
   const abilities = useWatch({ control, name: "abilities" });
   const energy = useWatch({ control, name: "stats.energy" });
+  const ranks = useRanks();
+  const rank = getRank(calculateTotal(useWatch({ control, name: "stats" })), ranks);
+  const room = abilityLimits(rank.order);
   const problem = errors.abilities?.message ?? errors.abilities?.root?.message;
 
   return (
@@ -373,12 +376,15 @@ function Abilities({ register, control, setValue, errors }: StepProps) {
       <FormError>{problem}</FormError>
       {(Object.keys(ABILITY_TYPES) as AbilityKind[]).map((type) => {
         const info = ABILITY_TYPES[type];
+        const more = ranks.find((r) => r.order > rank.order && abilityLimits(r.order)[type] > room[type]);
         const mine = fields.map((f, index) => ({ f, index })).filter(({ index }) => abilities[index]?.type === type);
         return (
           <section key={type}>
             <h2 className="text-2xl">{info.label}</h2>
             <p className="mb-3 text-muted-foreground">
-              {info.does} Up to {info.max}.
+              {info.does} Up to {room[type]}.
+              {mine.length > room[type] && <strong className="text-destructive"> That is {mine.length - room[type]} too many for {rank.rankName}.</strong>}
+              {more && ` Room for one more at ${more.rankName}, from ${more.minTotal} points.`}
             </p>
             <div className="space-y-3">
               {mine.map(({ f, index }) => {
@@ -426,7 +432,7 @@ function Abilities({ register, control, setValue, errors }: StepProps) {
                   </div>
                 );
               })}
-              {mine.length < info.max && (
+              {mine.length < room[type] && (
                 <Button type="button" variant="outline" className="h-14 w-full border-2 border-dashed" onClick={() => append({ name: "", description: "", type, attribute: "energy", cost: type === "ACTIVE" ? Math.min(8, energy) : 0, cooldown: type === "ACTIVE" ? 1 : 0, damageType: null, extra: null, origin: "innate", sources: [] })}>
                   <Plus /> Add {type === "ACTIVE" ? "an active ability" : type === "PASSIVE" ? "a passive ability" : "a travel ability"}
                 </Button>

@@ -3,7 +3,7 @@ import { ATTRIBUTE_KEYS } from "./attributes";
 import { clash, DAMAGE_KEYS, DRAWBACK_KEYS, drawbackOf, EXTRA_KEYS, extraOf, isDamageType, ORIGIN_KEYS, weaknessKey } from "./powers";
 import { nameKey } from "./names";
 import { RULES } from "./rules";
-import { energyCost } from "./stats";
+import { energyCost, MOST_ABILITIES } from "./stats";
 import { tidySong, youtubeVideo } from "./youtube";
 
 const trimmed = (min: number, max: number, label: string) =>
@@ -142,7 +142,7 @@ export const characterSchema = z
     backstory: trimmed(80, 12_000, "The backstory"),
     portraitUrl: z.union([z.literal(""), storedImage]).nullish().transform((v) => v || null),
     stats: statsSchema,
-    abilities: z.array(abilitySchema).max(RULES.maxActive + RULES.maxPassive + RULES.maxTravel),
+    abilities: z.array(abilitySchema).max(MOST_ABILITIES.ACTIVE + MOST_ABILITIES.PASSIVE + MOST_ABILITIES.TRAVEL),
     weaknesses: z.array(weaknessSchema).min(1, "Choose at least one weakness.").max(RULES.maxWeaknesses, `Choose at most ${RULES.maxWeaknesses}.`),
     resistance: z.object({ type: z.enum(DAMAGE_KEYS), origin: z.enum(ORIGIN_KEYS) }).nullish().transform((v) => v ?? null),
     cosmetics: z.array(z.uuid()).max(3).default([]),
@@ -152,9 +152,10 @@ export const characterSchema = z
     const limit = (type: string, max: number, label: string) => {
       if (count(type) > max) ctx.addIssue({ code: "custom", path: ["abilities"], message: `A character can have at most ${max} ${label}.` });
     };
-    limit("ACTIVE", RULES.maxActive, "active abilities");
-    limit("PASSIVE", RULES.maxPassive, "passive abilities");
-    limit("TRAVEL", RULES.maxTravel, "travel ability");
+    // Rank decides the exact number, and only the server knows the ranks: see checkAbilities in lib/characters.ts.
+    limit("ACTIVE", MOST_ABILITIES.ACTIVE, "active abilities");
+    limit("PASSIVE", MOST_ABILITIES.PASSIVE, "passive abilities");
+    limit("TRAVEL", MOST_ABILITIES.TRAVEL, "travel ability");
     value.abilities.forEach((a, i) => {
       if (a.type !== "ACTIVE") return;
       const issue = (field: string, message: string) => ctx.addIssue({ code: "custom", path: ["abilities", i, field], message });
@@ -198,7 +199,7 @@ export const immunityDecisionSchema = z.object({ action: z.enum(["GRANT", "DENY"
 
 export const reviewSchema = z
   .object({
-    targetType: z.enum(["CHARACTER", "POST", "CODEX"]),
+    targetType: z.enum(["CHARACTER", "POST", "CODEX", "CARD_PICTURE"]),
     targetId: z.uuid(),
     action: z.enum(["APPROVE", "DENY", "RELEASE_COMMENT", "HIDE_COMMENT"]),
     comment: optionalText(2000, "The comment"),

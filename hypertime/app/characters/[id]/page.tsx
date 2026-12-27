@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { cache } from "react";
 import { z } from "zod";
 import { Portrait } from "@/components/avatar";
+import { Showcase } from "@/components/cards/showcase";
 import { LoadoutEditor, type Wearable } from "@/components/characters/loadout";
 import { DropButton, FactionPicker } from "@/components/characters/owner-tools";
 import { SetAttributes } from "@/components/characters/set-attributes";
@@ -20,9 +21,11 @@ import { TimeAgo } from "@/components/time-ago";
 import { Button } from "@/components/ui/button";
 import { abilityEffect, abilityNotes } from "@/lib/ability-text";
 import { ATTRIBUTE_KEYS, pickStats, toAttributeKey } from "@/lib/attributes";
+import { showcase } from "@/lib/cards/cards";
 import { getCharacter } from "@/lib/characters";
 import { db } from "@/lib/db";
 import { readMake } from "@/lib/powers";
+import { cn } from "@/lib/utils";
 import { getViewer, isMod } from "@/lib/viewer";
 
 const load = cache(async (id: string) => (z.uuid().safeParse(id).success ? getCharacter(id, await getViewer()) : null));
@@ -39,7 +42,8 @@ export default async function CharacterPage({ params }: PageProps<"/characters/[
   const loadout = toLoadout(c.cosmetics);
   const faction = c.membership?.faction;
 
-  const [posts, inventory, factions] = await Promise.all([
+  const [looks, posts, inventory, factions] = await Promise.all([
+    showcase(c.id, viewer),
     db.post.findMany({
       where: { characterId: c.id, moderationStatus: "APPROVED" },
       orderBy: { createdAt: "desc" },
@@ -50,6 +54,7 @@ export default async function CharacterPage({ params }: PageProps<"/characters/[
     c.mine ? db.inventory.findMany({ where: { userId: viewer!.id }, include: { item: true }, orderBy: { createdAt: "asc" } }) : [],
     c.mine && c.approved ? db.faction.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } }) : [],
   ]);
+  const shown = looks.length > 0;
   const wearables = inventory.filter((i) => ["OUTFIT", "EMBLEM", "WEAPON"].includes(i.item.cosmeticType ?? "")).map((i): Wearable => ({ id: i.itemId, name: i.item.name, type: i.item.cosmeticType as Wearable["type"], design: i.item.design as Record<string, string> }));
   const token = inventory.find((i) => i.item.type === "RANK_UP");
   const equipped = Object.fromEntries(c.cosmetics.map((x) => [x.type, { id: x.itemId, name: x.item.name, type: x.type, design: x.item.design }])) as Partial<Record<Wearable["type"], Wearable>>;
@@ -63,10 +68,11 @@ export default async function CharacterPage({ params }: PageProps<"/characters/[
   return (
     <>
       <section className="bg-well">
-        <div className="page grid grid-cols-1 gap-x-12 gap-y-8 py-10 md:grid-cols-[17rem_minmax(0,1fr)] lg:grid-cols-[20rem_minmax(0,1fr)]">
-          <div className="max-md:flex max-md:items-end max-md:gap-5">
-            <Portrait src={c.portraitUrl} name={display} loadout={loadout} preload className="w-36 md:w-full" sizes="(min-width: 1024px) 320px, (min-width: 768px) 272px, 144px" />
-            <div className="space-y-2 md:hidden">
+        <div className={cn("page grid grid-cols-1 gap-x-12 gap-y-8 py-10 md:grid-cols-[17rem_minmax(0,1fr)]", shown ? "lg:grid-cols-[22.5rem_minmax(0,1fr)]" : "lg:grid-cols-[20rem_minmax(0,1fr)]")}>
+          {shown && <Showcase looks={looks} />}
+          <div className={shown ? "flex items-center gap-4 md:hidden" : "max-md:flex max-md:items-end max-md:gap-5"}>
+            {!shown && <Portrait src={c.portraitUrl} name={display} loadout={loadout} preload className="w-36 md:w-full" sizes="(min-width: 1024px) 320px, (min-width: 768px) 272px, 144px" />}
+            <div className={cn("md:hidden", shown ? "flex flex-wrap gap-3" : "space-y-2")}>
               <RankBadge rank={c.stats.rank} />
               {status}
             </div>
@@ -90,6 +96,11 @@ export default async function CharacterPage({ params }: PageProps<"/characters/[
               <div className="flex flex-wrap gap-2">
                 {rejectable && <RejectCharacter character={{ id: c.id, name: display }} player={c.user.username} />}
                 {viewer?.role === "ADMIN" && !dropped && <SetAttributes character={{ id: c.id, name: display, stats: pickStats(c.stats), fighting: c.fighting }} />}
+                {c.mine && !dropped && (
+                  <Button asChild variant="gold">
+                    <Link href={`/characters/${c.id}/card`}>{shown ? "Change their card" : "Design their card"}</Link>
+                  </Button>
+                )}
                 {c.mine && !dropped && (
                   <Button asChild variant="outline">
                     <Link href={`/characters/${c.id}/edit`}>{c.moderationStatus === "DENIED" ? "Make changes" : "Edit sheet"}</Link>
@@ -127,8 +138,8 @@ export default async function CharacterPage({ params }: PageProps<"/characters/[
               </div>
             )}
 
-            <div className="mt-8 md:mt-auto md:pt-8">
-              <StatPanels stats={c.stats} scale={scale} height="h-44 sm:h-60" />
+            <div className={shown ? "mt-8" : "mt-8 md:mt-auto md:pt-8"}>
+              <StatPanels stats={c.stats} scale={scale} height={shown ? "h-44 sm:h-60 lg:h-88" : "h-44 sm:h-60"} />
               <dl className="mt-6 flex flex-wrap gap-x-10 gap-y-3 border-t pt-4">
                 {[
                   ["Total", c.stats.total],

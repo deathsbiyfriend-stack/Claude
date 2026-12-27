@@ -3,6 +3,8 @@
  * choice as it can while text keeps a contrast of at least 4.5 to 1, on the dark theme and the light one.
  */
 type Rgb = [number, number, number];
+/** The least contrast text needs to be readable. */
+export const READABLE = 4.5;
 const NAVY = "#0b1437";
 const WHITE = "#ffffff";
 const ENOUGH = 4.6;
@@ -20,7 +22,7 @@ export function contrast(a: string, b: string) {
   return (high + 0.05) / (low + 0.05);
 }
 /** Moves a colour towards white or black, a little at a time, until it stands out enough from every surface. */
-function nudge(color: string, towards: string, surfaces: string[], enough: number) {
+export function nudge(color: string, towards: string, surfaces: string[], enough: number) {
   for (let step = 0; step <= 50; step++) {
     const next = mix(color, towards, step / 50);
     if (surfaces.every((s) => contrast(next, s) >= enough)) return next;

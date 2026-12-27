@@ -6,7 +6,8 @@ import type { Prisma } from "../generated/prisma/client";
 
 const postInclude = {
   author: { select: { id: true, username: true, avatarUrl: true, role: true } },
-  character: { select: { id: true, name: true, alias: true, portraitUrl: true, stats: true, membership: { select: { faction: { select: { name: true, slug: true, color: true } } } }, cosmetics: { select: { type: true, item: { select: { design: true, name: true } } } } } },
+  // The rest of what a character shows is on their card: see cardsFor() in lib/cards/cards.ts.
+  character: { select: { id: true, name: true, alias: true, portraitUrl: true, stats: true } },
 } satisfies Prisma.PostInclude;
 type PostRow = Prisma.PostGetPayload<{ include: typeof postInclude }>;
 

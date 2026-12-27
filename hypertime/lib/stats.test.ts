@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { StatBlock } from "./attributes";
 import { RULES } from "./rules";
-import { abilityPower, calculateTotal, DEFAULT_RANKS, getNextRank, getRank, maxEnergy, maxHp, raiseToTotal, resolveAttack, type AbilitySpec } from "./stats";
+import { abilityLimits, abilityPower, calculateTotal, DEFAULT_RANKS, getNextRank, getRank, maxEnergy, maxHp, raiseToTotal, resolveAttack, type AbilitySpec } from "./stats";
 
 const stats = (over: Partial<StatBlock> = {}): StatBlock => ({ strength: 10, speed: 10, intelligence: 10, durability: 10, energy: 10, combat: 10, ...over });
 const epic = DEFAULT_RANKS[0];
@@ -9,6 +9,9 @@ const side = (over: Partial<StatBlock> = {}, abilities: AbilitySpec[] = [], defe
 const passive = (attribute: AbilitySpec["attribute"]): AbilitySpec => ({ id: `p-${attribute}`, name: "Passive", type: "PASSIVE", attribute, cost: 0, cooldown: 0, damageType: null, extra: null, origin: "innate", sources: [] });
 
 describe("ranks", () => {
+  it("makes room for a third attack, and later a third passive", () => {
+    expect(DEFAULT_RANKS.map((r) => abilityLimits(r.order)).map((l) => [l.ACTIVE, l.PASSIVE, l.TRAVEL])).toEqual([[2, 2, 1], [2, 2, 1], [3, 2, 1], [3, 2, 1], [3, 3, 1], [3, 3, 1], [3, 3, 1]]);
+  });
   it("places totals on the right side of every boundary", () => {
     const at = (n: number) => getRank(n, DEFAULT_RANKS).rankName;
     expect([0, 99, 100, 199, 200, 299, 300, 399, 400, 499, 500, 599, 600, 5000].map(at)).toEqual([

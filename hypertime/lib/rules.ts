@@ -20,6 +20,9 @@ export const RULES = {
   maxActive: 2,
   maxPassive: 2,
   maxTravel: 1,
+  /** The rank, counting from 1, at which a character gets room for one more attack, and one more passive. */
+  extraActiveRank: 3,
+  extraPassiveRank: 5,
   maxCost: 40,
   maxCooldown: 5,
 

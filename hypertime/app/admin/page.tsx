@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { activeBan, banLength } from "@/lib/ban-rules";
 import { boardOverview } from "@/lib/home";
+import { TROPHIES } from "@/lib/cards/catalog";
 import { db } from "@/lib/db";
 import { getRanks } from "@/lib/economy";
 import { emailEnabled } from "@/lib/email";
@@ -34,7 +35,7 @@ const TABS = [
 type Tab = (typeof TABS)[number][0];
 
 const KIND = { CANON_SLOT: "Characters", OC_TOKEN: "Characters", ATTRIBUTE_UP: "Power", RANK_UP: "Power", CONSUMABLE: "Fight supplies", RESISTANCE: "Power" };
-const COSMETIC = { OUTFIT: "Outfits", EMBLEM: "Emblems", WEAPON: "Weapons", SCENE: "Animated scene", BANNER: "Banners" };
+const COSMETIC = { OUTFIT: "Outfits", EMBLEM: "Emblems", WEAPON: "Weapons", SCENE: "Animated scene", BANNER: "Banners", CARD: "Card decorations" };
 
 export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
   const viewer = await getViewer();
@@ -67,7 +68,7 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
       {tab === "ranks" && <RankTable ranks={await getRanks()} />}
       {tab === "shop" && (
         <StockList
-          items={(await db.shopItem.findMany({ orderBy: [{ type: "asc" }, { cosmeticType: "asc" }, { cost: "asc" }] })).map((i) => ({ id: i.id, name: i.name, cost: i.cost, available: i.available, kind: i.type === "COSMETIC" ? COSMETIC[i.cosmeticType!] : KIND[i.type] }))}
+          items={(await db.shopItem.findMany({ orderBy: [{ type: "asc" }, { cosmeticType: "asc" }, { cost: "asc" }] })).filter((i) => !(i.design as { trophy?: boolean } | null)?.trophy).map((i) => ({ id: i.id, name: i.name, cost: i.cost, available: i.available, kind: i.type === "COSMETIC" ? COSMETIC[i.cosmeticType!] : KIND[i.type] }))}
         />
       )}
       {tab === "boards" && <BoardEditor boards={await boardOverview(viewer)} />}
@@ -88,7 +89,7 @@ async function PlayersTab({ q, banned }: { q: string; banned: boolean }) {
     ...(banned && { bans: { some: activeBan() } }),
   };
   const [users, total] = await Promise.all([
-    db.user.findMany({ where, orderBy: { createdAt: "desc" }, take: PAGE, select: { id: true, username: true, email: true, role: true, coins: true, avatarUrl: true, createdAt: true, emailConfirmedAt: true, bans: { where: activeBan(), take: 1, select: { until: true, reason: true } }, _count: { select: { characters: true } } } }),
+    db.user.findMany({ where, orderBy: { createdAt: "desc" }, take: PAGE, select: { id: true, username: true, email: true, role: true, coins: true, avatarUrl: true, createdAt: true, emailConfirmedAt: true, bans: { where: activeBan(), take: 1, select: { until: true, reason: true } }, _count: { select: { characters: true } }, inventory: { where: { item: { sku: { in: TROPHIES.map((t) => t.sku) } } }, select: { item: { select: { sku: true } } } } } }),
     db.user.count({ where }),
   ]);
   return (
@@ -103,9 +104,10 @@ async function PlayersTab({ q, banned }: { q: string; banned: boolean }) {
           <Link href={banned ? "/admin?tab=players" : "/admin?tab=players&banned=1"}>{banned ? "Show everyone" : "Show banned"}</Link>
         </Button>
       </Form>
-      {users.length === 0 ? <p className="text-lg text-muted-foreground">{q ? `Nobody matches “${q}”.` : "Nobody is banned."}</p> : <Players players={users.map(({ _count, bans, emailConfirmedAt, ...u }) => ({
+      {users.length === 0 ? <p className="text-lg text-muted-foreground">{q ? `Nobody matches “${q}”.` : "Nobody is banned."}</p> : <Players players={users.map(({ _count, bans, emailConfirmedAt, inventory, ...u }) => ({
           ...u,
           characters: _count.characters,
+          trophies: inventory.map((i) => i.item.sku!),
           ban: bans[0] ? `Banned ${banLength(bans[0].until)}. ${bans[0].reason}` : null,
           unconfirmed: emailEnabled() && !emailConfirmedAt && u.role === "USER",
         }))} />}

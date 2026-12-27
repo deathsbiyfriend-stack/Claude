@@ -3,15 +3,17 @@ import { X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
+import type { LookChoices } from "@/lib/cards/cards";
 import { api, useRequest } from "@/lib/client";
 import { Button } from "../ui/button";
 import { useDraft } from "../use-draft";
 import { FormError } from "../field";
+import { LookPicker } from "./look-picker";
 import { SpeakerPicker, type Speaker } from "./speaker-picker";
 import { useThread } from "./thread-context";
 import { WritingBox } from "./writing-box";
 
-export function ReplyBox({ threadId, speakers, defaultSpeaker }: { threadId: string; speakers: Speaker[]; defaultSpeaker: string | null }) {
+export function ReplyBox({ threadId, speakers, looks, defaultSpeaker }: { threadId: string; speakers: Speaker[]; looks: LookChoices; defaultSpeaker: string | null }) {
   const router = useRouter();
   const { replyTo, clearReply } = useThread();
   const { run, pending, error } = useRequest();
@@ -35,6 +37,7 @@ export function ReplyBox({ threadId, speakers, defaultSpeaker }: { threadId: str
       }}
     >
       <SpeakerPicker speakers={speakers} value={speaker} onChange={setSpeaker} />
+      {speaker && looks[speaker] && <LookPicker key={speaker} threadId={threadId} characterId={speaker} {...looks[speaker]} />}
       {replyTo && (
         <p className="flex items-center gap-2">
           Replying to <strong>{replyTo.name}</strong>

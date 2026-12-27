@@ -1,18 +1,17 @@
 "use client";
-import { motion } from "framer-motion";
-import { Shield } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
 import { api, useRequest } from "@/lib/client";
 import type { OpenEncounter } from "@/lib/combat";
 import { defendRestores, whyNot } from "@/lib/combat-engine";
-import { DAMAGE, extraOf, immunityLine, resistanceLine, STATUS, weaknessLine } from "@/lib/powers";
+import { DAMAGE, extraOf, immunityLine, resistanceLine, weaknessLine } from "@/lib/powers";
 import { isMod } from "@/lib/roles";
 import { abilityPower, energyCost, resolveAttack, type AttackLog } from "@/lib/stats";
 import { cn } from "@/lib/utils";
-import { AnimatedNumber } from "../animated-number";
-import { Portrait } from "../avatar";
+import { Card, Vitals } from "../cards/card";
+import { useCard } from "../cards/cards-context";
+import { BigCard } from "../cards/post-card";
 import { FormError } from "../field";
 import { WritingBox } from "../forum/writing-box";
 import { Button } from "../ui/button";
@@ -22,63 +21,28 @@ import { useViewer } from "../viewer-context";
 type Fighter = OpenEncounter["fighters"][number];
 export type FightItem = { id: string; name: string; value: number; quantity: number };
 
-function Meter({ label, value, max, className }: { label: string; value: number; max: number; className: string }) {
+/** One side of the fight: their own card, with how they are doing on it. */
+function Corner({ fighter, turn }: { fighter: Fighter; turn: boolean }) {
+  const { view } = useCard(fighter.characterId);
+  if (!view) return null;
+  const live = { hp: fighter.hp, maxHp: fighter.maxHp, energy: fighter.energy, maxEnergy: fighter.maxEnergy, defending: fighter.defending, statuses: fighter.statuses };
   return (
-    <div>
-      <p className="flex justify-between text-sm">
-        <span className="text-muted-foreground">{label}</span>
-        <span className="num">
-          <AnimatedNumber value={value} className="font-bold" /> / {max}
-        </span>
-      </p>
-      <div className="mt-0.5 h-3 overflow-hidden bg-foreground/15" role="meter" aria-label={label} aria-valuenow={value} aria-valuemin={0} aria-valuemax={max}>
-        <motion.div className={cn("h-full", className)} initial={false} animate={{ width: `${max > 0 ? (value / max) * 100 : 0}%` }} transition={{ type: "spring", stiffness: 140, damping: 22 }} />
-      </div>
-    </div>
-  );
-}
-
-function Corner({ fighter, turn, flip }: { fighter: Fighter; turn: boolean; flip?: boolean }) {
-  return (
-    <div className={cn("flex min-w-0 flex-1 gap-3 sm:gap-4", flip && "sm:flex-row-reverse")}>
-      <Portrait src={fighter.portraitUrl} name={fighter.name} className={cn("w-16 self-start sm:w-24", turn && "outline-3 outline-offset-2 outline-gold")} sizes="96px" />
-      <div className="min-w-0 flex-1 space-y-2">
-        <p className={cn("flex flex-wrap items-center gap-x-2 leading-tight", flip && "sm:justify-end")}>
-          <span className="truncate text-2xl font-extrabold [font-stretch:78%]">{fighter.name}</span>
-          {fighter.defending && (
-            <span className="inline-flex items-center gap-1 text-sm font-semibold text-link">
-              <Shield className="size-4" aria-hidden /> Guarding
-            </span>
-          )}
-        </p>
-        <Meter label="HP" value={fighter.hp} max={fighter.maxHp} className="bg-crimson" />
-        <Meter label="Energy" value={fighter.energy} max={fighter.maxEnergy} className="bg-[#1fb25a]" />
-        {fighter.statuses.length > 0 && (
-          <ul className={cn("space-y-1", flip && "sm:text-right")}>
-            {fighter.statuses.map((s) => (
-              <li key={s.key} className="text-sm leading-snug">
-                <strong className="text-crimson-ink">
-                  {STATUS[s.key].label}
-                  {(s.stacks ?? 1) > 1 && ` × ${s.stacks}`}
-                </strong>{" "}
-                <span className="text-muted-foreground">{s.tick ? `${s.tick} damage a turn, ${s.turns} more ${s.turns === 1 ? "turn" : "turns"}` : `${s.turns} more ${s.turns === 1 ? "turn" : "turns"}`}</span>
-              </li>
-            ))}
-          </ul>
-        )}
-        <Traits fighter={fighter} flip={flip} />
-      </div>
+    <div className={cn("min-w-0 flex-1 rounded-md", turn && "outline-3 outline-offset-3 outline-gold")}>
+      <Card view={view} variant="fight" live={live} className="h-full [&>.hc]:h-full" linkPortrait={(portrait) => <BigCard view={view} live={live}>{portrait}</BigCard>}>
+        <Vitals live={live} detailed />
+        <Traits fighter={fighter} />
+      </Card>
     </div>
   );
 }
 
 /** What works on them and what does not, folded away until somebody wants it. */
-function Traits({ fighter, flip }: { fighter: Fighter; flip?: boolean }) {
+function Traits({ fighter }: { fighter: Fighter }) {
   const lines = [...fighter.weaknesses.map(weaknessLine), ...fighter.resistances.map(resistanceLine), ...(fighter.immunity ? [immunityLine(fighter.immunity)] : [])];
   if (lines.length === 0) return null;
   return (
-    <details className={cn("text-sm", flip && "sm:text-right")}>
-      <summary className="cursor-pointer font-semibold text-muted-foreground hover:text-foreground">Weaknesses</summary>
+    <details className="mt-2 text-sm">
+      <summary className="hc-quiet cursor-pointer font-semibold hover:underline">Weaknesses</summary>
       <ul className="mt-1.5 space-y-1 [overflow-wrap:anywhere]">
         {lines.map((line) => (
           <li key={line}>{line}</li>
@@ -126,9 +90,9 @@ export function FightPanel({ encounter, items, locked }: { encounter: OpenEncoun
               : `${current?.name ?? "Someone"}'s turn`}
         </p>
       </div>
-      <div className="flex flex-col gap-6 p-5 sm:flex-row sm:gap-10">
+      <div className="flex flex-col gap-5 p-4 sm:flex-row sm:gap-6 sm:p-5">
         <Corner fighter={left} turn={active && current === left} />
-        <Corner fighter={right} turn={active && current === right} flip />
+        <Corner fighter={right} turn={active && current === right} />
       </div>
 
       {!active && me && (

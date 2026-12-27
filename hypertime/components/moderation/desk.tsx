@@ -1,5 +1,6 @@
 "use client";
 import { AnimatePresence, motion } from "framer-motion";
+import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useOptimistic, useState, useTransition, type ReactNode } from "react";
 import { toast } from "sonner";
@@ -18,7 +19,7 @@ import { ImmunityDesk } from "./immunity-desk";
 import { ReviewForm, type ReviewAction } from "./review-form";
 import { SheetReview } from "./sheet-review";
 
-type Kind = "CHARACTER" | "POST" | "CODEX";
+type Kind = "CHARACTER" | "POST" | "CODEX" | "CARD_PICTURE";
 type Item = { key: string; id: string; seen?: Date; title: string; by: string; ownerId: string | null; since: Date; image: string | null; body: ReactNode; released?: boolean; comment?: string | null };
 
 const DONE: Partial<Record<ReviewAction, string>> = { APPROVE: "Approved", DENY: "Sent back", RELEASE_COMMENT: "Comment is showing in the thread", HIDE_COMMENT: "Comment hidden from the thread" };
@@ -95,10 +96,39 @@ export function Desk({ queue, log, tab }: { queue: Queue; log: LogEntry[]; tab: 
     ),
   }));
 
+  const pictures: Item[] = queue.pictures.map((p) => ({
+    key: p.id,
+    id: p.id,
+    title: p.character.alias || p.character.name,
+    by: p.character.user.username,
+    ownerId: p.character.user.id,
+    since: p.createdAt,
+    image: p.file,
+    body: (
+      <div>
+        <h2 className="display text-4xl [overflow-wrap:anywhere]">
+          <Link href={`/characters/${p.character.id}`} className="hover:underline">
+            {p.character.alias || p.character.name}
+          </Link>
+        </h2>
+        <p className="mt-2 mb-5 text-muted-foreground">
+          A picture for their card, from{" "}
+          <Link href={`/u/${p.character.user.username}`} className="font-bold text-foreground hover:underline">
+            {p.character.user.username}
+          </Link>
+          .
+        </p>
+        <Image src={p.file} alt={p.alt || "No description was written"} width={p.width} height={p.height} sizes="(min-width: 1280px) 40rem, 90vw" className="max-h-[70vh] w-auto rounded-md" />
+        <p className="mt-3 text-muted-foreground">{p.alt ? `Described as: ${p.alt}` : "They did not describe it."}</p>
+      </div>
+    ),
+  }));
+
   const tabs = [
     { value: "characters", label: "Characters", count: queue.totals.characters },
     { value: "posts", label: "Posts", count: queue.totals.posts },
     { value: "codex", label: "Codex", count: queue.totals.codex },
+    { value: "pictures", label: "Pictures", count: queue.totals.pictures },
     { value: "immunity", label: "Immunity", count: queue.totals.immunities },
     { value: "log", label: "Log", count: 0 },
   ];
@@ -122,6 +152,9 @@ export function Desk({ queue, log, tab }: { queue: Queue; log: LogEntry[]; tab: 
       </TabsContent>
       <TabsContent value="codex">
         <Triage kind="CODEX" items={codex} empty="No drafts are waiting" />
+      </TabsContent>
+      <TabsContent value="pictures">
+        <Triage kind="CARD_PICTURE" items={pictures} empty="No card pictures are waiting" />
       </TabsContent>
       <TabsContent value="immunity">
         <ImmunityDesk requests={queue.immunities} />
@@ -226,6 +259,9 @@ const VERB: Record<string, string> = {
   RESET_LINK: "made a password reset link for",
   SET_STATS: "set the attributes of",
   REMOVE_BANNER: "took down the banner of",
+  CLEAN_CARD: "took something off the card of",
+  GIVE_TROPHY: "gave a trophy to",
+  TAKE_TROPHY: "took a trophy back from",
   REMOVE_WANTED: "took a wish off the wanted list for",
   REJECT: "rejected",
   SWAP_WEAKNESS: "approved new weaknesses for",

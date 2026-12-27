@@ -10,7 +10,7 @@ import { readWeaknesses, weaknessKey, weaknessName, type Weakness } from "./powe
 import { toSheet } from "./sheet-diff";
 import { wantedPlayed } from "./wanted";
 
-type Review = { targetType: "CHARACTER" | "POST" | "CODEX"; targetId: string; action: "APPROVE" | "DENY" | "RELEASE_COMMENT" | "HIDE_COMMENT"; comment?: string; seen?: Date };
+type Review = { targetType: "CHARACTER" | "POST" | "CODEX" | "CARD_PICTURE"; targetId: string; action: "APPROVE" | "DENY" | "RELEASE_COMMENT" | "HIDE_COMMENT"; comment?: string; seen?: Date };
 
 export const audit = (moderatorId: string, r: { targetType: string; targetId: string; action: string; comment?: string | null }) =>
   db.moderationAction.create({ data: { moderatorId, targetType: r.targetType, targetId: r.targetId, action: r.action, comment: r.comment ?? null } });
@@ -65,6 +65,17 @@ export async function review(viewer: Viewer, input: Review) {
     href = `/threads/${post.thread.id}#post-${post.id}`;
     if (status === "APPROVED") await onPostApproved(post.id);
     else threadChanged(post.thread.id);
+  } else if (input.targetType === "CARD_PICTURE") {
+    const picture = await db.cardPicture.findUnique({ where: { id: input.targetId }, include: { character: { select: { id: true, name: true, alias: true, userId: true } } } });
+    if (!picture) throw new ApiError(404, "That picture no longer exists.");
+    assertNotOwn(viewer, picture.character.userId);
+    const { count } = await db.cardPicture.updateMany({ where: { id: picture.id, moderationStatus: "PENDING" }, data: { moderationStatus: status, modComment: comment } });
+    if (count === 0) throw alreadyHandled();
+    owner = picture.character.userId;
+    title = `A picture for ${picture.character.alias || picture.character.name}’s card`;
+    href = `/characters/${picture.character.id}/card`;
+    // A turned down picture means the next ones wait for a review again, however good their record was.
+    if (status === "DENIED") await db.user.update({ where: { id: owner }, data: { pictureDeniedAt: new Date() } });
   } else {
     const entry = await db.codexEntry.findUnique({ where: { id: input.targetId } });
     if (!entry) throw new ApiError(404, "That entry no longer exists.");
@@ -114,11 +125,12 @@ export async function setThreadFlags(viewer: Viewer, threadId: string, flags: { 
 }
 
 export async function pendingCounts() {
-  const [characters, posts, codex, immunities] = await Promise.all([
+  const [characters, posts, codex, immunities, pictures] = await Promise.all([
     db.character.count({ where: { moderationStatus: "PENDING" } }),
     db.post.count({ where: { moderationStatus: "PENDING" } }),
     db.codexEntry.count({ where: { moderationStatus: "PENDING" } }),
     db.immunity.count({ where: { status: { in: ["ASKED", "GRANTED"] } } }),
+    db.cardPicture.count({ where: { moderationStatus: "PENDING" } }),
   ]);
-  return { characters, posts, codex, immunities, total: characters + posts + codex + immunities };
+  return { characters, posts, codex, immunities, pictures, total: characters + posts + codex + immunities + pictures };
 }

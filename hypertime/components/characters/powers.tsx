@@ -1,7 +1,7 @@
 import { ShieldCheck, ShieldHalf, TriangleAlert } from "lucide-react";
 import type { CharacterSheet } from "@/lib/characters";
 import { immunityLine, resistanceLine, weaknessLine } from "@/lib/powers";
-import { RULES } from "@/lib/rules";
+import { abilityLimits } from "@/lib/stats";
 import Link from "../link";
 import { AskImmunity, EndImmunity } from "./immunity-tools";
 
@@ -11,7 +11,7 @@ export function Powers({ character: c, canAsk, staff }: { character: CharacterSh
   const held = c.immunityRow;
   const waiting = held && held.status !== "ACTIVE";
   if (weaknesses.length + resistances.length === 0 && !c.mine) return null;
-  const crowded = c.abilities.filter((a) => a.type === "PASSIVE").length >= RULES.maxPassive;
+  const crowded = c.abilities.filter((a) => a.type === "PASSIVE").length >= abilityLimits(c.rank.order).PASSIVE;
   const sources = weaknesses.flatMap((w) => (w.kind === "suppress" ? [w.source] : []));
   return (
     <section>

@@ -1,4 +1,5 @@
 import { ApiError } from "./api";
+import { ABILITY_TYPES, type AbilityKind } from "./ability-text";
 import { pickStats, type StatBlock } from "./attributes";
 import { toAbilitySpecs } from "./combat";
 import { db, type Tx } from "./db";
@@ -9,7 +10,7 @@ import { notify, queueChanged } from "./notify";
 import { isMod, type Viewer } from "./roles";
 import { RULES } from "./rules";
 import type { characterSchema } from "./schemas";
-import { attributeCeiling, calculateTotal, getNextRank, getRank, maxEnergy, maxHp, type Rank } from "./stats";
+import { abilityLimits, attributeCeiling, calculateTotal, getNextRank, getRank, maxEnergy, maxHp, type Rank } from "./stats";
 import type { z } from "zod";
 import { ATTRIBUTE_KEYS, ATTRIBUTES } from "./attributes";
 import type { Attribute, CharacterKind } from "../generated/prisma/enums";
@@ -25,6 +26,7 @@ const sheetInclude = {
   cosmetics: { include: { item: true } },
   membership: { include: { faction: true } },
   immunities: { where: { status: { in: ["ASKED", "GRANTED", "ACTIVE"] } }, take: 1 },
+  looks: { where: { use: "MAIN" }, select: { design: true } },
 } satisfies Prisma.CharacterInclude;
 
 export type CharacterSheet = NonNullable<Awaited<ReturnType<typeof getCharacter>>>;
@@ -112,6 +114,18 @@ function checkStats(stats: StatBlock, cap: number, previous?: StatBlock) {
   return total;
 }
 
+/** Higher ranks have room for more. An immunity takes the place of one passive. */
+function checkAbilities(input: CharacterData, rank: Rank, immune = false) {
+  const room = abilityLimits(rank.order);
+  for (const [type, { plural }] of Object.entries(ABILITY_TYPES) as [AbilityKind, (typeof ABILITY_TYPES)[AbilityKind]][]) {
+    const count = input.abilities.filter((a) => a.type === type).length;
+    const most = room[type] - (immune && type === "PASSIVE" ? 1 : 0);
+    if (count <= most) continue;
+    const why = immune && type === "PASSIVE" ? "Their immunity takes up one of them." : "";
+    throw new ApiError(422, `${rank.rankName} characters can have ${most} ${plural}, and this sheet has ${count}. ${why}`.trim(), { abilities: `At most ${most} ${plural} at this rank. ${why}`.trim() });
+  }
+}
+
 const abilityRows = (input: CharacterData) =>
   input.abilities.map((a) => ({
     ...a,
@@ -189,6 +203,7 @@ export async function createCharacter(viewer: Viewer, input: CharacterData) {
   const created = await db.$transaction(async (tx) => {
     const ranks = await getRanks(tx);
     const total = checkStats(input.stats, pointCap(ranks));
+    checkAbilities(input, getRank(total, ranks));
     const waiting = await tx.character.count({ where: { userId: viewer.id, moderationStatus: "PENDING" } });
     if (waiting >= 3) throw new ApiError(409, "You already have three characters waiting for review. Give the moderators a chance to catch up.");
     await claimKind(tx, viewer.id, kind);
@@ -226,9 +241,8 @@ export async function updateCharacter(viewer: Viewer, id: string, input: Charact
     if (current.weakTo && current.weaknessSwaps >= RULES.weaknessSwaps && weaknessKey(input.weaknesses) !== weaknessKey(current.weakTo as CharacterData["weaknesses"]))
       throw new ApiError(409, `${current.name} has already changed weaknesses once, and once is all anybody gets.`, { weaknesses: "These are settled now. Put them back the way they were." });
     const [immunity] = current.immunities;
+    checkAbilities(input, getRank(total, ranks), Boolean(immunity));
     if (immunity) {
-      const passives = input.abilities.filter((a) => a.type === "PASSIVE").length;
-      if (passives >= RULES.maxPassive) throw new ApiError(422, "Their immunity takes up one passive ability.", { abilities: `With an immunity, they can have ${RULES.maxPassive - 1} passive ability.` });
       const { immunity: held } = powersOf({ ...current, immunities: [immunity] });
       const broken = held?.kind === "type" ? input.weaknesses.some((w) => w.kind === "broad" && w.type === held.type) : held && !input.weaknesses.some((w) => w.kind === "suppress" && nameKey(w.source) === nameKey(held.source));
       if (broken) throw new ApiError(422, "That does not go with their immunity, or the one they asked for. End it from their page first.", { weaknesses: "This does not go with their immunity." });

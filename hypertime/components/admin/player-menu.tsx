@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
 import { whyNotBan } from "@/lib/ban-rules";
+import { itemName, TROPHIES } from "@/lib/cards/catalog";
 import { api, errorMessage } from "@/lib/client";
 import { BanDialog } from "../moderation/ban-tools";
 import { Button } from "../ui/button";
@@ -12,14 +13,17 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Input } from "../ui/input";
 import { useViewer } from "../viewer-context";
 
-type Player = { id: string; username: string; role: "USER" | "MODERATOR" | "ADMIN"; banned: boolean; unconfirmed: boolean };
+type Player = { id: string; username: string; role: "USER" | "MODERATOR" | "ADMIN"; banned: boolean; unconfirmed: boolean; trophies: string[] };
 
 export function PlayerMenu({ player }: { player: Player }) {
   const viewer = useViewer();
   const router = useRouter();
   const [banning, setBanning] = useState(false);
   const [link, setLink] = useState<{ url: string; hours: number } | null>(null);
-  if (!viewer || player.id === viewer.id || player.role === "ADMIN") return null;
+  const [trophies, setTrophies] = useState(false);
+  if (!viewer) return null;
+  // Everything but the trophies is off limits on yourself and on other admins.
+  const theirs = player.id !== viewer.id && player.role !== "ADMIN";
 
   const act = (work: () => Promise<void>) => void work().catch((e) => toast.error(errorMessage(e)));
   return (
@@ -31,7 +35,8 @@ export function PlayerMenu({ player }: { player: Player }) {
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-60">
-          <DropdownMenuItem
+          <DropdownMenuItem onSelect={() => setTrophies(true)}>Give or take trophies</DropdownMenuItem>
+          {theirs && <DropdownMenuItem
             onSelect={() =>
               act(async () => {
                 const { path, hours } = await api<{ path: string; hours: number }>(`/api/admin/users/${player.id}/reset-link`, { method: "POST" });
@@ -40,8 +45,8 @@ export function PlayerMenu({ player }: { player: Player }) {
             }
           >
             Make a password reset link
-          </DropdownMenuItem>
-          {player.unconfirmed && (
+          </DropdownMenuItem>}
+          {theirs && player.unconfirmed && (
             <DropdownMenuItem
               onSelect={() =>
                 act(async () => {
@@ -54,7 +59,7 @@ export function PlayerMenu({ player }: { player: Player }) {
               Mark email as confirmed
             </DropdownMenuItem>
           )}
-          {player.banned ? (
+          {!theirs ? null : player.banned ? (
             <DropdownMenuItem
               onSelect={() =>
                 act(async () => {
@@ -72,6 +77,7 @@ export function PlayerMenu({ player }: { player: Player }) {
         </DropdownMenuContent>
       </DropdownMenu>
       <BanDialog player={player} open={banning} onOpenChange={setBanning} />
+      <Trophies player={player} open={trophies} onOpenChange={setTrophies} />
       <Dialog open={link !== null} onOpenChange={(open) => !open && setLink(null)}>
         <DialogContent>
           <DialogTitle className="pr-8 text-2xl [overflow-wrap:anywhere]">Reset link for {player.username}</DialogTitle>
@@ -95,5 +101,46 @@ export function PlayerMenu({ player }: { player: Player }) {
         </DialogContent>
       </Dialog>
     </>
+  );
+}
+
+/** Card frames and effects that are never for sale, for events, art, long service, or anything else worth marking. */
+function Trophies({ player, open, onOpenChange }: { player: Player; open: boolean; onOpenChange: (open: boolean) => void }) {
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  const change = async (sku: string, name: string, give: boolean) => {
+    setBusy(true);
+    try {
+      await api(`/api/admin/users/${player.id}/trophies`, { method: give ? "POST" : "DELETE", json: { sku } });
+      toast.success(give ? `${player.username} has the ${name} now` : `Took the ${name} back from ${player.username}`);
+      router.refresh();
+    } catch (e) {
+      toast.error(errorMessage(e));
+    }
+    setBusy(false);
+  };
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent>
+        <DialogTitle className="pr-8 text-2xl [overflow-wrap:anywhere]">Trophies for {player.username}</DialogTitle>
+        <DialogDescription>These are card decorations nobody can buy. All of their characters can wear one once they have it, and they are told when you give it.</DialogDescription>
+        <ul className="space-y-1.5">
+          {TROPHIES.map((t) => {
+            const has = player.trophies.includes(t.sku);
+            return (
+              <li key={t.sku} className="flex items-center justify-between gap-4 rounded-md bg-muted px-4 py-2.5">
+                <span className="min-w-0">
+                  <span className="block font-bold">{itemName(t)}</span>
+                  <span className="block text-sm text-muted-foreground">{t.about}</span>
+                </span>
+                <Button size="sm" variant={has ? "outline" : "default"} disabled={busy} onClick={() => void change(t.sku, itemName(t), !has)}>
+                  {has ? "Take back" : "Give"}
+                </Button>
+              </li>
+            );
+          })}
+        </ul>
+      </DialogContent>
+    </Dialog>
   );
 }
