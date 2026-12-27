@@ -7,9 +7,9 @@ import { RULES } from "./rules";
 import type { Sheet } from "./sheet-diff";
 import { calculateTotal, getNextRank, getRank, raiseToTotal, type Rank } from "./stats";
 import { unlocksBetween } from "./unlocks";
-import { coinsForLength, writtenLength } from "./writing-coins";
+import { coinsForLength, writtenLength, WRITING_PAY } from "./writing-coins";
 
-export const REWARDS = { characterApproved: 50, postApproved: 5, threadMilestone: 20, moderationAction: 1 } as const;
+export const REWARDS = { characterApproved: 50, postApproved: WRITING_PAY.post, threadMilestone: 20, moderationAction: 1 } as const;
 export const MILESTONE_REPLIES = 10;
 
 /**

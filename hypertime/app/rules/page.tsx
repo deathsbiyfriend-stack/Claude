@@ -5,7 +5,7 @@ import { PageHeader } from "@/components/page-header";
 import { RankBadge } from "@/components/rank-badge";
 import { ATTRIBUTE_LIST } from "@/lib/attributes";
 import { getRanks, MILESTONE_REPLIES, REWARDS } from "@/lib/economy";
-import { WRITING_PAY } from "@/lib/writing-coins";
+import { coinsForPost, WRITING_PAY } from "@/lib/writing-coins";
 import { DAMAGE, DAMAGE_KEYS, DRAWBACKS, EXTRA_KEYS, extraOf, WEAKNESS_KINDS, type WeaknessKind } from "@/lib/powers";
 import { MOST_LOOKS } from "@/lib/cards/cards";
 import { TRUST } from "@/lib/cards/pictures";
@@ -275,7 +275,7 @@ export default async function RulesPage() {
                 <span className="num font-bold">{REWARDS.postApproved}</span> for each approved post
               </li>
               <li>
-                <span className="num font-bold">{WRITING_PAY.coins}</span> more for every {WRITING_PAY.every} characters in it, so longer posts earn more. Formatting and pictures do not count, and an edit pays for what it adds
+                <span className="num font-bold">{WRITING_PAY.coins}</span> more for every {WRITING_PAY.every} characters in it, so longer posts earn more. A reply of 1,500 characters earns {coinsForPost(1500)} in all, and a solo of 4,000 earns {coinsForPost(4000)}. Formatting and pictures do not count, and an edit pays for what it adds
               </li>
               <li>
                 <span className="num font-bold">{REWARDS.threadMilestone}</span> to a thread’s author when it reaches {MILESTONE_REPLIES} approved replies

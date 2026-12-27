@@ -15,7 +15,7 @@ const cosmetic = (sku: string, cosmeticType: "OUTFIT" | "EMBLEM" | "WEAPON" | "B
 });
 
 export const SHOP: Prisma.ShopItemCreateManyInput[] = [
-  { sku: "rank-token", name: "Rank token", description: "Raises one character to the first point of their next rank. The new points follow the shape of their build.", type: "RANK_UP", cost: 300 },
+  { sku: "rank-token", name: "Rank token", description: "Raises one character to the first point of their next rank. The new points follow the shape of their build.", type: "RANK_UP", cost: 500 },
   { sku: "attribute-5", name: "Training montage", description: "Adds 5 to one attribute of an approved character, straight away.", type: "ATTRIBUTE_UP", cost: 75, value: 5 },
   { sku: "resistance-minor", name: "Second resistance", description: "One approved character takes a quarter less from one more damage type.", type: "RESISTANCE", cost: 200, value: 1 },
   { sku: "resistance-major", name: "Major resistance", description: "Raises a character’s only resistance, so that damage type does half as much to them.", type: "RESISTANCE", cost: 600, value: 2 },

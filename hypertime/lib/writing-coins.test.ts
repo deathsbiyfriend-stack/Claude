@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { coinsForLength, writtenLength } from "./writing-coins";
+import { coinsForLength, coinsForPost, writtenLength } from "./writing-coins";
 
 describe("coins for writing", () => {
-  it("pays 10 for every full 100 characters", () => {
-    expect([0, 99, 100, 199, 200, 1234, 20_000].map(coinsForLength)).toEqual([0, 0, 10, 10, 20, 120, 2000]);
+  it("pays 2 for every full 100 characters", () => {
+    expect([0, 99, 100, 199, 200, 1234, 20_000].map(coinsForLength)).toEqual([0, 0, 2, 2, 4, 24, 400]);
+  });
+  it("adds 5 for the post itself", () => {
+    expect([20, 1000, 1500, 4000].map(coinsForPost)).toEqual([5, 25, 35, 85]);
   });
   it("counts the words and the single spaces between them", () => {
     expect(writtenLength("He runs.")).toBe(8);

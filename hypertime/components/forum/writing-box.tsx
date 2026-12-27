@@ -1,7 +1,7 @@
 "use client";
 import { useId, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
-import { coinsForLength, writtenLength, WRITING_PAY } from "@/lib/writing-coins";
+import { coinsForPost, writtenLength, WRITING_PAY } from "@/lib/writing-coins";
 import { Story } from "../story";
 import { Textarea } from "../ui/textarea";
 import { WritingTools } from "./writing-tools";
@@ -50,9 +50,9 @@ export function WritingBox({ value, onChange, label, placeholder, rows = 8, erro
 /** The count a writer watches go up. Paid when the post is approved. */
 function Worth({ text }: { text: string }) {
   const length = writtenLength(text);
-  const coins = coinsForLength(length);
+  const coins = text.trim() ? coinsForPost(length) : 0;
   return (
-    <p className="num" title={`${WRITING_PAY.coins} coins for every ${WRITING_PAY.every} characters, when it is approved`} data-testid="worth">
+    <p className="num" title={`${WRITING_PAY.post} coins for a post and ${WRITING_PAY.coins} for every ${WRITING_PAY.every} characters, when it is approved`} data-testid="worth">
       {length.toLocaleString("en-US")} characters, <span className={cn(coins > 0 && "font-bold text-foreground")}>{coins.toLocaleString("en-US")} coins</span>
     </p>
   );
