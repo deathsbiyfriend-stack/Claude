@@ -1,6 +1,6 @@
 import { ChannelType, DiscordAPIError, PermissionFlagsBits as P, PermissionsBitField, RESTJSONErrorCodes as Code, type Client, type Guild, type GuildTextBasedChannel, type Role } from "discord.js";
 import { db } from "../db";
-import { boostChecks, tierRoles } from "./boosters";
+import { boostCheck } from "./boosters";
 import type { Card } from "./cards";
 import type { Check, Report } from "./handle";
 import { plainName } from "./names";
@@ -196,8 +196,7 @@ export async function report(): Promise<Report> {
         ? `${noRole.join(", ")} ${noRole.length > 1 ? "have" : "has"} no role yet. Use \`/faction setup\` to make ${noRole.length > 1 ? "them" : "it"}.`
         : undefined;
   if (teams.length > 0) checks.push({ ok: !teamFix, label: "Team roles and channels", ...(teamFix && { fix: teamFix }) });
-  const golden = [...(await tierRoles(g)).values()].flat();
-  checks.push(...boostChecks(g, wrongWith, golden));
+  checks.push(boostCheck(g));
   checks.push({ ok: sight.arrivals, label: "Seeing who joins and who boosts", ...(!sight.arrivals && { fix: "On the bot’s page at discord.com/developers, open Bot, turn on Server Members Intent and save. Then restart the website." }) });
   if (!g.members.me!.permissions.has(P.ManageRoles)) checks.push({ ok: false, label: "Making and handing out roles", fix: "Give the Skeets role the Manage Roles permission." });
   // Discord greets people as well unless it is told not to, and always in the same channel.

@@ -25,7 +25,7 @@ export const boosterCommands: Module = {
         .addSubcommand((s) =>
           s
             .setName("setup")
-            .setDescription("Admins: make the booster roles and their private channel. What is there already is kept")
+            .setDescription("Admins: make the boosters’ private channel, or choose one you already have")
             .addChannelOption((o) => o.setName("channel").setDescription("To use a channel you already have").addChannelTypes(ChannelType.GuildText)),
         ),
       actions: {
@@ -42,8 +42,8 @@ export const boosterCommands: Module = {
               mine.endsAt
                 ? `Your boost has ended. Your perks stay until ${day(mine.endsAt)}. Boost again before then and nothing changes.`
                 : mine.boosts > 0
-                  ? `Since ${day(mine.since!)}. If you ever stop, everything stays for ${GRACE_DAYS} more days.`
-                  : `Staff lent you this tier${mine.giftUntil ? ` until ${day(mine.giftUntil)}` : ""}. It brings everything except the coins.`,
+                  ? `Since ${day(mine.since!)}. If you ever stop, your perks on the forum stay for ${GRACE_DAYS} more days.`
+                  : `Staff lent you this tier${mine.giftUntil ? ` until ${day(mine.giftUntil)}` : ""}. It brings everything on the forum except the coins.`,
             );
             if (mine.boosts > 0) e.addFields({ name: "Boosts I count", value: String(mine.boosts), inline: true }, { name: "Every month", value: `${tierInfo(mine.tier).stipend} coins`, inline: true });
             if (mine.stipends.length) e.addFields({ name: "Coins so far", value: mine.stipends.map((s) => `${month(s.period)}: ${s.coins}`).join("\n") });
@@ -59,7 +59,7 @@ export const boosterCommands: Module = {
             if (missing.length > 0) return `Give the Skeets role **${missing.join("** and **")}** first. It is in Server Settings, Roles, Skeets, Permissions. I changed nothing.`;
             const chosen = i.options.getChannel("channel");
             const channel = chosen ? guild()!.channels.cache.get(chosen.id) : undefined;
-            const done = await settlePlaces({ all: true, remake: true, ...(channel?.isTextBased() && { channel }) });
+            const done = await settlePlaces({ asked: true, ...(channel?.isTextBased() && { channel }) });
             const list = await backers();
             const strangers = list.filter((b) => !b.name).length;
             const e = placesCard(done);

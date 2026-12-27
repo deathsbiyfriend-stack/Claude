@@ -12,7 +12,7 @@ import type { Sheet } from "../sheet-diff";
 import { siteUrl } from "../site-url";
 import { wantedList } from "../wanted";
 import { at, calledBy, characterReview, codexReview, COLOR, cornerField, embed, immunityReview, pictureReview, immunityWords, link, postReview, row, button, threadCard, turnLine, wantedCard, withPicture, type FeedThread } from "./cards";
-import { boosterPlaces, boosterPosts, boosters, lookSoon, tierRoles } from "./boosters";
+import { boosterPlaces, boosterPosts, boosters, lookSoon } from "./boosters";
 import { channelFor, edit, FORUM_ROLES, forumRole, getSettings, guild, harmless, memberOf, ping, PINGS, saveSettings, teamsHere } from "./home";
 import { makeForumRole } from "./menus";
 import { dm, remember, rowsFor, type State } from "./notes";
@@ -491,17 +491,16 @@ const retry = new Map<string, number>(); // discordId -> when to look for them a
 async function roles() {
   const g = guild()!;
   const links = await db.discordLink.findMany({
-    include: { user: { select: { boosterTier: true, bans: { where: activeBan(), take: 1, select: { id: true } }, characters: { where: { approved: true }, select: { membership: { select: { faction: { select: { slug: true } } } } } } } } },
+    include: { user: { select: { bans: { where: activeBan(), take: 1, select: { id: true } }, characters: { where: { approved: true }, select: { membership: { select: { faction: { select: { slug: true } } } } } } } } },
   });
   const canGive = links.length > 0 && g.members.me!.permissions.has("ManageRoles");
   const everyone = canGive ? await makeForumRole(g).catch((error) => void console.error("Skeets could not make the Player role:", error.message)) : null;
   const teamRoles = new Map(canGive ? (await teamsHere(g)).map((t) => [t.slug, t.role]) : []);
-  const golden = await tierRoles(g);
   for (const l of links) {
-    const { characters, bans, boosterTier } = l.user;
+    const { characters, bans } = l.user;
     const teams = characters.flatMap((c) => teamRoles.get(c.membership?.faction.slug ?? "") ?? []);
     // Being connected is enough for the first one. The teams come with an approved character.
-    const wanted = new Set((bans.length > 0 ? [] : [...(everyone ? [everyone] : []), ...(golden.get(boosterTier) ?? []), ...teams]).filter((r) => harmless(r) && r.editable).map((r) => r.id));
+    const wanted = new Set((bans.length > 0 ? [] : [...(everyone ? [everyone] : []), ...teams]).filter((r) => harmless(r) && r.editable).map((r) => r.id));
     const given = (Array.isArray(l.given) ? l.given : []) as string[];
     if (given.length === wanted.size && given.every((id) => wanted.has(id))) continue;
     if ((retry.get(l.discordId) ?? 0) > Date.now()) continue;

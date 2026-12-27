@@ -141,7 +141,7 @@ export default async function BoostPage() {
           Good to know
         </h2>
         <p>
-          <strong>When you stop boosting</strong>, everything stays for {GRACE_DAYS} days. Skeets writes to you on the first day and again two days before it ends. Boost again before then and nothing changes. After that your cards go back to pieces of your own, and your designs are kept in case you come back. Your coins, the things you bought and the characters you made all stay.
+          <strong>When you stop boosting</strong>, everything on the forum stays for {GRACE_DAYS} days. The role and the channel on Discord go right away, because Discord takes those back itself. Skeets writes to you on the first day and again two days before it ends. Boost again before then and nothing changes. After that your cards go back to pieces of your own, and your designs are kept in case you come back. Your coins, the things you bought and the characters you made all stay.
         </p>
         <p>
           <strong>Coins that came with a boost</strong> {switches.anyCoins ? "spend like any others." : "buy looks, places for characters and anything else that does not make a character stronger. Rank-ups, training, resistances and healing are paid for with coins from writing, the same as for everybody."}
@@ -179,10 +179,10 @@ function Standing({ mine, studio }: { mine: Mine; studio: string | null }) {
         </p>
         <p className="mt-2 max-w-xl text-lg">
           {mine.endsAt
-            ? `Your boost has ended. Everything stays until ${day(mine.endsAt)}, and for good if you boost again before then.`
+            ? `Your boost has ended. Everything on the forum stays until ${day(mine.endsAt)}, and for good if you boost again before then.`
             : own
               ? `Thank you. ${months > 0 ? `That is ${months === 1 ? "one month" : `${months} months`} without a break.` : "You have only just started, and it already helps."}`
-              : `Staff lent you this tier${mine.giftUntil ? ` until ${day(mine.giftUntil)}` : ""}. It brings everything except the coins.`}
+              : `Staff lent you this tier${mine.giftUntil ? ` until ${day(mine.giftUntil)}` : ""}. It brings everything on the forum except the coins.`}
         </p>
         <div className="mt-5 flex flex-wrap gap-2">
           <Button asChild variant="gold">

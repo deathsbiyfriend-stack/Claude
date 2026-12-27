@@ -75,7 +75,7 @@ export const PERKS: { title: string; rows: Perk[] }[] = [
       { what: "Guardian Aurora and Patron’s Script", about: "Another aura, and a nameplate in gold letters.", tiers: [false, true, true] },
       { what: "Guardian’s Halo", about: "The only frame with a light that moves.", tiers: [false, false, true] },
       { what: "The gold § mark", about: "On your characters’ cards and your profile.", tiers: ["Gold", "Gold and teal", "Gold that gleams"] },
-      { what: "A role and colour on Discord", tiers: each((t) => `Booster ${t.name}`) },
+      { what: "The Booster role on Discord, with its colour", about: "Discord gives it to you by itself.", tiers: [true, true, true] },
       { what: "New card decorations a week early", about: "When something new arrives in the shop.", tiers: [true, true, true] },
       { what: "An emoji of your own on Discord", about: "Send your picture to staff. They have to approve it.", tiers: [false, false, true] },
     ],

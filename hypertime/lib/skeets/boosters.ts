@@ -6,14 +6,14 @@ import { settleBoosters } from "../boosters/settle";
 import { readLook, readSwitches, saveLook, topTier } from "../boosters/state";
 import { db } from "../db";
 import { COLOR, embed, hex, link, row, type Card } from "./cards";
-import { channelFor, forumRole, guild, roleNamed, roomNamed, saveId, savedIds, shutOut, sight, teamsHere } from "./home";
+import { channelFor, guild, roleNamed, roomNamed, saveId, savedIds, shutOut, sight } from "./home";
 import { inTurn } from "./menus";
 import { dm, remember, rowsFor } from "./notes";
 import { hiddenRooms, lacking, privateRules } from "./team-setup";
 import { plain, stack } from "./text";
 
 /**
- * Notices who boosts the server, and gives them their role, their room and their thanks. What a boost is worth is
+ * Notices who boosts the server, and gives them their room and their thanks. Their role comes from Discord itself. What a boost is worth is
  * decided in lib/boosters. This file only looks, writes down what it saw, and does the Discord half of it.
  */
 const EVERY = 30 * 60_000;
@@ -118,90 +118,83 @@ export async function boosters() {
   await settleBoosters();
 }
 
-// ---- Roles
+// ---- Their role and their room
 
-const roleKey = (tier: number) => `role:booster:${tier}`;
-const roleWord = (tier: number) => `Booster ${tierName(tier)}`;
+/** Discord has a role of its own for everybody who boosts. It comes and goes by itself, and no bot may hand it out or take it away. */
+const GOLD = "role:booster";
+/** Skeets once made a role for each tier as well. Those are not needed any more. */
+const OLD = ([1, 2, 3] as const).map((tier) => ({ key: `role:booster:${tier}`, name: `Booster ${tierName(tier)}`, color: hex(tierInfo(tier).color) }));
 const LOUNGE = "channel:booster_lounge";
 const LOUNGE_NAMES = ["boosters-lounge", "booster-lounge", "boosters", "booster-chat", "boosters-chat", "server-boosters", "patrons", "patrons-lounge"];
 
-const tierRole = (g: Guild, tier: number, ids: ReadonlyMap<string, string>) => g.roles.cache.get(ids.get(roleKey(tier)) ?? "") ?? roleNamed(g, roleWord(tier));
-/** The role for each tier, as far as the server has them. */
-export async function tierRoles(g: Guild): Promise<Map<number, [Role]>> {
-  const ids = await savedIds(g);
-  return new Map([1, 2, 3].flatMap((tier) => (tierRole(g, tier, ids) ? [[tier, [tierRole(g, tier, ids)!]] as const] : [])));
-}
-
-/** Discord colors a name by the highest role that has one. These go right above the teams, and never above anybody's staff role. */
-async function raise(g: Guild, golden: Role[]) {
-  const top = g.members.me!.roles.highest;
-  const under = [...g.roles.cache.values()].filter((r) => r.id !== g.id && r.comparePositionTo(top) < 0).sort((a, b) => a.comparePositionTo(b));
-  const common = new Set([...(await teamsHere(g)).map((t) => t.role?.id), forumRole(g)?.id]);
-  const rest = under.filter((r) => !golden.includes(r));
-  const spot = rest.findLastIndex((r) => common.has(r.id)) + 1;
-  const order = [...rest.slice(0, spot), ...golden, ...rest.slice(spot)];
-  if (spot === 0 || order.every((r, i) => r === under[i])) return;
-  await g.roles.setPositions(order.map((r, i) => ({ role: r.id, position: i + 1 }))).catch((error) => console.error("Skeets could not move the booster roles:", error.message));
-}
-
-type Done = { made: string[]; found: string[]; notes: string[] };
+type Done = { made: string[]; found: string[]; gone: string[]; notes: string[]; gold: Role | null };
 type Options = {
-  /** Every tier on offer, not only the ones somebody has. */
-  all?: boolean;
-  /** Bring back what staff have deleted. */
-  remake?: boolean;
+  /** An admin asked for it. Then he brings back a room that staff have deleted, and does not ask about hidden channels first. */
+  asked?: boolean;
   /** Use this channel, whatever it is called. */
   channel?: GuildTextBasedChannel;
+  /** Only put away the old roles, because nobody boosts yet. */
+  tidyOnly?: boolean;
 };
 
-/** Finds or makes the roles and the room. Only ever one at a time, so nothing is made twice. */
-export const settlePlaces = ({ all = false, remake = false, channel }: Options = {}): Promise<Done> =>
+/** Finds or makes the room, and puts away the roles that were his. Only ever one at a time, so nothing is made twice. */
+export const settlePlaces = ({ asked = false, channel, tidyOnly = false }: Options = {}): Promise<Done> =>
   inTurn(async () => {
     const g = guild()!;
-    const done: Done = { made: [], found: [], notes: [] };
+    const gold = g.roles.premiumSubscriberRole;
+    const done: Done = { made: [], found: [], gone: [], notes: [], gold };
     const ids = await savedIds(g);
-    const [switches, held] = await Promise.all([readSwitches(), db.user.findMany({ where: { boosterTier: { gt: 0 }, discord: { isNot: null } }, distinct: ["boosterTier"], select: { boosterTier: true } })]);
-    const top = topTier(switches);
-    const wanted = all ? [1, 2, 3].filter((t) => t <= top) : held.map((u) => u.boosterTier).sort();
-    const fresh: Role[] = [];
-    for (const tier of wanted) {
-      const saved = g.roles.cache.get(ids.get(roleKey(tier)) ?? "");
-      if (saved || (ids.has(roleKey(tier)) && !remake)) continue;
-      const found = roleNamed(g, roleWord(tier));
-      const role = found ?? (await g.roles.create({ name: roleWord(tier), permissions: [], mentionable: false, hoist: false, colors: { primaryColor: hex(tierInfo(tier).color) }, reason: "For players who boost the server" }));
-      await saveId(g, roleKey(tier), "ROLE", role.id);
-      done[found ? "found" : "made"].push(`the **${plain(role.name)}** role`);
-      fresh.push(role);
-    }
-    if (fresh.length > 0) await raise(g, [...(await tierRoles(g)).values()].flat());
-
-    // The room. Discord gives everybody who boosts a role of its own, so people without a forum account get in as well.
-    const readers = [g.roles.premiumSubscriberRole, ...[...(await tierRoles(g)).values()].flat(), roleNamed(g, "moderator")].filter((r): r is Role => Boolean(r));
-    const saved = g.channels.cache.get(ids.get(LOUNGE) ?? "") as GuildTextBasedChannel | undefined;
-    const known = channel ?? saved ?? (ids.has(LOUNGE) && !remake ? undefined : (roomNamed(LOUNGE_NAMES) as GuildTextBasedChannel | null));
-    if (known) {
-      if (known.id !== saved?.id) {
-        await saveId(g, LOUNGE, "CHANNEL", known.id);
-        done.found.push(`<#${known.id}>`);
-      }
-      if (known.id !== saved?.id || fresh.length > 0) await letIn(known, readers, done);
-      return done;
-    }
-    if (ids.has(LOUNGE) && !remake) return done;
-    const hidden = hiddenRooms(g, ids.values());
-    if (hidden.length > 0 && !all) {
-      if (!(await rowsFor(["asked:lounge"])).size) {
-        await remember("asked:lounge");
-        done.notes.push(`Boosters can have a private channel of their own. Some channels here are hidden from me, so I cannot tell whether you have one already. If you do, use \`/boosters setup\` and choose it there. If not, use \`/boosters setup\` by itself and I make one.`);
-      }
-      return done;
-    }
-    const near = roomNamed(["general", "general-chat", "chat", "lounge", "main-chat"]);
-    const room = await g.channels.create({ name: LOUNGE_NAMES[0], type: ChannelType.GuildText, topic: "A quiet corner for everybody who boosts the server.", parent: near && "parentId" in near ? near.parentId : null, permissionOverwrites: privateRules(g, readers.map((r) => r.id)), reason: "Somewhere for the people who boost the server" });
-    await saveId(g, LOUNGE, "CHANNEL", room.id);
-    done.made.push(`<#${room.id}>, which only boosters and staff can see`);
+    if (!tidyOnly) await room(g, ids, done, asked, channel);
+    // Only now, so nobody is locked out of the room in between.
+    if (gold) await putAway(g, ids, done);
     return done;
   });
+
+async function room(g: Guild, ids: ReadonlyMap<string, string>, done: Done, asked: boolean, channel?: GuildTextBasedChannel) {
+  const { gold } = done;
+  const readers = [gold, roleNamed(g, "moderator")].filter((r): r is Role => Boolean(r));
+  // The first boost a server ever gets is also what brings the role, so it can be younger than the room.
+  const freshRole = Boolean(gold) && ids.get(GOLD) !== gold!.id;
+  if (freshRole) await saveId(g, GOLD, "ROLE", gold!.id);
+  const saved = g.channels.cache.get(ids.get(LOUNGE) ?? "") as GuildTextBasedChannel | undefined;
+  const known = channel ?? saved ?? (ids.has(LOUNGE) && !asked ? undefined : (roomNamed(LOUNGE_NAMES) as GuildTextBasedChannel | null));
+  if (known) {
+    if (known.id !== saved?.id) {
+      await saveId(g, LOUNGE, "CHANNEL", known.id);
+      done.found.push(`<#${known.id}>`);
+    }
+    if (known.id !== saved?.id || freshRole || asked) await letIn(known, readers, done);
+    return;
+  }
+  if (ids.has(LOUNGE) && !asked) return;
+  if (hiddenRooms(g, ids.values()).length > 0 && !asked) {
+    if ((await rowsFor(["asked:lounge"])).size > 0) return;
+    await remember("asked:lounge");
+    done.notes.push(`Boosters can have a private channel of their own. Some channels here are hidden from me, so I cannot tell whether you have one already. If you do, use \`/boosters setup\` and choose it there. If not, use \`/boosters setup\` by itself and I make one.`);
+    return;
+  }
+  const near = roomNamed(["general", "general-chat", "chat", "lounge", "main-chat"]);
+  const made = await g.channels.create({ name: LOUNGE_NAMES[0], type: ChannelType.GuildText, topic: "A quiet corner for everybody who boosts the server.", parent: near && "parentId" in near ? near.parentId : null, permissionOverwrites: privateRules(g, readers.map((r) => r.id)), reason: "Somewhere for the people who boost the server" });
+  await saveId(g, LOUNGE, "CHANNEL", made.id);
+  done.made.push(`<#${made.id}>, which only boosters and staff can see`);
+}
+
+/** Deletes the roles he once made for boosters. One that staff have changed since is theirs now, so he only lets go of it. */
+async function putAway(g: Guild, ids: ReadonlyMap<string, string>, done: Done) {
+  for (const { key, name, color } of OLD.filter((o) => ids.has(o.key))) {
+    const role = g.roles.cache.get(ids.get(key)!);
+    if (role && (role.managed || role.name !== name || role.colors.primaryColor !== color || role.permissions.bitfield !== BigInt(0))) done.notes.push(`I do not use the **${plain(role.name)}** role any more. Somebody has changed it since I made it, so I left it alone. Delete it if you do not need it.`);
+    else if (role)
+      await role.delete("Discord’s own booster role does this now").then(
+        () => done.gone.push(`**${plain(name)}**`),
+        (error) => {
+          if (!(error instanceof DiscordAPIError)) throw error;
+          done.notes.push(`I do not use the **${plain(name)}** role any more, but I may not delete it. You can, in Server Settings, Roles.`);
+        },
+      );
+    await db.discordConfig.deleteMany({ where: { guildId: g.id, key } });
+  }
+}
 
 /** Lets them into a channel the server already had, and leaves everything else about it alone. */
 async function letIn(channel: GuildTextBasedChannel, readers: Role[], done: Done) {
@@ -221,11 +214,11 @@ export async function boosterPlaces() {
   const g = guild()!;
   if (!g.available || Date.now() < rested || lacking(g).length > 0) return;
   const anybody = (await db.booster.count({ where: { boosts: { gt: 0 } } })) + (await db.user.count({ where: { boosterTier: { gt: 0 }, discord: { isNot: null } } }));
-  if (anybody === 0) return;
+  if (anybody === 0 && !(await savedIds(g).then((ids) => OLD.some((o) => ids.has(o.key))))) return;
   try {
-    const done = await settlePlaces();
+    const done = await settlePlaces({ tidyOnly: anybody === 0 });
     const { channel } = channelFor("log");
-    if (done.made.length + done.found.length + done.notes.length > 0) await channel?.send({ embeds: [placesCard(done)], allowedMentions: { parse: [] } });
+    if (done.made.length + done.found.length + done.gone.length + done.notes.length > 0) await channel?.send({ embeds: [placesCard(done)], allowedMentions: { parse: [] } });
   } catch (error) {
     // Whatever is wrong will still be wrong in a minute.
     rested = Date.now() + 60 * 60_000;
@@ -233,9 +226,18 @@ export async function boosterPlaces() {
   }
 }
 
-export const placesCard = ({ made, found, notes }: Done) =>
-  embed(made.length + found.length > 0 ? "A place for our boosters" : notes.length > 0 ? "One question about boosters" : "Everything is in place", notes.length ? COLOR.gold : COLOR.green).setDescription(
-    [made.length > 0 && `I made ${and(made)}.`, found.length > 0 && `You already had ${and(found)}, so I use ${found.length > 1 ? "those" : "that"}.`, ...notes, made.length + found.length + notes.length === 0 && "The roles and the channel for boosters are all there. I changed nothing."].filter(Boolean).join("\n\n"),
+export const placesCard = ({ made, found, gone, notes, gold }: Done) =>
+  embed(made.length + found.length > 0 ? "A place for our boosters" : gone.length > 0 ? "One role for our boosters" : notes.length > 0 ? "About our boosters" : "Everything is in place", notes.length ? COLOR.gold : COLOR.green).setDescription(
+    [
+      made.length > 0 && `I made ${and(made)}.`,
+      found.length > 0 && `You already had ${and(found)}, so I use that.`,
+      gone.length > 0 && `I deleted my own ${and(gone)} ${gone.length > 1 ? "roles" : "role"}.`,
+      gold && made.length + found.length + gone.length > 0 && `Everybody who boosts has the <@&${gold.id}> role. Discord gives it and takes it back by itself, and it opens their channel.`,
+      ...notes,
+      made.length + found.length + gone.length + notes.length === 0 && (gold ? `Boosters have the <@&${gold.id}> role and a channel of their own. I changed nothing.` : "The channel for boosters is there. Discord adds a role for them with the very first boost."),
+    ]
+      .filter(Boolean)
+      .join("\n\n"),
   );
 const and = (list: string[]) => new Intl.ListFormat("en-US", { type: "conjunction" }).format(list);
 
@@ -327,16 +329,12 @@ export async function boosterPosts() {
 }
 
 /** Whether Skeets can count the boosts, for the admin page. */
-export function boostChecks(g: Guild, wrongWith: (role: Role) => string | null, golden: Role[]) {
+export function boostCheck(g: Guild) {
   const quiet = !g.systemChannel || g.systemChannelFlags.has("SuppressPremiumSubscriptions");
   const fix = quiet
     ? "In Server Settings, Engagement, choose a system messages channel and turn on the message for when somebody boosts. Without it I cannot tell who boosts twice."
     : canRead(g)
       ? undefined
       : `I cannot read <#${g.systemChannel!.id}>, where Discord says who boosts. In that channel’s permissions, add Skeets and turn on View Channel and Read Message History.`;
-  const bad = golden.flatMap((r) => (wrongWith(r) ? [`${r.name} ${wrongWith(r)}`] : []));
-  return [
-    { ok: !fix, label: "Counting boosts", ...(fix && { fix: fix.replace(/<#\d+>/, g.systemChannel?.name ?? "") }) },
-    ...(golden.length ? [{ ok: bad.length === 0, label: "Booster roles", ...(bad.length && { fix: bad.join("\n") }) }] : []),
-  ];
+  return { ok: !fix, label: "Counting boosts", ...(fix && { fix: fix.replace(/<#\d+>/, g.systemChannel?.name ?? "") }) };
 }

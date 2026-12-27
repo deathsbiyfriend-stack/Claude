@@ -127,9 +127,9 @@ Spend them in \`/shop\`: rank your character up, train them, or make them look g
 - Room for one more character, and one more look for each of them.
 - Card decorations at half price.
 - Your sheets and pictures are read first. The rules stay the same.
-- A role, a color and a private channel here.
+- The Booster role, with its color, and a private channel here.
 ${top > 1 ? `\nTwo boosts and three boosts bring more of everything. ${page("/boost", "The whole list")} has the details.` : ""}
-If you stop, everything stays for ${GRACE_DAYS} more days. \`/boosters me\` shows where you stand.`;
+If you stop, everything on the forum stays for ${GRACE_DAYS} more days. \`/boosters me\` shows where you stand.`;
     },
     links: [["/boost", "Everything you get"], ["/patrons", "Who boosts"]],
   },

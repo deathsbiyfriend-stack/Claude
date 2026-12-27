@@ -85,7 +85,7 @@ export function BoosterPanel({ desk }: { desk: BoosterDesk }) {
 
       <section>
         <h2 className="mb-1 text-2xl">Given by staff</h2>
-        <p className="mb-3 text-muted-foreground">You can lend anybody a tier: open Players, press the three dots next to them and choose Lend booster perks. It brings everything except the coins.</p>
+        <p className="mb-3 text-muted-foreground">You can lend anybody a tier: open Players, press the three dots next to them and choose Lend booster perks. It brings everything on the forum except the coins. The role on Discord only comes with a real boost.</p>
         <ul className="space-y-1.5">
           {gifts.map((u) => (
             <li key={u.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-md bg-card px-4 py-2.5">
