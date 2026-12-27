@@ -1,6 +1,6 @@
 import { SlashCommandBuilder } from "discord.js";
 import { ApiError } from "../../api";
-import { getCharacter } from "../../characters";
+import { getCharacter, RANKED } from "../../characters";
 import { freeToClaim } from "../../claims";
 import { db } from "../../db";
 import type { Viewer } from "../../roles";
@@ -33,7 +33,7 @@ async function claimList(q: string, page: number) {
 }
 
 async function ranking(page: number, viewer: Viewer | null) {
-  const all = await db.character.findMany({ where: { approved: true }, orderBy: [{ stats: { total: "desc" } }, { name: "asc" }], select: { id: true, name: true, alias: true, userId: true, stats: { select: { total: true, rank: true } }, user: { select: { username: true } } } });
+  const all = await db.character.findMany({ where: RANKED, orderBy: [{ stats: { total: "desc" } }, { name: "asc" }], select: { id: true, name: true, alias: true, userId: true, stats: { select: { total: true, rank: true } }, user: { select: { username: true } } } });
   if (all.length === 0) return { embeds: [embed("Nobody is ranked yet").setDescription("The leaderboard fills up as characters are approved.")] };
   const { at: now, pages, items } = pageOf(all, page, 10);
   // Characters with the same total share a place, as they do on the website.

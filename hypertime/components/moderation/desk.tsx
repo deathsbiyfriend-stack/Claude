@@ -258,6 +258,8 @@ const VERB: Record<string, string> = {
   UNBAN: "lifted the ban on",
   RESET_LINK: "made a password reset link for",
   SET_STATS: "set the attributes of",
+  UNRANK: "took the ranking place of",
+  RANK: "gave a ranking place back to",
   REMOVE_BANNER: "took down the banner of",
   CLEAN_CARD: "took something off the card of",
   GIVE_TROPHY: "gave a trophy to",

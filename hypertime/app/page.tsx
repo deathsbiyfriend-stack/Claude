@@ -24,7 +24,7 @@ export default async function HomePage() {
     latestNews(),
     freeToClaim(),
     latestPosts(6),
-    listRoster({ take: 5 }),
+    listRoster({ ranked: true, take: 5 }),
   ]);
 
   return (

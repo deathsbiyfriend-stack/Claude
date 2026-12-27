@@ -9,10 +9,11 @@ export const metadata: Metadata = { title: "Factions" };
 export default async function FactionsPage() {
   const factions = await db.faction.findMany({
     orderBy: { name: "asc" },
-    include: { members: { where: { character: { approved: true } }, include: { character: { select: { id: true, name: true, alias: true, portraitUrl: true, stats: { select: { total: true } } } } } } },
+    include: { members: { where: { character: { approved: true } }, include: { character: { select: { id: true, name: true, alias: true, portraitUrl: true, unranked: true, stats: { select: { total: true } } } } } } },
   });
+  // One character beyond the ranking would put any team at the top, so those do not count towards it.
   const ranked = factions
-    .map((f) => ({ ...f, members: f.members.sort((a, b) => (b.character.stats?.total ?? 0) - (a.character.stats?.total ?? 0)), power: f.members.reduce((sum, m) => sum + (m.character.stats?.total ?? 0), 0) }))
+    .map((f) => ({ ...f, members: f.members.sort((a, b) => (b.character.stats?.total ?? 0) - (a.character.stats?.total ?? 0)), power: f.members.reduce((sum, m) => sum + (m.character.unranked ? 0 : (m.character.stats?.total ?? 0)), 0) }))
     .sort((a, b) => b.power - a.power);
   const active = ranked.filter((f) => f.members.length > 0);
   const open = ranked.filter((f) => f.members.length === 0);

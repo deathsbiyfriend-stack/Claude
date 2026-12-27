@@ -54,7 +54,7 @@ export function sheetCard(c: CharacterSheet) {
     .setURL(at(`/characters/${c.id}`))
     .setDescription(`${c.alias ? `${plain(c.name)}, played` : "Played"} by **${plain(c.user.username)}**${faction ? `\n${plain(faction.name)}` : ""}${words ? `\n${words}` : ""}\n${statBars(c.stats)}`)
     .addFields(
-      { name: "Rank", value: `${c.rank.rankName}\n${count(c.stats.total, "point")}${c.place ? `, #${c.place}` : ""}`, inline: true },
+      { name: "Rank", value: `${c.rank.rankName}\n${count(c.stats.total, "point")}${c.place ? `, #${c.place}` : c.approved && c.unranked ? "\nBeyond the ranking" : ""}`, inline: true },
       { name: "In a fight", value: `${c.hp} HP\n${c.energyPool} energy`, inline: true },
       { name: "Record", value: `${count(c.record.wins, "win")}\n${count(c.record.losses, "loss", "losses")}`, inline: true },
     );

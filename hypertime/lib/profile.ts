@@ -1,5 +1,5 @@
 import { activeBan } from "./ban-rules";
-import { rosterSelect } from "./characters";
+import { placeOf, rosterSelect } from "./characters";
 import { db } from "./db";
 import { readStyle } from "./profile-style";
 import { isMod, type Viewer } from "./roles";
@@ -45,9 +45,6 @@ export async function getProfile(username: string, viewer: Viewer | null) {
     isMod(viewer) ? db.ban.count({ where: { userId: user.id } }) : 0,
   ]);
 
-  // Ties share a place, so count only the characters strictly above.
-  const placed = await Promise.all(
-    characters.map(async (c) => ({ ...c, place: c.approved && c.stats ? 1 + (await db.characterStats.count({ where: { total: { gt: c.stats.total }, character: { approved: true } } })) : null })),
-  );
+  const placed = await Promise.all(characters.map(async (c) => ({ ...c, place: await placeOf(c) })));
   return { ...user, style: readStyle(user.style), mine, insider, characters: placed, posts, ...worn, inventory, ledger, ban, pastBans: bans - (ban ? 1 : 0) };
 }

@@ -8,10 +8,11 @@ import { RankBadge } from "@/components/rank-badge";
 import { StatStrip } from "@/components/stat-panels";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { listRoster } from "@/lib/characters";
+import { listRoster, type RosterCharacter } from "@/lib/characters";
 import { db } from "@/lib/db";
 import { getRanks } from "@/lib/economy";
 import { sharedScale } from "@/lib/stats";
+import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Roster" };
 
@@ -23,7 +24,9 @@ export default async function RosterPage({ searchParams }: PageProps<"/roster">)
   const filter = { q: one(params.q), faction: one(params.faction), rank: one(params.rank) };
   const [characters, factions, ranks] = await Promise.all([listRoster(filter), db.faction.findMany({ orderBy: { name: "asc" }, select: { slug: true, name: true } }), getRanks()]);
   const filtered = Boolean(filter.q || filter.faction || filter.rank);
-  const scale = sharedScale(characters.map((c) => c.stats));
+  const ranked = characters.filter((c) => !c.unranked);
+  const beyond = characters.filter((c) => c.unranked);
+  const scale = sharedScale((ranked.length > 0 ? ranked : beyond).map((c) => c.stats));
 
   return (
     <div className="page pb-16">
@@ -72,38 +75,59 @@ export default async function RosterPage({ searchParams }: PageProps<"/roster">)
       {characters.length === 0 ? (
         <EmptyState title={filtered ? "No characters match" : "Nobody has been approved yet"}>{filtered ? "Try a shorter name, or clear the filters." : "The first approved character takes the top spot."}</EmptyState>
       ) : (
-        <ol className="space-y-1.5">
-          {characters.map((c, i) => (
-            <li key={c.id} className="relative flex items-center gap-4 overflow-hidden rounded-md bg-card pr-4 transition-colors focus-within:bg-accent hover:bg-accent sm:gap-6 sm:pr-6">
-              {!filtered && <span className="num w-9 shrink-0 text-right text-2xl font-extrabold text-muted-foreground sm:w-14 sm:text-3xl">{i + 1}</span>}
-              <Portrait src={c.portraitUrl} name={c.name} loadout={toLoadout(c.cosmetics)} className="w-16 rounded-none sm:w-20" sizes="80px" />
-              <div className="min-w-0 flex-1 py-3">
-                <Link href={`/characters/${c.id}`} className="text-2xl leading-none font-extrabold [font-stretch:78%] outline-none after:absolute after:inset-0 after:rounded-md focus-visible:after:ring-3 focus-visible:after:ring-ring focus-visible:after:ring-inset sm:text-3xl">
-                  {c.alias || c.name}
-                </Link>
-                <p className="mt-1 text-sm text-muted-foreground sm:text-[0.9375rem]">
-                  {c.alias && `${c.name}. `}Played by {c.user.username}
-                </p>
-              </div>
-              {c.membership && (
-                <span className="hidden w-48 items-center gap-2 text-sm text-muted-foreground lg:flex">
-                  <span className="size-2.5 shrink-0 rounded-[2px]" style={{ background: c.membership.faction.color }} aria-hidden />
-                  {c.membership.faction.name}
-                </span>
-              )}
-              {c.stats && (
-                <>
-                  <StatStrip stats={c.stats} scale={scale} className="hidden h-11 md:flex" />
-                  <span className="hidden w-36 sm:block">
-                    <RankBadge rank={c.stats.rank} />
-                  </span>
-                  <span className="num w-12 text-right text-2xl font-extrabold sm:w-18 sm:text-3xl">{c.stats.total}</span>
-                </>
-              )}
-            </li>
-          ))}
-        </ol>
+        <>
+          {ranked.length > 0 && (
+            <ol className="space-y-1.5">
+              {ranked.map((c, i) => (
+                <Row key={c.id} character={c} scale={scale} place={filtered ? undefined : i + 1} />
+              ))}
+            </ol>
+          )}
+          {beyond.length > 0 && (
+            <section id="beyond" className={cn("scroll-mt-24", ranked.length > 0 && "mt-12")}>
+              <h2 className="text-3xl">Beyond the ranking</h2>
+              <p className="mt-1.5 mb-5 max-w-prose text-lg text-muted-foreground">Too big to compare with anybody else. They have a sheet like everyone, but do not take up a place.</p>
+              <ul className="space-y-1.5">
+                {beyond.map((c) => (
+                  <Row key={c.id} character={c} scale={scale} />
+                ))}
+              </ul>
+            </section>
+          )}
+        </>
       )}
     </div>
+  );
+}
+
+function Row({ character: c, scale, place }: { character: RosterCharacter; scale: number; place?: number }) {
+  return (
+    <li className="relative flex items-center gap-4 overflow-hidden rounded-md bg-card pr-4 transition-colors focus-within:bg-accent hover:bg-accent sm:gap-6 sm:pr-6">
+      {place !== undefined && <span className="num w-9 shrink-0 text-right text-2xl font-extrabold text-muted-foreground sm:w-14 sm:text-3xl">{place}</span>}
+      <Portrait src={c.portraitUrl} name={c.name} loadout={toLoadout(c.cosmetics)} className="w-16 rounded-none sm:w-20" sizes="80px" />
+      <div className="min-w-0 flex-1 py-3">
+        <Link href={`/characters/${c.id}`} className="text-2xl leading-none font-extrabold [font-stretch:78%] outline-none after:absolute after:inset-0 after:rounded-md focus-visible:after:ring-3 focus-visible:after:ring-ring focus-visible:after:ring-inset sm:text-3xl">
+          {c.alias || c.name}
+        </Link>
+        <p className="mt-1 text-sm text-muted-foreground sm:text-[0.9375rem]">
+          {c.alias && `${c.name}. `}Played by {c.user.username}
+        </p>
+      </div>
+      {c.membership && (
+        <span className="hidden w-48 items-center gap-2 text-sm text-muted-foreground lg:flex">
+          <span className="size-2.5 shrink-0 rounded-[2px]" style={{ background: c.membership.faction.color }} aria-hidden />
+          {c.membership.faction.name}
+        </span>
+      )}
+      {c.stats && (
+        <>
+          <StatStrip stats={c.stats} scale={scale} className="hidden h-11 md:flex" />
+          <span className="hidden w-36 sm:block">
+            <RankBadge rank={c.stats.rank} />
+          </span>
+          <span className="num w-12 text-right text-2xl font-extrabold sm:w-18 sm:text-3xl">{c.stats.total}</span>
+        </>
+      )}
+    </li>
   );
 }

@@ -31,6 +31,13 @@ const sheetInclude = {
   looks: { where: { use: "MAIN" }, select: { design: true } },
 } satisfies Prisma.CharacterInclude;
 
+/** Who the ranking is about. */
+export const RANKED = { approved: true, unranked: false } satisfies Prisma.CharacterWhereInput;
+
+/** Ties share a place, so this counts only the characters strictly above. Null for anybody without a place. */
+export const placeOf = async (c: { approved: boolean; unranked: boolean; stats: { total: number } | null }) =>
+  c.approved && !c.unranked && c.stats ? 1 + (await db.characterStats.count({ where: { total: { gt: c.stats.total }, character: RANKED } })) : null;
+
 export type CharacterSheet = NonNullable<Awaited<ReturnType<typeof getCharacter>>>;
 
 /** Unapproved characters are visible only to their player and to moderators. One dropped while approved stays readable. */
@@ -46,7 +53,7 @@ export async function getCharacter(id: string, viewer: Pick<Viewer, "id" | "role
     db.encounter.count({ where: { winnerId: id, status: "ENDED" } }),
     db.encounter.count({ where: { status: "ENDED", winnerId: { not: null }, combatants: { some: { characterId: id } } } }),
     db.encounter.count({ where: { status: "ACTIVE", combatants: { some: { characterId: id } } } }),
-    character.approved ? db.characterStats.count({ where: { total: { gt: character.stats.total }, character: { approved: true } } }) : null,
+    placeOf(character),
   ]);
   const stats = pickStats(character.stats);
   const rank = getRank(character.stats.total, ranks);
@@ -67,7 +74,7 @@ export async function getCharacter(id: string, viewer: Pick<Viewer, "id" | "role
     record: { wins, losses: fights - wins },
     fighting: active > 0,
     played: _count.posts + _count.combatants > 0,
-    place: place === null ? null : place + 1,
+    place,
     mine,
   };
 }
@@ -78,6 +85,7 @@ export const rosterSelect = {
   alias: true,
   species: true,
   portraitUrl: true,
+  unranked: true,
   user: { select: { username: true } },
   stats: true,
   membership: { select: { faction: { select: { slug: true, name: true, color: true } } } },
@@ -85,15 +93,16 @@ export const rosterSelect = {
 } satisfies Prisma.CharacterSelect;
 export type RosterCharacter = Prisma.CharacterGetPayload<{ select: typeof rosterSelect }>;
 
-export async function listRoster(filter: { q?: string; faction?: string; rank?: string; take?: number } = {}): Promise<RosterCharacter[]> {
+/** Strongest first, and after them whoever is not in the ranking. */
+export async function listRoster(filter: { q?: string; faction?: string; rank?: string; ranked?: boolean; take?: number } = {}): Promise<RosterCharacter[]> {
   return db.character.findMany({
     where: {
-      approved: true,
+      ...(filter.ranked ? RANKED : { approved: true }),
       membership: filter.faction ? { faction: { slug: filter.faction } } : undefined,
       stats: filter.rank ? { rank: filter.rank } : undefined,
       OR: filter.q ? [{ name: { contains: filter.q, mode: "insensitive" } }, { alias: { contains: filter.q, mode: "insensitive" } }, { user: { username: { contains: filter.q, mode: "insensitive" } } }] : undefined,
     },
-    orderBy: [{ stats: { total: "desc" } }, { name: "asc" }],
+    orderBy: [{ unranked: "asc" }, { stats: { total: "desc" } }, { name: "asc" }],
     take: filter.take ?? 200,
     select: rosterSelect,
   });
@@ -310,6 +319,25 @@ export async function setAttributes(viewer: Viewer, id: string, stats: StatBlock
   });
   if (character.userId !== viewer.id) await notify(character.userId, { type: "MODERATION", title: `${character.name}’s attributes were changed`, body: `${viewer.username} set them to ${saved.total} points in all.`, href: `/characters/${id}` });
   return { total: saved.total, rank: saved.rank };
+}
+
+/** Admins only. Takes a character out of the ranking, or puts them back. Nothing on the sheet changes. */
+export async function setRanked(viewer: Viewer, id: string, ranked: boolean) {
+  const character = await db.character.findUnique({ where: { id }, select: { name: true, alias: true, userId: true } });
+  if (!character) throw new ApiError(404, "That character does not exist.");
+  const changed = await db.$transaction(async (tx) => {
+    const { count } = await tx.character.updateMany({ where: { id, unranked: ranked }, data: { unranked: !ranked } });
+    if (count > 0) await tx.moderationAction.create({ data: { moderatorId: viewer.id, targetType: "CHARACTER", targetId: id, action: ranked ? "RANK" : "UNRANK" } });
+    return count > 0;
+  });
+  if (changed && character.userId !== viewer.id)
+    await notify(character.userId, {
+      type: "MODERATION",
+      title: `${character.alias || character.name} is ${ranked ? "back in" : "now beyond"} the ranking`,
+      body: ranked ? "They have a place among the other characters again." : "Some characters are too big to compare. They keep their stats, and no longer take up a place.",
+      href: `/characters/${id}`,
+    });
+  return { ranked };
 }
 
 export async function equipCosmetic(viewer: Viewer, characterId: string, itemId: string, equipped: boolean) {

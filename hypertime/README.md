@@ -96,6 +96,8 @@ The forum's name and tagline are in `lib/site.ts`.
 
 Boards, factions, ranks, shop stock and announcements are edited at `/admin`. A board or faction can only be deleted while nothing is in it.
 
+Admins can take a character out of the ranking with a button on the character’s page. It is meant for the likes of the Endless. They keep their sheet, stand in a section of their own on the roster, and no longer count towards anybody’s place or their faction’s combined total.
+
 ## Writing
 
 Posts are Markdown, with buttons for people who would rather not type it. A few things are added to it: `[u]underline[/u]`, `[color=#3355ff]colour[/color]`, `[size=small|big|huge|giant]`, `[font=typewriter]`, and `[left]`, `[center]`, `[right]` or `[justify]` around whole paragraphs. A font from the shop has to be owned by whoever writes with it. Colours keep their hue but are made lighter or darker to stay readable on each theme. Only pictures uploaded here are shown in posts. Links to pictures elsewhere stay links, so another site cannot track or swap them.
