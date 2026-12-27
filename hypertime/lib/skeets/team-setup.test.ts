@@ -74,16 +74,16 @@ function server(o: { roles?: Partial<Raw>[]; channels?: Partial<Raw>[]; powers?:
 const keys = (items: { key: string }[]) => items.map((i) => i.key).sort();
 
 describe("a server with nothing in it", () => {
-  it("gets a category, eighteen roles, nineteen channels and one picker, all written down", async () => {
+  it("gets a category, nineteen roles, twenty channels and one picker, all written down", async () => {
     const s = server();
     const r = await s.run();
     expect(r.warnings).toEqual([]);
-    expect(r.created).toHaveLength(1 + 18 + 19 + 1);
-    expect(s.saved.size).toBe(39);
-    expect(s.writes().filter((c) => c.path.endsWith("/roles"))).toHaveLength(18);
-    expect(s.writes().filter((c) => c.path.endsWith("/channels"))).toHaveLength(20);
+    expect(r.created).toHaveLength(1 + 19 + 20 + 1);
+    expect(s.saved.size).toBe(41);
+    expect(s.writes().filter((c) => c.path.endsWith("/roles"))).toHaveLength(19);
+    expect(s.writes().filter((c) => c.path.endsWith("/channels"))).toHaveLength(21);
     const home = s.room("FACTIONS");
-    expect([...s.guild.channels.cache.values()].filter((c) => c.parentId === home.id)).toHaveLength(19);
+    expect([...s.guild.channels.cache.values()].filter((c) => c.parentId === home.id)).toHaveLength(20);
     for (const f of FACTIONS) {
       expect(s.role(f.name).colors.primaryColor, f.name).toBe(parseInt(f.color.slice(1), 16));
       expect(s.role(f.name).permissions.bitfield).toBe(BigInt(0));
@@ -109,21 +109,21 @@ describe("a server with nothing in it", () => {
     s.clear();
     const r = await s.run();
     expect([r.created, r.adopted, r.gone, r.waiting, r.warnings, r.notes]).toEqual([[], [], [], [], [], []]);
-    expect(r.ok).toHaveLength(39);
+    expect(r.ok).toHaveLength(41);
     expect(s.writes()).toEqual([]);
   });
 
   it("makes one of everything when it is asked twice at once", async () => {
     const s = server();
     const [a, b] = await Promise.all([s.run(), s.run()]);
-    expect([a.created.length, b.created.length, b.ok.length]).toEqual([39, 0, 39]);
-    expect(s.guild.channels.cache.size).toBe(20);
+    expect([a.created.length, b.created.length, b.ok.length]).toEqual([41, 0, 41]);
+    expect(s.guild.channels.cache.size).toBe(21);
   });
 
   it("only says what it would do on a dry run", async () => {
     const s = server();
     const r = await s.run({ dryRun: true });
-    expect(r.created).toHaveLength(39);
+    expect(r.created).toHaveLength(41);
     expect([s.writes().length, s.saved.size, s.posts.size]).toEqual([0, 0, 0]);
   });
 
@@ -241,7 +241,7 @@ describe("what a server already has", () => {
     const [moved] = s.writes().filter((c) => c.method === "PATCH");
     const order = (moved.body as unknown as { id: string; position: number }[]).sort((a, b) => a.position - b.position).map((m) => s.guild.channels.cache.get(m.id)!.name).filter((n) => n.includes("┃"));
     expect(order).toEqual([...order].sort());
-    expect(order).toHaveLength(18);
+    expect(order).toHaveLength(19);
   });
 
   it("new channels join a category that is mostly teams, and keep out whoever it keeps out", async () => {
@@ -279,11 +279,11 @@ describe("private channels Skeets cannot read", () => {
     const r = await s.run();
     expect(r.hidden).toEqual(["1260000000000000001", "1260000000000000002"]);
     expect(r.created.every((c) => c.key.startsWith("role:"))).toBe(true);
-    expect(r.created).toHaveLength(18);
-    expect(r.waiting).toHaveLength(18); // seventeen teams and the picker
+    expect(r.created).toHaveLength(19);
+    expect(r.waiting).toHaveLength(19); // eighteen teams and the picker
     expect(s.guild.channels.cache.size).toBe(4);
     const after = await s.run({ known: r.hidden });
-    expect([after.waiting, after.created.filter((c) => c.key.startsWith("channel:")).length]).toEqual([[], 18]);
+    expect([after.waiting, after.created.filter((c) => c.key.startsWith("channel:")).length]).toEqual([[], 19]);
   });
 
   it("are recognised once Skeets is let in", async () => {
@@ -295,7 +295,7 @@ describe("private channels Skeets cannot read", () => {
     expect(keys(r.adopted)).toEqual([KEYS.channel("titans")]);
     expect(s.room("teen-titans")).toBeUndefined();
     expect(r.waiting).toEqual([]);
-    expect(r.created.filter((c) => c.key.startsWith("channel:"))).toHaveLength(18);
+    expect(r.created.filter((c) => c.key.startsWith("channel:"))).toHaveLength(19);
   });
 
   it("do not matter once every team has its channel", async () => {
@@ -314,7 +314,7 @@ describe("when Discord says no", () => {
     let broken = true;
     const s = server({ refuse: (m, p, b) => (broken && m === "POST" && b.name === "cadmus" ? "Missing Access" : undefined) });
     const r = await s.run();
-    expect(r.created).toHaveLength(38);
+    expect(r.created).toHaveLength(40);
     expect(r.warnings).toEqual(["I could not make #cadmus. Discord said: Missing Access."]);
     broken = false;
     expect(keys((await s.run()).created)).toEqual([KEYS.channel("cadmus")]);

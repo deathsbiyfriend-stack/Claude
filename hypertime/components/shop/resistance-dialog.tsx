@@ -3,8 +3,7 @@ import { useState } from "react";
 import { cannotResist, DAMAGE, DAMAGE_KEYS, ORIGIN_KEYS, ORIGINS, resistanceLine, type DamageType, type Origin, type Resistance } from "@/lib/powers";
 import { priceAtRank } from "@/lib/pricing";
 import { Portrait } from "../avatar";
-import { selectClass } from "../characters/power-fields";
-import { Field } from "../field";
+import { Field, selectClass } from "../field";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "../ui/dialog";
 import { BuyButton } from "./buy-button";
 

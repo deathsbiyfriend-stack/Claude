@@ -11,9 +11,10 @@ import { EmptyState } from "@/components/page-header";
 import { RankBadge } from "@/components/rank-badge";
 import { Story } from "@/components/story";
 import { Button } from "@/components/ui/button";
-import { listRoster } from "@/lib/characters";
+import { listRoster, type RosterCharacter } from "@/lib/characters";
 import { db } from "@/lib/db";
 import { listThreads } from "@/lib/forum";
+import { byPlace } from "@/lib/teams";
 import { cn } from "@/lib/utils";
 import { getViewer } from "@/lib/viewer";
 
@@ -28,13 +29,16 @@ export default async function FactionPage({ params }: PageProps<"/factions/[slug
   const faction = await load((await params).slug);
   if (!faction) notFound();
   const viewer = await getViewer();
-  const [members, { threads }, mine] = await Promise.all([
+  const [roster, { threads }, mine] = await Promise.all([
     listRoster({ faction: faction.slug }),
     listThreads(viewer, { factionId: faction.id, pageSize: 10 }),
-    viewer ? db.character.findMany({ where: { userId: viewer.id, approved: true }, orderBy: { name: "asc" }, include: { membership: { include: { faction: { select: { id: true, name: true } } } } } }) : [],
+    viewer ? db.character.findMany({ where: { userId: viewer.id, approved: true }, orderBy: { name: "asc" }, include: { memberships: { orderBy: byPlace, include: { faction: { select: { id: true, name: true } } } } } }) : [],
   ]);
+  // Whoever has it as their main team comes first.
+  const mainOf = (c: RosterCharacter) => c.memberships[0].faction;
+  const members = [...roster.filter((c) => mainOf(c).slug === faction.slug), ...roster.filter((c) => mainOf(c).slug !== faction.slug)];
   const faces = members.filter((c) => c.portraitUrl).slice(0, 3);
-  const inside = mine.some((c) => c.membership?.factionId === faction.id);
+  const inside = mine.some((c) => c.memberships.some((m) => m.factionId === faction.id));
 
   return (
     <>
@@ -72,6 +76,7 @@ export default async function FactionPage({ params }: PageProps<"/factions/[slug
                       <Portrait src={c.portraitUrl} name={c.name} loadout={toLoadout(c.cosmetics)} className="w-full transition-transform group-hover:-translate-y-1" sizes="(min-width: 640px) 200px, 45vw" />
                       <span className="mt-2 block truncate text-xl leading-tight font-extrabold [font-stretch:80%] group-hover:underline">{c.alias || c.name}</span>
                     </Link>
+                    {mainOf(c).slug !== faction.slug && <p className="truncate text-sm text-muted-foreground">Main team: {mainOf(c).name}</p>}
                     {c.stats && (
                       <p className="mt-1.5 flex items-center gap-2.5">
                         <RankBadge rank={c.stats.rank} />
@@ -97,7 +102,7 @@ export default async function FactionPage({ params }: PageProps<"/factions/[slug
         </div>
         {mine.length > 0 && (
           <aside>
-            <JoinPanel faction={{ id: faction.id, name: faction.name }} characters={mine.map((c) => ({ id: c.id, name: c.alias || c.name, portraitUrl: c.portraitUrl, factionId: c.membership?.factionId ?? null, factionName: c.membership?.faction.name ?? null }))} />
+            <JoinPanel faction={{ id: faction.id, name: faction.name }} characters={mine.map((c) => ({ id: c.id, name: c.alias || c.name, portraitUrl: c.portraitUrl, teams: c.memberships.map((m) => m.faction) }))} />
           </aside>
         )}
       </div>

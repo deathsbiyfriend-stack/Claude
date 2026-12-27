@@ -101,6 +101,7 @@ export default async function RosterPage({ searchParams }: PageProps<"/roster">)
 }
 
 function Row({ character: c, scale, place }: { character: RosterCharacter; scale: number; place?: number }) {
+  const [main, ...subs] = c.memberships.map((m) => m.faction);
   return (
     <li className="relative flex items-center gap-4 overflow-hidden rounded-md bg-card pr-4 transition-colors focus-within:bg-accent hover:bg-accent sm:gap-6 sm:pr-6">
       {place !== undefined && <span className="num w-9 shrink-0 text-right text-2xl font-extrabold text-muted-foreground sm:w-14 sm:text-3xl">{place}</span>}
@@ -113,10 +114,13 @@ function Row({ character: c, scale, place }: { character: RosterCharacter; scale
           {c.alias && `${c.name}. `}Played by {c.user.username}
         </p>
       </div>
-      {c.membership && (
-        <span className="hidden w-48 items-center gap-2 text-sm text-muted-foreground lg:flex">
-          <span className="size-2.5 shrink-0 rounded-[2px]" style={{ background: c.membership.faction.color }} aria-hidden />
-          {c.membership.faction.name}
+      {main && (
+        <span className="hidden w-48 items-baseline gap-2 text-sm text-muted-foreground lg:flex">
+          <span className="size-2.5 shrink-0 rounded-[2px]" style={{ background: main.color }} aria-hidden />
+          <span className="min-w-0">
+            {main.name}
+            {subs.length > 0 && <span className="block truncate">{subs.map((t) => t.name).join(", ")}</span>}
+          </span>
         </span>
       )}
       {c.stats && (

@@ -23,11 +23,11 @@ export const faction: Module = {
     {
       data: new SlashCommandBuilder()
         .setName("faction")
-        .setDescription("Your team in this server")
-        .addSubcommand((s) => s.setName("pick").setDescription("Choose the team your characters stand with"))
-        .addSubcommand((s) => s.setName("current").setDescription("See which team you are on"))
-        .addSubcommand((s) => s.setName("clear").setDescription("Leave your team in this server"))
-        .addSubcommand((s) => s.setName("sync").setDescription("Match your team here to your characters on the forum"))
+        .setDescription("Your teams in this server")
+        .addSubcommand((s) => s.setName("pick").setDescription("Choose the teams you want to be part of, as many as you like"))
+        .addSubcommand((s) => s.setName("current").setDescription("See which teams you are on"))
+        .addSubcommand((s) => s.setName("clear").setDescription("Leave all your teams in this server"))
+        .addSubcommand((s) => s.setName("sync").setDescription("Match your teams here to your characters on the forum"))
         .addSubcommand((s) =>
           s
             .setName("setup")
@@ -48,7 +48,7 @@ export const faction: Module = {
           who: "anyone",
           run: async (i) => {
             const { held } = await theirs(i.user.id);
-            return held.length ? `You are with ${names(held.map((r) => r.name))}.` : "None yet. Choose one with `/faction pick`.";
+            return held.length ? `You are with ${names(held.map((r) => r.name))}.` : "None yet. Choose some with `/faction pick`.";
           },
         }),
         clear: act({
@@ -68,7 +68,7 @@ export const faction: Module = {
             if (mine.teams.size === 0) return { content: "None of your characters are on a team. Join one on the forum, or choose a role yourself with `/faction pick`.", components: [row(link("/factions", "See the teams"))] };
             const { teams, member, held } = await theirs(i.user.id);
             const want = teams.flatMap((t) => (mine.teams.has(t.name) && t.role && harmless(t.role) && t.role.editable ? [t.role] : []));
-            if (want.length < mine.teams.size) throw new ApiError(409, "That team has no role I can hand out yet. An admin can run `/faction setup` to put that right.");
+            if (want.length < mine.teams.size) throw new ApiError(409, "One of those teams has no role I can hand out yet. An admin can run `/faction setup` to put that right.");
             const rest = [...member.roles.cache.values()].filter((r) => r.id !== r.guild.id && !(held.includes(r) && r.editable));
             await member.roles.set([...new Set([...rest, ...want])], "Asked for with /faction sync");
             return `In step with the forum. You are with ${names(want.map((r) => r.name))}.`;

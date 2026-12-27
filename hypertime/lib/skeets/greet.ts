@@ -25,7 +25,7 @@ This is where we hang out. The roleplay itself is on our website.
 **We are 18+ only.** You must be 18 or older to be here or on the website.
 
 1. Press **Join the forum** and make your account.
-2. Press **Choose my roles** for your team, your name color, your pings and more.
+2. Press **Choose my roles** for your teams, your name color, your pings and more.
 3. Read the rules, then come and say hi.
 4. Want to play? Make a character on the website, and a moderator reads it.
 5. Type \`/link\` here. Skeets connects your account and tells you when your character is approved.`;

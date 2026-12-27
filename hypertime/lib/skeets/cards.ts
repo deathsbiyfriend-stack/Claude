@@ -9,6 +9,7 @@ import { immunityName } from "../immunity";
 import { DAMAGE, extraOf, immunityLine, powersOf, readMake, readStatuses, resistanceLine, STATUS, weaknessLine } from "../powers";
 import type { Queue } from "../moderation-queue";
 import { siteUrl } from "../site-url";
+import { teamLine } from "../teams";
 import type { Wanted } from "../wanted";
 import { bar, clip, count, excerpt, firstPicture, plain, statBars, toDiscord } from "./text";
 
@@ -47,13 +48,13 @@ export const immunityWords = (r: { kind: string; subject: string; weakness: stri
   `${plain(immunityName(r))}. In return, weak to **${plain(r.weakness)}**.\nAgreed by ${[r.grantedBy, r.reviewedBy].map((u) => (u ? plain(u.username) : "somebody who left")).join(" and ")}.`;
 
 export function sheetCard(c: CharacterSheet) {
-  const faction = c.membership?.faction;
+  const teams = c.memberships.map((m) => m.faction);
   // The card somebody designed on the website sets the colour here too, and lends its title and quote.
   const look = c.looks[0] && readDesign(c.looks[0].design);
   const words = look && [look.title && `**${plain(look.title)}**`, look.quote && `*“${plain(look.quote)}”*`].filter(Boolean).join("\n");
-  const e = embed(plain(calledBy(c)), hex(look?.accent ?? faction?.color))
+  const e = embed(plain(calledBy(c)), hex(look?.accent ?? teams[0]?.color))
     .setURL(at(`/characters/${c.id}`))
-    .setDescription(`${c.alias ? `${plain(c.name)}, played` : "Played"} by **${plain(c.user.username)}**${faction ? `\n${plain(faction.name)}` : ""}${words ? `\n${words}` : ""}\n${statBars(c.stats)}`)
+    .setDescription(`${c.alias ? `${plain(c.name)}, played` : "Played"} by **${plain(c.user.username)}**${teams.length > 0 ? `\n${plain(teamLine(teams.map((t) => t.name)))}` : ""}${words ? `\n${words}` : ""}\n${statBars(c.stats)}`)
     .addFields(
       { name: "Rank", value: `${c.rank.rankName}\n${count(c.stats.total, "point")}${c.place ? `, #${c.place}` : c.approved && c.unranked ? "\nBeyond the ranking" : ""}`, inline: true },
       { name: "In a fight", value: `${c.hp} HP\n${c.energyPool} energy`, inline: true },
@@ -91,7 +92,7 @@ export function characterReview(c: Queue["characters"][number], rivals: Rivals) 
   if (c.abilities.length) e.addFields({ name: "Abilities", value: clip(abilityList(c.abilities), 1024) });
   const powers = powerLines(powersOf(c));
   if (powers.length) e.addFields({ name: "Weaknesses", value: clip(powers.join("\n"), 1024) });
-  if (c.membership) e.addFields({ name: "Team", value: plain(c.membership.faction.name), inline: true });
+  if (c.memberships.length > 0) e.addFields({ name: c.memberships.length > 1 ? "Teams" : "Team", value: plain(teamLine(c.memberships.map((m) => m.faction.name))) });
   if (c.lastRequest) e.addFields({ name: "What was asked for last time", value: clip(plain(c.lastRequest), 700) });
   const notes = [rivals.holder && `Already played by **${plain(rivals.holder)}**.`, rivals.others > 0 && `${count(rivals.others, "other person has", "other people have")} tried out for the same character. Vote in casting first.`].filter(Boolean);
   if (notes.length) e.addFields({ name: "⚠️ Anomaly detected", value: notes.join("\n") });

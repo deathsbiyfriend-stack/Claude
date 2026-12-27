@@ -34,7 +34,7 @@ export default async function EditCharacterPage({ params }: PageProps<"/characte
           kind: c.kind,
           alias: c.alias ?? "",
           species: c.species ?? "",
-          factionId: c.membership?.factionId ?? null,
+          factionIds: c.memberships.map((m) => m.factionId),
           backstory: c.backstory,
           portraitUrl: c.portraitUrl,
           stats: pickStats(c.stats),

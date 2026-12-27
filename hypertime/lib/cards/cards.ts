@@ -14,6 +14,7 @@ import { threadChanged } from "../notify";
 import { immunityLine, powersOf } from "../powers";
 import { isMod, type Viewer } from "../roles";
 import { getRank, type Rank } from "../stats";
+import { byPlace } from "../teams";
 import { itemName, piecesLent, type Piece } from "./catalog";
 import { asLent, designSchema, LIMITS, notYours, readDesign, startingDesign, type Design } from "./design";
 import { fontsNotYours } from "./post-look";
@@ -27,7 +28,8 @@ const picturesOn = (d: Design) => [d.portrait.picture, d.banner.picture, d.post.
 const cardInclude = {
   user: { select: { username: true, boosterTier: true } },
   stats: true,
-  membership: { select: { faction: { select: { name: true, slug: true, color: true } } } },
+  // A card has room for the main one.
+  memberships: { orderBy: byPlace, take: 1, select: { faction: { select: { name: true, slug: true, color: true } } } },
   cosmetics: { select: { type: true, item: { select: { design: true } } } },
   immunities: { where: { status: "ACTIVE" }, take: 1 },
   looks: { orderBy: { createdAt: "asc" } },
@@ -41,7 +43,7 @@ const toLook = (l: Row["looks"][number]): CardLookView => ({ id: l.id, name: l.n
 function toView(row: Row, ranks: Rank[], viewer: Pick<Viewer, "id" | "role"> | null, look: CardLookView | null): CardView | null {
   if (!row.stats) return null;
   const rank = getRank(row.stats.total, ranks);
-  const team = row.membership?.faction ?? null;
+  const team = row.memberships[0]?.faction ?? null;
   const { immunity } = powersOf(row);
   const design = asLent(look?.design ?? startingDesign(team?.color), row.user.boosterTier);
   // A picture that is still waiting is for its owner and the moderators. Everybody else gets the approved portrait.

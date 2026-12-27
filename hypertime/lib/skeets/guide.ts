@@ -7,6 +7,7 @@ import { DAMAGE } from "../powers";
 import { REFUNDS } from "../refunds";
 import { RULES } from "../rules";
 import { siteUrl } from "../site-url";
+import { MOST_TEAMS } from "../teams";
 import { button, COLOR, embed, link, row, type Card } from "./cards";
 import { forumRole, getSettings, guild, roomNamed } from "./home";
 import { artFor } from "./menus";
@@ -45,7 +46,7 @@ export const TOPICS = {
 
 1. Make your account on the website. You can read everything straight away, so press **Skip for now** if you only want to look around.
 2. Type \`/link\` in ${room("ask-the-bot")}. Then I know who you are, you get the ${plain(forumRole(guild()!)?.name ?? "Player")} role, and I can tell you when something needs you.
-3. Pick your team and your name color in ${room("pick-your-roles", "roles", "self-roles")}, or type \`/roles\`.
+3. Pick your teams and your name color in ${room("pick-your-roles", "roles", "self-roles")}, or type \`/roles\`.
 4. Say hi in ${room("introductions")}.
 5. Want to play? Press **Making a character** below.`,
     links: [["/register", "Join the forum"]],
@@ -62,8 +63,10 @@ export const TOPICS = {
 5. Choose what hurts them most, and one thing they shrug off.
 6. Send it in. A moderator approves it, or tells you what to change.
 
-You have room for ${RULES.canonFree} characters from DC and ${RULES.originalFree} original of your own, for free. The shop sells ${RULES.canonMax - RULES.canonFree} more canon slots, and an OC token for each extra original. Several people can try out for the same character, and the moderators pick one.`,
-    links: [["/characters/new", "Make a character"]],
+You have room for ${RULES.canonFree} characters from DC and ${RULES.originalFree} original of your own, for free. The shop sells ${RULES.canonMax - RULES.canonFree} more canon slots, and an OC token for each extra original. Several people can try out for the same character, and the moderators pick one.
+
+Each character can have a main team and up to ${MOST_TEAMS - 1} sub-teams. Change them on their page whenever you like, and I hand you the roles.`,
+    links: [["/characters/new", "Make a character"], ["/factions", "See the teams"]],
   },
   powers: {
     label: "Powers and weaknesses",

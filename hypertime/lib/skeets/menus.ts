@@ -47,11 +47,10 @@ const isColor = (role: Role) => COLORS.some((c) => roleNamed(role.guild, c.name)
 
 export const MENUS = {
   team: {
-    label: "Your team",
+    label: "Your teams",
     emoji: "🛡️",
-    about: "Pick the team your characters stand with. You can change it any time. Its role lets you write in that team’s channel. A team that one of your approved characters is on comes by itself.",
+    about: "Pick every team you want to be part of, as many as you like, and change them any time. Each role lets you write in that team’s channel. The teams of your approved characters come by themselves, their main team and their sub-teams.",
     color: 0x19b3b1,
-    single: true,
     // Discord shows at most 25 options.
     options: async (g) => (await teamsHere(g)).slice(0, 25).map((t) => ({ name: t.name, color: hex(t.color), open: true, role: t.role })),
   },
@@ -122,11 +121,11 @@ async function optionsOf(g: Guild, key: MenuKey) {
 export async function earnedTeams(discordId: string): Promise<{ approved: number; teams: Set<string> } | null> {
   const link = await db.discordLink.findUnique({
     where: { discordId },
-    select: { user: { select: { bans: { where: activeBan(), take: 1, select: { id: true } }, characters: { where: { approved: true }, select: { membership: { select: { faction: { select: { name: true } } } } } } } } },
+    select: { user: { select: { bans: { where: activeBan(), take: 1, select: { id: true } }, characters: { where: { approved: true }, select: { memberships: { select: { faction: { select: { name: true } } } } } } } } },
   });
   if (!link) return null;
   const approved = link.user.bans.length > 0 ? [] : link.user.characters;
-  return { approved: approved.length, teams: new Set(approved.flatMap((c) => (c.membership ? [c.membership.faction.name] : []))) };
+  return { approved: approved.length, teams: new Set(approved.flatMap((c) => c.memberships.map((m) => m.faction.name))) };
 }
 
 const buttonFor = (id: string, key: MenuKey) => button(`${id}:${key}`, MENUS[key].label).setEmoji(MENUS[key].emoji);
@@ -150,10 +149,8 @@ export async function roleMenu(member: GuildMember, key: MenuKey, said = ""): Pr
   const options = await optionsOf(guild()!, key);
   const back = row(button("roles:hub", "All my roles"));
   if (options.length === 0) return { content: "There is nothing here I can hand out yet. An admin can run `/setup channels` to see why.", embeds: [], components: [back] };
-  // With room for one answer, a team they picked themselves comes before one that came with a character.
   const has = options.filter((o) => o.role && member.roles.cache.has(o.role.id));
-  const earned = key === "team" && has.length > 1 ? (await earnedTeams(member.id))?.teams : undefined;
-  const filled = new Set(m.single ? [has.find((o) => !earned?.has(o.name)) ?? has[0]] : has);
+  const filled = new Set(m.single ? has.slice(0, 1) : has);
   const menu = new StringSelectMenuBuilder()
     .setCustomId(`roles:set:${key}`)
     .setPlaceholder(m.single ? "Choose one, or none" : "Choose as many as you like")
@@ -216,8 +213,8 @@ export async function chooseRoles(member: GuildMember, key: MenuKey, chosen: Set
   if (add.length || remove.length) await member.roles.set([...member.roles.cache.values()].filter((r) => r.id !== g.id && !remove.includes(r)).concat(add), "Chosen with /roles");
 
   const names = want.map((r) => `**${plain(r.name)}**`).join(", ");
-  const kept = others.filter((o) => o.stays).map((o) => `**${plain(o.role.name)}**`).join(", ");
-  if (kept) return `Done. ${names ? `You have ${names}, and you keep` : "You keep"} ${kept}, because a character of yours is on that team.`;
+  const kept = others.filter((o) => o.stays).map((o) => `**${plain(o.role.name)}**`);
+  if (kept.length > 0) return `Done. ${names ? `You have ${names}, and you keep` : "You keep"} ${kept.join(", ")}, because a character of yours is on ${kept.length > 1 ? "those teams" : "that team"}.`;
   if (key !== "color" || !want[0]) return names ? `Done. You have ${names}.` : "Done. You have none of these now.";
   const mine = want[0];
   const over = [...member.roles.cache.values()].filter((r) => r.id !== mine.id && !remove.includes(r) && r.colors.primaryColor && r.comparePositionTo(mine) > 0).sort((a, b) => b.comparePositionTo(a))[0];

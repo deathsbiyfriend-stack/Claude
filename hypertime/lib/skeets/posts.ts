@@ -1,4 +1,5 @@
-import type { GuildTextBasedChannel } from "discord.js";
+import { createHash } from "node:crypto";
+import { DiscordAPIError, type GuildTextBasedChannel } from "discord.js";
 import { db } from "../db";
 import type { Card } from "./cards";
 import { welcomeCard } from "./greet";
@@ -32,6 +33,24 @@ export async function leave(place: Place, channel: GuildTextBasedChannel, keep =
   return "posted";
 }
 
+const markOf = (panels: ReturnType<typeof rolePanels>) => createHash("sha256").update(JSON.stringify(panels)).digest("hex").slice(0, 16);
+let current: string | undefined;
+
+/** An update can change what the role menus say. The ones in the server are then reworded where they are, once. */
+export async function rewordMenus() {
+  const { panels } = getSettings();
+  if (!panels || panels.said === (current ??= markOf(rolePanels()))) return;
+  const cards = rolePanels();
+  try {
+    if (panels.messageIds.length === cards.length) for (const [i, { card }] of cards.entries()) await edit({ channelId: panels.channelId, messageId: panels.messageIds[i] }, card);
+  } catch (error) {
+    // Staff may have shut Skeets out of that channel. The buttons work as before, so he does not keep trying.
+    if (!(error instanceof DiscordAPIError)) throw error;
+    console.error("Skeets could not reword the role menus:", error.message);
+  }
+  await saveSettings({ panels: { ...panels, said: current } });
+}
+
 async function leavePanels(channel: GuildTextBasedChannel, keep: boolean) {
   const old = getSettings().panels;
   const panels = rolePanels();
@@ -42,7 +61,7 @@ async function leavePanels(channel: GuildTextBasedChannel, keep: boolean) {
   }
   const messageIds: string[] = [];
   for (const { card } of panels) messageIds.push((await channel.send(card)).id);
-  await saveSettings({ panels: { channelId: channel.id, messageIds } });
+  await saveSettings({ panels: { channelId: channel.id, messageIds, said: markOf(panels) } });
   if (old) await remove(old.channelId, old.messageIds);
   // One of the nine is the team menu, so the one that stood alone can go.
   const saved = await savedIds(guild()!);

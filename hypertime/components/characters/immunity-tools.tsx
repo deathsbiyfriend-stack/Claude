@@ -4,12 +4,12 @@ import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import { api, ClientError, useRequest } from "@/lib/client";
 import { DAMAGE, DAMAGE_KEYS, type DamageType } from "@/lib/powers";
-import { Field, FormError } from "../field";
+import { Field, FormError, selectClass } from "../field";
 import { Button } from "../ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "../ui/dialog";
 import { Input } from "../ui/input";
 import { Textarea } from "../ui/textarea";
-import { selectClass, SourceNames } from "./power-fields";
+import { SourceNames } from "./power-fields";
 
 /** Asking for an immunity. It says what it costs before anybody writes a word. */
 export function AskImmunity({ character, sources, weakTypes }: { character: { id: string; name: string }; sources: string[]; weakTypes: DamageType[] }) {

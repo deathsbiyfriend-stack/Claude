@@ -18,6 +18,7 @@ import { FONTS, PAID_FONTS } from "@/lib/fonts";
 import { RULES } from "@/lib/rules";
 import { unlocksAt } from "@/lib/unlocks";
 import { attributeCeiling } from "@/lib/stats";
+import { MOST_TEAMS } from "@/lib/teams";
 
 export const metadata: Metadata = { title: "How play works" };
 
@@ -71,6 +72,13 @@ export default async function RulesPage() {
                 Create a character
               </Link>{" "}
               with a backstory, a spread of attributes and a few abilities. A moderator reads it, then approves it or tells you what to change. Only approved characters can post in character, join factions and fight.
+            </p>
+            <p>
+              An approved character can have a main{" "}
+              <Link className="inline-link" href="/factions">
+                team
+              </Link>{" "}
+              and up to {MOST_TEAMS - 1} sub-teams. Both are optional. You choose them on the character’s page and can change them whenever you like, without asking anybody. If your Discord account is connected, Skeets gives you the role of every team your characters are on.
             </p>
             <p>
               Every character is either canon, meaning they come from DC, or an original of your own. You choose which when you make them. You start with room for {RULES.canonFree} canon characters and {RULES.originalFree} original, for free. You can buy {RULES.canonMax - RULES.canonFree} more canon slots in the shop, for {RULES.canonMax} in all. You can have as many original characters as you like. Each one after the first costs an OC token, which is spent when you send the sheet in. Changes a moderator asks for do not cost another.

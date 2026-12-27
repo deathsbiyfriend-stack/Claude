@@ -11,16 +11,16 @@ export default async function FactionsPage() {
     orderBy: { name: "asc" },
     include: { members: { where: { character: { approved: true } }, include: { character: { select: { id: true, name: true, alias: true, portraitUrl: true, unranked: true, stats: { select: { total: true } } } } } } },
   });
-  // One character beyond the ranking would put any team at the top, so those do not count towards it.
+  // Everybody counts once, for their main team. One character beyond the ranking would put any team at the top, so those do not count.
   const ranked = factions
-    .map((f) => ({ ...f, members: f.members.sort((a, b) => (b.character.stats?.total ?? 0) - (a.character.stats?.total ?? 0)), power: f.members.reduce((sum, m) => sum + (m.character.unranked ? 0 : (m.character.stats?.total ?? 0)), 0) }))
-    .sort((a, b) => b.power - a.power);
+    .map((f) => ({ ...f, members: f.members.sort((a, b) => (b.character.stats?.total ?? 0) - (a.character.stats?.total ?? 0)), power: f.members.reduce((sum, m) => sum + (m.place > 0 || m.character.unranked ? 0 : (m.character.stats?.total ?? 0)), 0) }))
+    .sort((a, b) => b.power - a.power || b.members.length - a.members.length);
   const active = ranked.filter((f) => f.members.length > 0);
   const open = ranked.filter((f) => f.members.length === 0);
 
   return (
     <div className="page pb-16">
-      <PageHeader title="Factions">Teams, corps and conspiracies. A character can stand with one at a time, and members can start threads for it.</PageHeader>
+      <PageHeader title="Factions">Teams, corps and conspiracies. A character can have a main team and up to four sub-teams, and change them whenever they like. Everyone counts towards the total of their main team.</PageHeader>
       {ranked.length === 0 && <EmptyState title="No factions yet">An admin can add the first one.</EmptyState>}
       <ul className="space-y-1.5">
         {active.map((f) => (

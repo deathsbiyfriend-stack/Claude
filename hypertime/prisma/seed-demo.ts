@@ -35,7 +35,7 @@ async function user(username: string, role: Role, bio: string, avatar: string, t
 }
 
 type Sheet = {
-  name: string; alias?: string; species: string; portrait: string; faction?: string; stats: number[]; backstory: string;
+  name: string; alias?: string; species: string; portrait: string; faction?: string; subs?: string[]; stats: number[]; backstory: string;
   abilities: [name: string, type: AbilityType, attribute: Attribute, cost: number, cooldown: number, description: string, make?: Make][];
   weaknesses?: Weakness[]; resistances?: Resistance[];
 };
@@ -45,13 +45,13 @@ async function character(owner: Viewer, s: Sheet) {
   const [strength, speed, intelligence, durability, energy, combat] = s.stats;
   const stats: StatBlock = { strength, speed, intelligence, durability, energy, combat };
   const total = calculateTotal(stats);
-  const faction = s.faction ? await db.faction.findUniqueOrThrow({ where: { slug: s.faction } }) : null;
+  const teams = await Promise.all((s.faction ? [s.faction, ...(s.subs ?? [])] : []).map((slug) => db.faction.findUniqueOrThrow({ where: { slug } })));
   return db.character.create({
     data: {
       userId: owner.id, weaknesses: s.weaknesses ?? [], resistances: s.resistances ?? [], name: s.name, alias: s.alias, species: s.species, backstory: s.backstory, portraitUrl: `/art/portraits/${s.portrait}.webp`,
       stats: { create: { ...stats, total, rank: getRank(total, await getRanks()).rankName } },
       abilities: { create: s.abilities.map(([name, type, attribute, cost, cooldown, description, make]) => ({ name, type, attribute, cost, cooldown, description, ...make })) },
-      membership: faction ? { create: { factionId: faction.id } } : undefined,
+      memberships: { create: teams.map((t, place) => ({ factionId: t.id, place })) },
     },
   });
 }
@@ -87,7 +87,7 @@ async function main() {
     resistances: [{ type: "radiation", tier: "minor", origin: "gear", from: "sheet" }],
   });
   const bruce = await character(narrows, {
-    name: "Bruce Wayne", alias: "Batman", species: "Human", portrait: "batman", faction: "justice-league", stats: [30, 28, 88, 32, 24, 74],
+    name: "Bruce Wayne", alias: "Batman", species: "Human", portrait: "batman", faction: "justice-league", subs: ["gotham-knights"], stats: [30, 28, 88, 32, 24, 74],
     backstory: "Everyone in Gotham knows what happened in the alley. Fewer know about the eleven years after it: the teachers he outlasted, the ones who threw him out, the winter in a monastery where nobody would tell him what the lesson was.\n\nHe came home with a plan. The plan has a car now, and a cave, and more children than he meant to have. He does not think of it as a war. Wars end.",
     abilities: [["Prepared for this", "ACTIVE", "INTELLIGENCE", 10, 2, "He worked out how to beat you before you met.", { damageType: "kinetic", extra: "stunned", origin: "gear" }], ["Smoke and batarangs", "ACTIVE", "COMBAT", 6, 0, "You will hear the cape after it is over.", { damageType: "kinetic", origin: "gear" }], ["Master strategist", "PASSIVE", "INTELLIGENCE", 0, 0, "Four contingencies deep."], ["Peak conditioning", "PASSIVE", "COMBAT", 0, 0, "No powers. No excuses either."]],
     weaknesses: [{ kind: "broad", type: "magical", why: "He has never found a plan for it that he trusts." }],

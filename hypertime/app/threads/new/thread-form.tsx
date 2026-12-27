@@ -14,11 +14,13 @@ import { bySection } from "@/lib/board-sections";
 import type { Board } from "@/lib/boards";
 import { api, useRequest } from "@/lib/client";
 
-type SpeakerWithFaction = Speaker & { faction: { id: string; name: string } | null };
+type SpeakerWithTeams = Speaker & { /** The main one first. */ teams: { id: string; name: string }[] };
 
-type Opening = { title: string; board: string; text: string; theme: string; speaker: string | null; forFaction: boolean };
+const NONE = "none";
+
+type Opening = { title: string; board: string; text: string; theme: string; speaker: string | null; /** The team whose page lists it. */ faction: string | null };
 const words = (value: unknown) => (typeof value === "string" ? value : "");
-function kindFor(blank: Opening, boards: Board[], speakers: Speaker[], first: string | null): DraftKind<Opening> {
+function kindFor(blank: Opening, boards: Board[], speakers: SpeakerWithTeams[], first: string | null): DraftKind<Opening> {
   return {
     blank,
     worth: (d) => Boolean(d.title.trim() || d.text.trim() || d.theme.trim()),
@@ -26,27 +28,31 @@ function kindFor(blank: Opening, boards: Board[], speakers: Speaker[], first: st
     read: (stored) => {
       const board = boards.find((b) => b.slug === stored.board);
       const speaker = speakers.find((s) => s.id === stored.speaker)?.id ?? null;
-      return { title: words(stored.title), board: board?.slug ?? blank.board, text: words(stored.text), theme: words(stored.theme), speaker: speaker ?? (board?.inCharacter === false ? null : first), forFaction: stored.forFaction === true };
+      // Drafts from when a character had one team only say whether it was for theirs.
+      const faction = typeof stored.faction === "string" ? stored.faction : stored.forFaction === true ? (speakers.find((s) => s.id === speaker)?.teams[0]?.id ?? null) : null;
+      return { title: words(stored.title), board: board?.slug ?? blank.board, text: words(stored.text), theme: words(stored.theme), speaker: speaker ?? (board?.inCharacter === false ? null : first), faction };
     },
     fromText: (text) => ({ ...blank, text }),
   };
 }
 
-export function ThreadForm({ speakers, boards, initialBoard, initialFaction }: { speakers: SpeakerWithFaction[]; boards: Board[]; initialBoard: string; initialFaction: string | null }) {
+export function ThreadForm({ speakers, boards, initialBoard, initialFaction }: { speakers: SpeakerWithTeams[]; boards: Board[]; initialBoard: string; initialFaction: string | null }) {
   const router = useRouter();
   const { run, pending, error, fields } = useRequest();
-  const startWith = speakers.find((s) => s.faction && s.faction.id === initialFaction) ?? speakers[0];
+  const startWith = speakers.find((s) => s.teams.some((t) => t.id === initialFaction)) ?? speakers[0];
   const getBoard = (slug: string) => boards.find((b) => b.slug === slug);
   const [kind] = useState(() => {
     const first = startWith?.id ?? null;
-    return kindFor({ title: "", board: initialBoard, text: "", theme: "", speaker: (getBoard(initialBoard)?.inCharacter ?? true) ? first : null, forFaction: Boolean(initialFaction) }, boards, speakers, first);
+    return kindFor({ title: "", board: initialBoard, text: "", theme: "", speaker: (getBoard(initialBoard)?.inCharacter ?? true) ? first : null, faction: initialFaction }, boards, speakers, first);
   });
   const draft = useDraft("new-thread", kind);
   const { keeper, back } = draft;
-  const { title, board, text, theme, speaker, forFaction } = draft.data;
+  const { title, board, text, theme, speaker, faction } = draft.data;
   const inCharacter = getBoard(board)?.inCharacter ?? true;
   const elsewhere = boards.find((b) => !b.inCharacter)?.name;
-  const faction = speakers.find((s) => s.id === speaker)?.faction ?? null;
+  const teams = speakers.find((s) => s.id === speaker)?.teams ?? [];
+  // Somebody else speaking may not be on that team.
+  const listed = teams.find((t) => t.id === faction)?.id ?? null;
 
   if (inCharacter && speakers.length === 0 && board)
     return (
@@ -70,7 +76,7 @@ export function ThreadForm({ speakers, boards, initialBoard, initialFaction }: {
         void run(async () => {
           const made = await keeper.send(() =>
             api<{ id: string; status: string }>("/api/threads", {
-              json: { title, category: board, content: text, characterId: speaker, factionId: forFaction && faction ? faction.id : null, themeSongUrl: theme },
+              json: { title, category: board, content: text, characterId: speaker, factionId: listed, themeSongUrl: theme },
             }),
           );
           if (made.status === "PENDING") toast.success("Sent to the moderators", { description: "Your thread opens to everyone once it is approved." });
@@ -99,11 +105,22 @@ export function ThreadForm({ speakers, boards, initialBoard, initialFaction }: {
       </div>
       <SpeakerPicker speakers={speakers} value={speaker} onChange={(speaker) => keeper.set({ speaker })} allowSelf={!inCharacter} />
       {speaker && <PostLookLink speaker={speakers.find((s) => s.id === speaker)} />}
-      {faction && (
-        <label className="flex w-fit items-center gap-3 font-semibold">
-          <input type="checkbox" checked={forFaction} onChange={(e) => keeper.set({ forFaction: e.target.checked })} className="size-5 accent-(--gold)" />
-          List this thread on the {faction.name} page
-        </label>
+      {teams.length > 0 && (
+        <Field id="team" label="Team page (optional)" hint={listed ? "It is listed on that team’s page as well." : undefined} className="max-w-sm">
+          <Select value={listed ?? NONE} onValueChange={(next) => keeper.set({ faction: next === NONE ? null : next })}>
+            <SelectTrigger id="team" className="w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={NONE}>Not on a team page</SelectItem>
+              {teams.map((t) => (
+                <SelectItem key={t.id} value={t.id}>
+                  {t.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </Field>
       )}
       <WritingBox label="Opening post" value={text} onChange={(text) => keeper.set({ text })} rows={14} error={fields.content} earns draft={draft} as={speaker} />
       <Field id="theme" label="Theme song (optional)" hint="A YouTube link, or a link to an audio file ending in .mp3, .ogg or .m4a. It plays while people read." error={fields.themeSongUrl} className="max-w-xl">

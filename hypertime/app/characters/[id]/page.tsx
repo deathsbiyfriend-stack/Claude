@@ -5,7 +5,7 @@ import { z } from "zod";
 import { Portrait } from "@/components/avatar";
 import { Showcase } from "@/components/cards/showcase";
 import { LoadoutEditor, type Wearable } from "@/components/characters/loadout";
-import { DropButton, FactionPicker } from "@/components/characters/owner-tools";
+import { CharacterTeams, DropButton } from "@/components/characters/owner-tools";
 import { RankingToggle } from "@/components/characters/ranking-toggle";
 import { SetAttributes } from "@/components/characters/set-attributes";
 import { Powers } from "@/components/characters/powers";
@@ -43,7 +43,7 @@ export default async function CharacterPage({ params }: PageProps<"/characters/[
   const c = await load((await params).id);
   if (!c) notFound();
   const loadout = toLoadout(c.cosmetics);
-  const faction = c.membership?.faction;
+  const teams = c.memberships.map((m) => m.faction);
 
   const [looks, posts, inventory, factions, rankItem, power, welcome] = await Promise.all([
     showcase(c.id, viewer),
@@ -55,7 +55,7 @@ export default async function CharacterPage({ params }: PageProps<"/characters/[
       select: { id: true, createdAt: true, thread: { select: { id: true, title: true } } },
     }),
     c.mine ? db.inventory.findMany({ where: { userId: viewer!.id }, include: { item: true }, orderBy: { createdAt: "asc" } }) : [],
-    c.mine && c.approved ? db.faction.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } }) : [],
+    c.mine && c.approved ? db.faction.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true, color: true } }) : [],
     c.mine && c.approved ? db.shopItem.findFirst({ where: { type: "RANK_UP" }, select: { id: true, cost: true, available: true } }) : null,
     c.mine && c.approved ? forStrength(viewer!) : 0,
     c.mine ? welcomeAtStake(db, c.id) : 0,
@@ -135,12 +135,12 @@ export default async function CharacterPage({ params }: PageProps<"/characters/[
                   <span className="num font-bold">{c.record.wins}</span> won, <span className="num font-bold">{c.record.losses}</span> lost
                 </span>
               )}
-              {faction && (
-                <Link href={`/factions/${faction.slug}`} className="inline-flex items-center gap-2 hover:underline">
-                  <span className="size-3 rounded-[2px]" style={{ background: faction.color }} aria-hidden />
-                  {faction.name}
+              {teams.map((t, i) => (
+                <Link key={t.id} href={`/factions/${t.slug}`} className={cn("inline-flex items-center gap-2 hover:underline", i === 0 ? "font-bold" : "text-muted-foreground")}>
+                  <span className="size-3 rounded-[2px]" style={{ background: t.color }} aria-hidden />
+                  {t.name}
                 </Link>
-              )}
+              ))}
             </div>
 
             {c.modComment && c.moderationStatus !== "APPROVED" && !dropped && (
@@ -222,7 +222,7 @@ export default async function CharacterPage({ params }: PageProps<"/characters/[
           <Powers character={c} canAsk={c.mine && c.approved} staff={isMod(viewer)} />
 
           {rankItem && (rankItem.available || tokens > 0) && <RankUpCard item={{ ...rankItem, held: tokens }} coins={power} character={{ id: c.id, name: display, portraitUrl: c.portraitUrl, loadout, stats: c.stats, rank: c.stats.rank, fighting: c.fighting }} />}
-          {c.mine && c.approved && <FactionPicker characterId={c.id} factions={factions} current={faction?.id ?? null} />}
+          {c.mine && c.approved && <CharacterTeams characterId={c.id} name={display} factions={factions} current={teams.map((t) => t.id)} />}
 
           {(!c.mine || dropped) && c.cosmetics.length > 0 && (
             <section>

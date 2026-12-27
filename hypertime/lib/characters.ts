@@ -15,6 +15,7 @@ import { isMod, type Viewer } from "./roles";
 import { RULES } from "./rules";
 import type { characterSchema } from "./schemas";
 import { abilityLimits, attributeCeiling, calculateTotal, getNextRank, getRank, maxEnergy, maxHp, type Rank } from "./stats";
+import { byPlace, MOST_TEAMS, moveTeam, type TeamMove } from "./teams";
 import type { z } from "zod";
 import { ATTRIBUTE_KEYS, ATTRIBUTES } from "./attributes";
 import type { Attribute, CharacterKind } from "../generated/prisma/enums";
@@ -28,7 +29,7 @@ const sheetInclude = {
   stats: true,
   abilities: { orderBy: { type: "asc" } },
   cosmetics: { include: { item: true } },
-  membership: { include: { faction: true } },
+  memberships: { orderBy: byPlace, include: { faction: true } },
   immunities: { where: { status: { in: ["ASKED", "GRANTED", "ACTIVE"] } }, take: 1 },
   looks: { where: { use: "MAIN" }, select: { design: true } },
 } satisfies Prisma.CharacterInclude;
@@ -90,7 +91,7 @@ export const rosterSelect = {
   unranked: true,
   user: { select: { username: true } },
   stats: true,
-  membership: { select: { faction: { select: { slug: true, name: true, color: true } } } },
+  memberships: { orderBy: byPlace, select: { faction: { select: { slug: true, name: true, color: true } } } },
   cosmetics: { select: { type: true, item: { select: { design: true } } } },
 } satisfies Prisma.CharacterSelect;
 export type RosterCharacter = Prisma.CharacterGetPayload<{ select: typeof rosterSelect }>;
@@ -100,7 +101,7 @@ export async function listRoster(filter: { q?: string; faction?: string; rank?: 
   return db.character.findMany({
     where: {
       ...(filter.ranked ? RANKED : { approved: true }),
-      membership: filter.faction ? { faction: { slug: filter.faction } } : undefined,
+      memberships: filter.faction ? { some: { faction: { slug: filter.faction } } } : undefined,
       stats: filter.rank ? { rank: filter.rank } : undefined,
       OR: filter.q ? [{ name: { contains: filter.q, mode: "insensitive" } }, { alias: { contains: filter.q, mode: "insensitive" } }, { user: { username: { contains: filter.q, mode: "insensitive" } } }] : undefined,
     },
@@ -229,7 +230,7 @@ export async function createCharacter(viewer: Viewer, input: CharacterData) {
     const waiting = await tx.character.count({ where: { userId: viewer.id, moderationStatus: "PENDING" } });
     if (waiting >= 3) throw new ApiError(409, "You already have three characters waiting for review. Give the moderators a chance to catch up.");
     const tokenSpent = await claimKind(tx, viewer.id, kind);
-    return tx.character.create({
+    const character = await tx.character.create({
       data: {
         userId: viewer.id,
         kind,
@@ -244,9 +245,10 @@ export async function createCharacter(viewer: Viewer, input: CharacterData) {
         stats: { create: { ...input.stats, total, rank: getRank(total, ranks).rankName } },
         abilities: { create: abilityRows(input) },
         cosmetics: { create: await ownedCosmetics(tx, viewer.id, input.cosmetics) },
-        membership: input.factionId ? { create: { factionId: input.factionId } } : undefined,
       },
     });
+    if (input.factionIds) await saveTeams(tx, character.id, input.factionIds);
+    return character;
   });
   await finishDraft(viewer.id, "character");
   queueChanged();
@@ -285,7 +287,7 @@ export async function updateCharacter(viewer: Viewer, id: string, input: Charact
 
     await tx.ability.deleteMany({ where: { characterId: id } });
     await tx.characterCosmetic.deleteMany({ where: { characterId: id } });
-    await tx.factionMember.deleteMany({ where: { characterId: id } });
+    if (input.factionIds) await saveTeams(tx, id, input.factionIds);
     await tx.characterStats.update({ where: { characterId: id }, data: { ...input.stats, total, rank: getRank(total, ranks).rankName } });
     await tx.character.update({
       where: { id },
@@ -305,7 +307,6 @@ export async function updateCharacter(viewer: Viewer, id: string, input: Charact
         submittedAt: new Date(),
         abilities: { create: abilityRows(input) },
         cosmetics: { create: await ownedCosmetics(tx, viewer.id, input.cosmetics) },
-        membership: input.factionId ? { create: { factionId: input.factionId } } : undefined,
       },
     });
   });
@@ -360,15 +361,29 @@ export async function equipCosmetic(viewer: Viewer, characterId: string, itemId:
   });
 }
 
-export async function setFaction(viewer: Viewer, characterId: string, factionId: string | null) {
-  const character = await db.character.findFirst({ where: { id: characterId, userId: viewer.id } });
-  if (!character) throw new ApiError(404, "That character does not exist.");
-  if (!character.approved) throw new ApiError(409, `${character.name} has to be approved first.`);
-  if (factionId && !(await db.faction.findUnique({ where: { id: factionId } }))) throw new ApiError(404, "That faction does not exist.");
-  await db.$transaction([
-    db.factionMember.deleteMany({ where: { characterId } }),
-    ...(factionId ? [db.factionMember.create({ data: { characterId, factionId } })] : []),
-  ]);
+/** The main team first. They are all written again, so that no two ever hold the same place. */
+async function saveTeams(tx: Tx, characterId: string, factionIds: string[]) {
+  const held = await tx.factionMember.findMany({ where: { characterId } });
+  const real = await tx.faction.findMany({ where: { id: { in: factionIds } }, select: { id: true } });
+  await tx.factionMember.deleteMany({ where: { characterId } });
+  // A sheet can wait as a draft for so long that a team on it is gone.
+  const teams = factionIds.filter((id) => real.some((f) => f.id === id));
+  await tx.factionMember.createMany({ data: teams.map((factionId, place) => ({ characterId, factionId, place, joinedAt: held.find((m) => m.factionId === factionId)?.joinedAt })) });
+}
+
+/** Joins or leaves one team, or makes it the main one. The others stay as they are, whatever the page they pressed it on knew about them. */
+export async function setTeam(viewer: Viewer, characterId: string, factionId: string, move: TeamMove) {
+  return db.$transaction(async (tx) => {
+    await lockPlayer(tx, viewer.id);
+    const character = await tx.character.findFirst({ where: { id: characterId, userId: viewer.id }, include: { memberships: { orderBy: byPlace } } });
+    if (!character) throw new ApiError(404, "That character does not exist.");
+    if (!character.approved) throw new ApiError(409, `${character.name} has to be approved first.`);
+    if (move !== "leave" && !(await tx.faction.findUnique({ where: { id: factionId } }))) throw new ApiError(404, "That faction does not exist.");
+    const teams = moveTeam(character.memberships.map((m) => m.factionId), factionId, move);
+    if (teams.length > MOST_TEAMS) throw new ApiError(409, `${character.name} is on five teams already. Leave one first.`);
+    await saveTeams(tx, characterId, teams);
+    return { factionIds: teams };
+  });
 }
 
 /** The choices the character form offers: canon slots, the free original and OC tokens, cosmetics this player owns, and every faction. */
@@ -376,7 +391,7 @@ export async function characterFormData(userId: string, characterId?: string) {
   const [allowed, inventory, factions] = await Promise.all([
     allowance(db, userId, characterId),
     db.inventory.findMany({ where: { userId, item: { cosmeticType: { in: ["OUTFIT", "EMBLEM", "WEAPON"] } } }, include: { item: true }, orderBy: { createdAt: "asc" } }),
-    db.faction.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true, motto: true } }),
+    db.faction.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true, color: true } }),
   ]);
   return {
     owned: inventory.map((i) => ({ id: i.itemId, name: i.item.name, type: i.item.cosmeticType as "OUTFIT" | "EMBLEM" | "WEAPON", design: i.item.design as Record<string, string> })),

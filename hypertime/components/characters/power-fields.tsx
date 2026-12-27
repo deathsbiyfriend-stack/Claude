@@ -7,13 +7,11 @@ import { COMMON_SOURCES, DAMAGE, DAMAGE_KEYS, DRAWBACK_KEYS, DRAWBACKS, EXTRAS, 
 import { RULES } from "@/lib/rules";
 import type { CharacterInput, characterSchema } from "@/lib/schemas";
 import { cn } from "@/lib/utils";
-import { Field, FormError } from "../field";
+import { Field, FormError, selectClass } from "../field";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 
 type Props = { register: UseFormRegister<CharacterInput>; control: Control<CharacterInput, unknown, z.output<typeof characterSchema>>; setValue: UseFormSetValue<CharacterInput>; errors: FieldErrors<CharacterInput> };
-
-export const selectClass = "h-10 w-full rounded-md border border-input bg-field px-3 outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive";
 
 export const SourceNames = () => (
   <datalist id="source-names">

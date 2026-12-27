@@ -5,6 +5,7 @@ import { PageHeader } from "@/components/page-header";
 import { listBoards } from "@/lib/boards";
 import { cardsFor } from "@/lib/cards/cards";
 import { db } from "@/lib/db";
+import { byPlace } from "@/lib/teams";
 import { getViewer } from "@/lib/viewer";
 import { ThreadForm } from "./thread-form";
 
@@ -18,9 +19,9 @@ export default async function NewThreadPage({ searchParams }: PageProps<"/thread
   const characters = await db.character.findMany({
     where: { userId: viewer.id, approved: true },
     orderBy: { stats: { total: "desc" } },
-    select: { id: true, name: true, alias: true, portraitUrl: true, membership: { select: { faction: { select: { id: true, name: true } } } } },
+    select: { id: true, name: true, alias: true, portraitUrl: true, memberships: { orderBy: byPlace, select: { faction: { select: { id: true, name: true } } } } },
   });
-  const speakers = characters.map(({ membership, ...c }) => ({ ...c, faction: membership?.faction ?? null }));
+  const speakers = characters.map(({ memberships, ...c }) => ({ ...c, teams: memberships.map((m) => m.faction) }));
   const [boards, cards] = await Promise.all([listBoards(), cardsFor(speakers.map((s) => s.id), viewer)]);
   // Straight to a place they can post: in character once they have someone to post as.
   const start = boards.find((b) => b.slug === board) ?? boards.find((b) => b.inCharacter === speakers.length > 0) ?? boards[0];

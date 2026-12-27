@@ -51,7 +51,7 @@ export async function listThreads(viewer: Viewer | null, options: { category?: s
 /** Confirms the character is the author's own and approved for play. */
 export async function assertSpeaker(authorId: string, characterId: string | null | undefined) {
   if (!characterId) return null;
-  const character = await db.character.findFirst({ where: { id: characterId, userId: authorId }, include: { membership: true } });
+  const character = await db.character.findFirst({ where: { id: characterId, userId: authorId }, include: { memberships: true } });
   if (!character) throw new ApiError(404, "Choose one of your characters.");
   if (!character.approved) throw new ApiError(409, `${character.name} is not approved for play yet.`);
   return character;
@@ -67,7 +67,7 @@ export async function createThread(
   if (!board) throw new ApiError(422, "Choose a board.");
   const speaker = await assertSpeaker(viewer.id, input.characterId);
   if (board.inCharacter && !speaker) throw new ApiError(422, `Threads in ${board.name} are in character. Choose who is speaking, or post on an out-of-character board.`);
-  if (input.factionId && speaker?.membership?.factionId !== input.factionId) throw new ApiError(403, "Only members of that faction can start a faction thread.");
+  if (input.factionId && !speaker?.memberships.some((m) => m.factionId === input.factionId)) throw new ApiError(403, "Only members of that faction can start a faction thread.");
   await assertFonts(viewer.id, input.content);
 
   const thread = await db.thread.create({

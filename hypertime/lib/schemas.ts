@@ -4,6 +4,7 @@ import { clash, DAMAGE_KEYS, DRAWBACK_KEYS, drawbackOf, EXTRA_KEYS, extraOf, isD
 import { nameKey } from "./names";
 import { RULES } from "./rules";
 import { energyCost, MOST_ABILITIES } from "./stats";
+import { MOST_TEAMS } from "./teams";
 import { tidySong, youtubeVideo } from "./youtube";
 
 const trimmed = (min: number, max: number, label: string) =>
@@ -138,7 +139,12 @@ export const characterSchema = z
     kind: z.enum(["CANON", "ORIGINAL"], "Choose canon or original."),
     alias: optionalText(60, "The alias"),
     species: optionalText(60, "Species"),
-    factionId: z.uuid().nullish(),
+    // The main team first. Left out, a sheet that exists keeps the teams it has.
+    factionIds: z
+      .array(z.uuid())
+      .transform((ids) => [...new Set(ids)])
+      .refine((ids) => ids.length <= MOST_TEAMS, "A character can have a main team and up to four sub-teams.")
+      .optional(),
     backstory: trimmed(80, 12_000, "The backstory"),
     portraitUrl: z.union([z.literal(""), storedImage]).nullish().transform((v) => v || null),
     stats: statsSchema,

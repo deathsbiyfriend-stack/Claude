@@ -1,46 +1,32 @@
 "use client";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
 import { toast } from "sonner";
 import { api, useRequest } from "@/lib/client";
+import { TeamPicker, type TeamChoice } from "../factions/team-picker";
 import { Field, FormError } from "../field";
 import { Button } from "../ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "../ui/dialog";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../ui/select";
 
-const NONE = "none";
-
-export function FactionPicker({ characterId, factions, current }: { characterId: string; factions: { id: string; name: string }[]; current: string | null }) {
+/** Which teams they are on. Each press is saved straight away, and nobody has to approve it. */
+export function CharacterTeams({ characterId, name, factions, current }: { characterId: string; name: string; factions: TeamChoice[]; current: string[] }) {
   const router = useRouter();
   const { run, pending, error } = useRequest();
-  const [value, setValue] = useState(current ?? NONE);
+  const said = { join: current.length > 0 ? "is now a sub-team" : "is now the main team", main: "is now the main team" };
   return (
-    <Field id="faction" label="Faction" error={error ?? undefined}>
-      <Select
-        value={value}
+    <Field id="teams" label="Teams" hint={`${name} can have a main team and up to four sub-teams. Change them whenever you like.`} error={error ?? undefined}>
+      <TeamPicker
+        id="teams"
+        teams={factions}
+        value={current}
         disabled={pending}
-        onValueChange={(next) => {
-          const before = value;
-          setValue(next);
-          void run(() => api(`/api/characters/${characterId}/faction`, { method: "PUT", json: { factionId: next === NONE ? null : next } })).then((ok) => {
-            if (!ok) return setValue(before);
-            toast.success(next === NONE ? "Left the faction" : `Joined the ${factions.find((f) => f.id === next)?.name}`);
+        onMove={(team, move) =>
+          run(async () => {
+            await api(`/api/characters/${characterId}/faction`, { method: "PUT", json: { factionId: team.id, move } });
+            toast.success(move === "leave" ? `${name} left ${team.name}` : `${team.name} ${said[move]}`);
             router.refresh();
-          });
-        }}
-      >
-        <SelectTrigger id="faction" className="w-full">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value={NONE}>No faction</SelectItem>
-          {factions.map((f) => (
-            <SelectItem key={f.id} value={f.id}>
-              {f.name}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
+          })
+        }
+      />
     </Field>
   );
 }
@@ -60,7 +46,7 @@ export function DropButton({ characterId, name, original, tokenSpent, claimed, p
           {drops ? "Drop" : "Delete"} {name}?
         </DialogTitle>
         <DialogDescription>
-          {drops ? "They leave the roster and their faction, and you can no longer post or fight as them. Everything they already posted stays. " : "The sheet and its review are removed. "}
+          {drops ? "They leave the roster and their teams, and you can no longer post or fight as them. Everything they already posted stays. " : "The sheet and its review are removed. "}
           {claimed && (original ? "The announcements page will say they have left. " : "The announcements page will say they are free to claim. ")}
           {!original ? "It frees up a canon slot. " : !tokenSpent ? "Your free place for an original opens up again. " : drops ? "" : "You get your OC token back. "}
           {welcome > 0 && `They never posted or fought, so the ${welcome} coins for a new character go back. `}

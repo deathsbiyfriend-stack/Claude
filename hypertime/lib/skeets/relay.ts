@@ -10,12 +10,14 @@ import { notify } from "../notify";
 import { takeToken } from "../rate-limit";
 import type { Sheet } from "../sheet-diff";
 import { siteUrl } from "../site-url";
+import { byPlace, teamLine } from "../teams";
 import { wantedList } from "../wanted";
 import { at, calledBy, characterReview, codexReview, COLOR, cornerField, embed, immunityReview, pictureReview, immunityWords, link, postReview, row, button, threadCard, turnLine, wantedCard, withPicture, type FeedThread } from "./cards";
 import { boosterPlaces, boosterPosts, boosters, lookSoon } from "./boosters";
 import { channelFor, edit, FORUM_ROLES, forumRole, getSettings, guild, harmless, memberOf, ping, PINGS, saveSettings, teamsHere } from "./home";
 import { makeForumRole } from "./menus";
 import { dm, remember, rowsFor, type State } from "./notes";
+import { rewordMenus } from "./posts";
 import { teamRooms } from "./team-rooms";
 import { clip, count, plain, stack, toDiscord } from "./text";
 import { voice } from "./voice";
@@ -89,7 +91,7 @@ async function claims() {
   }
 
   const [claimed, known] = await Promise.all([
-    db.character.findMany({ where: { claimedAs: { not: null } }, select: { id: true, claimedAs: true, kind: true, portraitUrl: true, reviewedSheet: true, user: { select: { username: true } }, membership: { select: { faction: { select: { name: true } } } } } }),
+    db.character.findMany({ where: { claimedAs: { not: null } }, select: { id: true, claimedAs: true, kind: true, portraitUrl: true, reviewedSheet: true, user: { select: { username: true } }, memberships: { orderBy: byPlace, select: { faction: { select: { name: true } } } } } }),
     db.discordPost.findMany({ where: { key: { startsWith: "claim:" } }, select: { key: true } }),
   ]);
   const seen = new Set(known.map((k) => k.key));
@@ -106,7 +108,7 @@ async function claims() {
         withPicture(
           embed(canon ? `${plain(name)} has been claimed` : `${plain(name)} joins the story`, COLOR.green)
             .setURL(at(`/characters/${c.id}`))
-            .setDescription(`${canon ? (real && real !== name ? `${plain(real)}, played by` : "Played by") : "An original character by"} **${plain(c.user.username)}**.${c.membership ? `\n${plain(c.membership.faction.name)}` : ""}`),
+            .setDescription(`${canon ? (real && real !== name ? `${plain(real)}, played by` : "Played by") : "An original character by"} **${plain(c.user.username)}**.${c.memberships.length > 0 ? `\n${plain(teamLine(c.memberships.map((m) => m.faction.name)))}` : ""}`),
           c.portraitUrl,
         ),
       ],
@@ -499,14 +501,14 @@ const retry = new Map<string, number>(); // discordId -> when to look for them a
 async function roles() {
   const g = guild()!;
   const links = await db.discordLink.findMany({
-    include: { user: { select: { bans: { where: activeBan(), take: 1, select: { id: true } }, characters: { where: { approved: true }, select: { membership: { select: { faction: { select: { slug: true } } } } } } } } },
+    include: { user: { select: { bans: { where: activeBan(), take: 1, select: { id: true } }, characters: { where: { approved: true }, select: { memberships: { select: { faction: { select: { slug: true } } } } } } } } },
   });
   const canGive = links.length > 0 && g.members.me!.permissions.has("ManageRoles");
   const everyone = canGive ? await makeForumRole(g).catch((error) => void console.error("Skeets could not make the Player role:", error.message)) : null;
   const teamRoles = new Map(canGive ? (await teamsHere(g)).map((t) => [t.slug, t.role]) : []);
   for (const l of links) {
     const { characters, bans } = l.user;
-    const teams = characters.flatMap((c) => teamRoles.get(c.membership?.faction.slug ?? "") ?? []);
+    const teams = characters.flatMap((c) => c.memberships.flatMap((m) => teamRoles.get(m.faction.slug) ?? []));
     // Being connected is enough for the first one. The teams come with an approved character.
     const wanted = new Set((bans.length > 0 ? [] : [...(everyone ? [everyone] : []), ...teams]).filter((r) => harmless(r) && r.editable).map((r) => r.id));
     const given = (Array.isArray(l.given) ? l.given : []) as string[];
@@ -587,7 +589,7 @@ export const health = { lastSweep: 0 };
 export async function sweep() {
   if (!guild() || !getSettings().since) return;
   if (!(await holdLease())) return void setTimeout(() => wake(0), 10_000).unref();
-  const jobs = { news, claims, wanted, immunities, feed, goneThreads, fights, review, overdue, log, hellos, boosters, messages, teamRooms, boosterPlaces, roles, boosterPosts, comingUp } as Record<string, () => Promise<void>>;
+  const jobs = { news, claims, wanted, immunities, feed, goneThreads, fights, review, overdue, log, hellos, boosters, messages, teamRooms, rewordMenus, boosterPlaces, roles, boosterPosts, comingUp } as Record<string, () => Promise<void>>;
   if (Date.now() > hourly) {
     hourly = Date.now() + HOUR;
     Object.assign(jobs, { quietThreads, tidy });

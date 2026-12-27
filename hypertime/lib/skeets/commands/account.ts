@@ -18,7 +18,7 @@ const ALERT_TEXT: Record<Alerts, string> = {
 
 const COMMANDS: [string, string][] = [
   ["Start here", "`/guide` explains how everything works\n`/rules` shows the rules"],
-  ["Your account", "`/link` connects the forum, `/unlink` undoes it\n`/alerts` picks what I message you about\n`/roles` picks your team, name color, pings, connections, RP requests and more\n`/faction` picks your team, or matches it to your characters\n`/coins`, `/inventory`, `/shop`, `/equip`"],
+  ["Your account", "`/link` connects the forum, `/unlink` undoes it\n`/alerts` picks what I message you about\n`/roles` picks your teams, name color, pings, connections, RP requests and more\n`/faction` picks your teams, or matches them to your characters\n`/coins`, `/inventory`, `/shop`, `/equip`"],
   ["Characters", "`/sheet` shows a character\n`/characters` lists a player’s\n`/claims` says who is taken\n`/free` says who opened up\n`/wanted add` and `/wanted list` are for characters people hope to see\n`/ranking` is the leaderboard"],
   ["Writing", "`/forum post`, `/forum reply`, `/forum search`\nHold or right-click your own message, then Apps, to send it to the forum\n`/bump` revives a quiet thread"],
   ["Fights and dice", "`/combat show` plays your turn\n`/combat start` challenges someone\n`/combat log` replays a fight\n`/immunity list` says who is immune to what\n`/roll 2d6+3`, `/roll strength`"],
@@ -78,7 +78,7 @@ export const account: Module = {
     {
       data: new SlashCommandBuilder()
         .setName("roles")
-        .setDescription("Choose your team, name color, pings, time zone, pronouns and more")
+        .setDescription("Choose your teams, name color, pings, time zone, pronouns and more")
         .addBooleanOption((o) => o.setName("post").setDescription("Moderators: leave the menus in this channel for everyone")),
       actions: {
         "": act({

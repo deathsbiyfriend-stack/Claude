@@ -1,6 +1,7 @@
 import { listBoards } from "./boards";
 import { db } from "./db";
 import { immunityQueue } from "./immunity";
+import { byPlace } from "./teams";
 import type { Prisma } from "../generated/prisma/client";
 
 const PAGE = 50;
@@ -23,7 +24,7 @@ export async function getQueue() {
       // Boosters first, then whoever has waited longest. They are read sooner, never more kindly.
       orderBy: [{ user: { boosterTier: "desc" } }, { submittedAt: "asc" }],
       take: PAGE,
-      include: { user: { select: { id: true, username: true, boosterTier: true } }, stats: true, abilities: { orderBy: { type: "asc" } }, membership: { include: { faction: { select: { name: true } } } } },
+      include: { user: { select: { id: true, username: true, boosterTier: true } }, stats: true, abilities: { orderBy: { type: "asc" } }, memberships: { orderBy: byPlace, include: { faction: { select: { name: true } } } } },
     }),
     db.post.findMany({
       where: { moderationStatus: "PENDING" },

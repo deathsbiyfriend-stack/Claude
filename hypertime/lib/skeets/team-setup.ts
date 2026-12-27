@@ -245,7 +245,7 @@ export async function ensureFactionSetup(g: Guild, teams: Team[], memory: Memory
     if (isNew) await keep(KEYS.picker, "CHANNEL", spot.id);
   } else if (ids.has(KEYS.picker) && !remake) report.gone.push({ key: KEYS.picker, name: PICKER_ROOM, id: "" });
   else if (report.hidden.length > 0) report.waiting.push({ key: KEYS.picker, name: PICKER_ROOM, id: "" });
-  else spot = await make(KEYS.picker, PICKER_ROOM, `make #${PICKER_ROOM}`, () => g.channels.create({ name: PICKER_ROOM, type: ChannelType.GuildText, topic: "Choose the team your characters stand with.", parent: category?.id, permissionOverwrites: rulesFor(g, category, [], P.PinMessages), reason: "Somewhere to choose a team" }));
+  else spot = await make(KEYS.picker, PICKER_ROOM, `make #${PICKER_ROOM}`, () => g.channels.create({ name: PICKER_ROOM, type: ChannelType.GuildText, topic: "Choose the teams you want to be part of.", parent: category?.id, permissionOverwrites: rulesFor(g, category, [], P.PinMessages), reason: "Somewhere to choose a team" }));
 
   // Channels that are missing
   const staff = g.roles.cache.find((r) => !r.managed && plainName(r.name) === "moderator");

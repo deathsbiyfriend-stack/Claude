@@ -4,12 +4,12 @@ import { FACTIONS } from "./factions";
 import { factionSchema } from "./schemas";
 import { plainName } from "./skeets/names";
 
-const sql = readFileSync("prisma/migrations/20270103100100_teams/migration.sql", "utf8");
+const sql = ["20270103100100_teams", "20270108100000_sub_teams"].map((m) => readFileSync(`prisma/migrations/${m}/migration.sql`, "utf8")).join("\n");
 const quoted = (text: string) => `'${text.replace(/'/g, "''")}'`;
 
 describe("the starting teams", () => {
-  it("are eighteen, each one fit to save from the admin page", () => {
-    expect(FACTIONS).toHaveLength(18);
+  it("are nineteen, each one fit to save from the admin page", () => {
+    expect(FACTIONS).toHaveLength(19);
     for (const f of FACTIONS) expect(factionSchema.safeParse(f).success, f.name).toBe(true);
   });
 

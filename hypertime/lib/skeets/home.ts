@@ -50,7 +50,7 @@ export type Settings = {
   rulesAt: Spot | null;
   guideAt: Spot | null;
   /** The pictures and buttons for choosing roles, so posting them again replaces them. */
-  panels: { channelId: string; messageIds: string[] } | null;
+  panels: { channelId: string; messageIds: string[]; /** A mark of the words on them: see rewordMenus. */ said?: string } | null;
   zone: string;
   /** Private channels staff have said are not a team's, and the teams Skeets last asked them about. */
   teams: { known: string[]; asked: string };

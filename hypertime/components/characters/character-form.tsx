@@ -17,11 +17,13 @@ import { RULES } from "@/lib/rules";
 import { EMPTY_CHARACTER, type CharacterDraft } from "@/lib/character-defaults";
 import { characterSchema, type CharacterInput } from "@/lib/schemas";
 import { abilityLimits, attributeCeiling, calculateTotal, getRank, maxHp, resolveAttack } from "@/lib/stats";
+import { moveTeam } from "@/lib/teams";
 import { cn } from "@/lib/utils";
+import { TeamPicker, type TeamChoice } from "../factions/team-picker";
 import { AnimatedNumber } from "../animated-number";
 import { Portrait } from "../avatar";
 import { toLoadout } from "../cosmetics";
-import { Field, FormError } from "../field";
+import { Field, FormError, selectClass } from "../field";
 import { DraftNote, OtherVersion } from "../forum/draft-note";
 import { ImageUpload } from "../image-upload";
 import { RankBadge } from "../rank-badge";
@@ -33,11 +35,11 @@ import { Textarea } from "../ui/textarea";
 import { useDraft, type DraftKind } from "../use-draft";
 import { LoadoutEditor, type Wearable } from "./loadout";
 import { KindPicker, whyNot } from "./kind-picker";
-import { AttackFields, selectClass, SourceNames, WeaknessStep } from "./power-fields";
+import { AttackFields, SourceNames, WeaknessStep } from "./power-fields";
 
 type Output = z.output<typeof characterSchema>;
 const STEPS: { title: string; fields: FieldPath<CharacterInput>[] }[] = [
-  { title: "Identity", fields: ["kind", "name", "alias", "species", "factionId", "backstory", "portraitUrl"] },
+  { title: "Identity", fields: ["kind", "name", "alias", "species", "factionIds", "backstory", "portraitUrl"] },
   { title: "Stats", fields: ["stats"] },
   { title: "Abilities", fields: ["abilities"] },
   { title: "Weakness", fields: ["weaknesses", "resistance"] },
@@ -56,7 +58,7 @@ const BUILDS: { name: string; shape: StatBlock }[] = [
 
 /** A new sheet is a lot of typing, so it is kept like any other writing. Changes to a finished sheet start from the sheet instead. */
 const sheetKind = (wanted: string): DraftKind<CharacterDraft> => {
-  const read = (found: Record<string, unknown>): CharacterDraft => ({ ...EMPTY_CHARACTER, ...found, abilities: (Array.isArray(found.abilities) ? found.abilities : []).map((a: object) => ({ damageType: null, extra: null, origin: "innate", sources: [], ...a })) }) as unknown as CharacterDraft;
+  const read = ({ factionId, ...found }: Record<string, unknown>): CharacterDraft => ({ ...EMPTY_CHARACTER, ...(typeof factionId === "string" && { factionIds: [factionId] }), ...found, abilities: (Array.isArray(found.abilities) ? found.abilities : []).map((a: object) => ({ damageType: null, extra: null, origin: "innate", sources: [], ...a })) }) as unknown as CharacterDraft;
   return {
     blank: wanted ? { ...EMPTY_CHARACTER, kind: "CANON", name: wanted } : EMPTY_CHARACTER,
     worth: (d) => Boolean(d.name || d.alias || d.backstory),
@@ -71,7 +73,7 @@ const sheetKind = (wanted: string): DraftKind<CharacterDraft> => {
   };
 };
 
-export function CharacterForm({ characterId, defaults, wanted = "", pointCap, owned, factions, allowed, holdsPlace = false }: { characterId?: string; defaults: CharacterDraft; /** Somebody from the wanted list, to start a new sheet with. */ wanted?: string; pointCap: number; owned: Wearable[]; factions: { id: string; name: string; motto: string }[]; allowed: Allowance; /** Whether this character already has their slot or token, so sending them in again takes nothing. */ holdsPlace?: boolean }) {
+export function CharacterForm({ characterId, defaults, wanted = "", pointCap, owned, factions, allowed, holdsPlace = false }: { characterId?: string; defaults: CharacterDraft; /** Somebody from the wanted list, to start a new sheet with. */ wanted?: string; pointCap: number; owned: Wearable[]; factions: TeamChoice[]; allowed: Allowance; /** Whether this character already has their slot or token, so sending them in again takes nothing. */ holdsPlace?: boolean }) {
   const router = useRouter();
   const [step, setStep] = useState(0);
   const [reached, setReached] = useState(characterId ? STEPS.length - 1 : 0);
@@ -225,8 +227,8 @@ export function CharacterForm({ characterId, defaults, wanted = "", pointCap, ow
 
 type StepProps = { register: UseFormRegister<CharacterInput>; control: Control<CharacterInput, unknown, Output>; setValue: UseFormSetValue<CharacterInput>; errors: FieldErrors<CharacterInput> };
 
-function Identity({ register, control, setValue, errors, factions }: StepProps & { factions: { id: string; name: string; motto: string }[] }) {
-  const [portrait, name, story, factionId] = useWatch({ control, name: ["portraitUrl", "name", "backstory", "factionId"] });
+function Identity({ register, control, setValue, errors, factions }: StepProps & { factions: TeamChoice[] }) {
+  const [portrait, name, story, factionIds = []] = useWatch({ control, name: ["portraitUrl", "name", "backstory", "factionIds"] });
   return (
     <div className="grid grid-cols-1 gap-x-12 gap-y-8 md:grid-cols-[14rem_minmax(0,1fr)]">
       <div className="space-y-4 max-md:flex max-md:items-start max-md:gap-5">
@@ -244,20 +246,8 @@ function Identity({ register, control, setValue, errors, factions }: StepProps &
           <Field id="species" label="Species (optional)" error={errors.species?.message}>
             <Input id="species" {...register("species")} placeholder="Human, Kryptonian, Amazon" />
           </Field>
-          <Field id="factionId" label="Faction (optional)" hint={factions.find((f) => f.id === factionId)?.motto}>
-            <select
-              id="factionId"
-              value={factionId ?? ""}
-              onChange={(e) => setValue("factionId", e.target.value || null, { shouldDirty: true })}
-              className="h-10 w-full rounded-md border border-input bg-field px-3 outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
-            >
-              <option value="">No faction</option>
-              {factions.map((f) => (
-                <option key={f.id} value={f.id}>
-                  {f.name}
-                </option>
-              ))}
-            </select>
+          <Field id="factionIds" label="Teams (optional)" hint="A main team, and up to four sub-teams. You can change them any time." error={errors.factionIds?.message}>
+            <TeamPicker id="factionIds" teams={factions} value={factionIds} onMove={(team, move) => setValue("factionIds", moveTeam(factionIds, team.id, move), { shouldDirty: true })} />
           </Field>
         </div>
         <Field id="backstory" label="Backstory" error={errors.backstory?.message} hint={`What they want, and what gets in the way. ${story?.length ?? 0} characters; at least 80.`}>

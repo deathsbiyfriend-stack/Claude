@@ -10,7 +10,7 @@ export const EMPTY_CHARACTER: CharacterDraft = {
   name: "",
   alias: "",
   species: "",
-  factionId: null,
+  factionIds: [],
   backstory: "",
   portraitUrl: null,
   stats: Object.fromEntries(ATTRIBUTE_KEYS.map((k) => [k, RULES.attributeDefault])) as StatBlock,

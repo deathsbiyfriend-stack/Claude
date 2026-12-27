@@ -6,6 +6,7 @@ import { abilityNotes, sentences } from "@/lib/ability-text";
 import { DAMAGE, weaknessLine, type Weakness } from "@/lib/powers";
 import { describeAbility, diffSheet, savedSheet, toSheet, type SheetAbility, type SheetResistance } from "@/lib/sheet-diff";
 import { calculateTotal } from "@/lib/stats";
+import { teamLine } from "@/lib/teams";
 import { cn } from "@/lib/utils";
 import { Portrait } from "../avatar";
 import { RankBadge } from "../rank-badge";
@@ -51,7 +52,7 @@ export function SheetReview({ character }: { character: Queue["characters"][numb
             <Link href={`/u/${character.user.username}`} className="font-bold text-foreground hover:underline">
               {character.user.username}
             </Link>
-            {character.membership && `, with ${character.membership.faction.name}`}.
+            {character.memberships.length > 0 && `, with ${teamLine(character.memberships.map((m) => m.faction.name))}`}.
           </p>
           <p className="mt-3">{character.kind === "CANON" ? "A canon character, from DC." : character.tokenSpent ? "An original character. It used one OC token." : "An original character, in their player’s free place."}</p>
           <p className="mt-1.5 font-semibold">{diff.resubmitted ? "Resubmitted. Changes since the last review are marked." : "First submission."}</p>

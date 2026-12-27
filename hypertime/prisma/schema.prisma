@@ -212,7 +212,7 @@ model Character {
   stats       CharacterStats?
   abilities   Ability[]
   cosmetics   CharacterCosmetic[]
-  membership  FactionMember?
+  memberships FactionMember[]
   posts       Post[]
   combatants  Combatant[]
   notices     Announcement[]
@@ -393,13 +393,16 @@ model Board {
 model FactionMember {
   id          String   @id @default(uuid(7)) @db.Uuid
   factionId   String   @db.Uuid
-  // Unique: a character belongs to one faction at a time.
-  characterId String   @unique @db.Uuid
+  characterId String   @db.Uuid
+  // 0 is their main team, and 1 and up are sub-teams: see lib/teams.ts.
+  place       Int      @default(0)
   joinedAt    DateTime @default(now())
 
   faction   Faction   @relation(fields: [factionId], references: [id], onDelete: Cascade)
   character Character @relation(fields: [characterId], references: [id], onDelete: Cascade)
 
+  @@unique([characterId, place])
+  @@unique([characterId, factionId])
   @@index([factionId])
   @@map("faction_members")
 }
