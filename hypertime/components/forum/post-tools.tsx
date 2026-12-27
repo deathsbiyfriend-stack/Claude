@@ -8,20 +8,20 @@ import { FormError } from "../field";
 import { ReviewForm, type ReviewAction } from "../moderation/review-form";
 import { Button } from "../ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "../ui/dialog";
+import { justText, useDraft } from "../use-draft";
 import { useViewer } from "../viewer-context";
 import { isMod } from "@/lib/roles";
 import { useThread } from "./thread-context";
 import { WritingBox } from "./writing-box";
 
-type Props = { post: Pick<ThreadPost, "id" | "mine" | "status" | "content" | "modComment" | "modCommentPublic" | "kind">; replyId: string; speaker: string; locked: boolean };
+type Props = { post: Pick<ThreadPost, "id" | "mine" | "status" | "content" | "modComment" | "modCommentPublic" | "kind">; replyId: string; speaker: string; characterId: string | null; locked: boolean };
 
-export function PostTools({ post, replyId, speaker, locked }: Props) {
+export function PostTools({ post, replyId, speaker, characterId, locked }: Props) {
   const viewer = useViewer();
   const { reply, canReply } = useThread();
   const router = useRouter();
   const [editing, setEditing] = useState(false);
   const [reviewing, setReviewing] = useState(false);
-  const [text, setText] = useState(post.content);
   const { run, pending, error } = useRequest();
   const mod = isMod(viewer);
   const mayReview = mod && (!post.mine || viewer?.role === "ADMIN");
@@ -57,22 +57,7 @@ export function PostTools({ post, replyId, speaker, locked }: Props) {
           <DialogContent className="sm:max-w-3xl">
             <DialogTitle className="text-2xl">Edit your post</DialogTitle>
             <DialogDescription>{mod ? "Your change goes live straight away." : "The new version goes back to the moderators before anyone else sees it."}</DialogDescription>
-            <WritingBox label="Post" value={text} onChange={setText} rows={12} />
-            <FormError>{error}</FormError>
-            <div>
-              <Button
-                disabled={pending || !text.trim() || text === post.content}
-                onClick={() =>
-                  run(async () => {
-                    await api(`/api/posts/${post.id}`, { method: "PATCH", json: { content: text } });
-                    setEditing(false);
-                    router.refresh();
-                  })
-                }
-              >
-                Save changes
-              </Button>
-            </div>
+            <EditForm post={post} as={characterId} done={() => setEditing(false)} />
           </DialogContent>
         </Dialog>
       )}
@@ -97,5 +82,41 @@ export function PostTools({ post, replyId, speaker, locked }: Props) {
         </Button>
       )}
     </div>
+  );
+}
+
+/** Changes are kept until they are saved for good, so closing this by accident costs nothing. */
+function EditForm({ post, as, done }: { post: Props["post"]; as: string | null; done: () => void }) {
+  const router = useRouter();
+  const { run, pending, error } = useRequest();
+  const [kind] = useState(() => justText(post.content));
+  const draft = useDraft(`edit:${post.id}`, kind);
+  const { keeper } = draft;
+  const { text } = draft.data;
+  const changed = text !== post.content;
+  return (
+    <>
+      <WritingBox label="Post" value={text} onChange={(text) => keeper.set({ text })} rows={12} draft={draft} as={as} />
+      <FormError>{error}</FormError>
+      <div className="flex flex-wrap gap-2.5">
+        <Button
+          disabled={pending || !text.trim() || !changed}
+          onClick={() =>
+            run(async () => {
+              await keeper.send(() => api(`/api/posts/${post.id}`, { method: "PATCH", json: { content: text } }), { text });
+              done();
+              router.refresh();
+            })
+          }
+        >
+          {pending ? "Saving" : "Save changes"}
+        </Button>
+        {changed && !pending && (
+          <Button variant="ghost" onClick={() => keeper.startOver()}>
+            Undo my changes
+          </Button>
+        )}
+      </div>
+    </>
   );
 }

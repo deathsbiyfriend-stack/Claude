@@ -27,6 +27,7 @@ enum CosmeticType {
   BANNER
   SCENE
   CARD
+  FONT
 }
 
 enum ItemType {
@@ -113,6 +114,7 @@ model User {
   bansGiven          Ban[]              @relation("bannedBy")
   tokens             AccountToken[]
   discord            DiscordLink?
+  drafts             Draft[]
   wanted             WantedCharacter[]
   immunitiesGranted  Immunity[]         @relation("immunitiesGranted")
   immunitiesReviewed Immunity[]         @relation("immunitiesReviewed")
@@ -338,6 +340,22 @@ model Faction {
   threads Thread[]
 
   @@map("factions")
+}
+
+/// Writing somebody has not sent yet, so that it is there on their other devices too. Nobody else can see it: see lib/drafts.ts.
+model Draft {
+  userId  String   @db.Uuid
+  // What it is for: "new-thread", or "thread:", "fight:" or "edit:" and an id.
+  key     String   @db.VarChar(60)
+  // Null once it was sent or thrown away, so that other devices know to let go of their copy.
+  data    Json?
+  savedAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, key])
+  @@index([savedAt])
+  @@map("drafts")
 }
 
 /// A place to post. Threads point here by slug, so a board can be renamed without touching them.

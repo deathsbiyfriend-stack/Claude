@@ -1,4 +1,5 @@
 import type { ReactElement } from "react";
+import { fontOf } from "@/lib/fonts";
 import { cn } from "@/lib/utils";
 
 /** Everything the shop sells for a character is drawn here from a few colours and a glyph name. */
@@ -122,5 +123,6 @@ export function CosmeticPreview({ type, design, className }: { type: string; des
   if (type === "OUTFIT") return <Figure loadout={{ outfit: d as unknown as OutfitDesign }} className={className} />;
   if (type === "EMBLEM") return <EmblemGlyph name={d.glyph} className={cn("text-gold-ink", className)} />;
   if (type === "WEAPON") return <WeaponGlyph name={d.glyph} className={className} />;
+  if (type === "FONT") return <span aria-hidden className="flex size-10 items-center justify-center text-2xl leading-none" style={{ fontFamily: fontOf(d.font)?.css }}>Aa</span>;
   return null;
 }

@@ -9,6 +9,8 @@ import { coinsForPost, WRITING_PAY } from "@/lib/writing-coins";
 import { DAMAGE, DAMAGE_KEYS, DRAWBACKS, EXTRA_KEYS, extraOf, WEAKNESS_KINDS, type WeaknessKind } from "@/lib/powers";
 import { MOST_LOOKS } from "@/lib/cards/cards";
 import { TRUST } from "@/lib/cards/pictures";
+import { DRAFT_DAYS } from "@/lib/draft-sync";
+import { FONTS, PAID_FONTS } from "@/lib/fonts";
 import { RULES } from "@/lib/rules";
 import { unlocksAt } from "@/lib/unlocks";
 import { attributeCeiling } from "@/lib/stats";
@@ -83,6 +85,13 @@ export default async function RulesPage() {
                 shop
               </Link>{" "}
               sells more, some comes with a <a href="#ranks" className="inline-link">rank</a>, and a few trophies are only given out by staff. A card is only for looks. It changes nothing in a fight.
+            </p>
+            <p>
+              The box around their words is made in the same place, under <strong>Their posts</strong>. Match it to the card, or give it its own background, picture, ring, colours and fonts. Colours that would be hard to read are moved just far enough for everyone to read them. If you would rather see every post the same way, turn on{" "}
+              <Link className="inline-link" href="/settings">
+                Plain posts
+              </Link>{" "}
+              in your settings.
             </p>
             <p>
               A character can have up to {MOST_LOOKS} looks: a main one, one they change into for fights, and others to pick when you write in a thread.
@@ -260,7 +269,14 @@ export default async function RulesPage() {
           <Section id="posting" title="Posting and review">
             <p>Everything you write goes to the moderators before other players see it. In a fight, the numbers post at once and only your narration waits.</p>
             <p>
-              The buttons above the writing box add bold, italics, colour and pictures. You can save the colours you use most, one for each character’s speech for example. Colours are adjusted slightly so they can be read on both the dark and light theme.
+              The buttons above the writing box add bold, italics, colour, size, fonts and pictures, and put words on the left, in the middle or on the right. You can save the colours you use most, one for each character’s speech for example. Colours are adjusted slightly so they can be read on every background. There are {FONTS.length - PAID_FONTS.length} fonts to start with and more in the{" "}
+              <Link className="inline-link" href="/shop#fonts">
+                shop
+              </Link>
+              .
+            </p>
+            <p>
+              What you write is saved to your account as you go, with titles, edits and character sheets, so you can start on your phone and finish on a computer. Look for the word <strong>Saved</strong> under the box. Nobody else can see it, and it is kept for {DRAFT_DAYS} days.
             </p>
             <p>If something is sent back, the comment tells you what to change. Edit the post and it returns to the queue. Moderators can also release a comment to the whole thread when the ruling matters to everyone.</p>
             <p>A thread nobody answers within seven days locks by itself, and its author is told.</p>
@@ -286,7 +302,7 @@ export default async function RulesPage() {
               <Link className="inline-link" href="/shop">
                 shop
               </Link>{" "}
-              on canon slots, OC tokens, training, rank tokens, fight supplies, looks, card decorations, your own banner and animated scenes for your profile.
+              on canon slots, OC tokens, training, rank tokens, fight supplies, looks, card decorations, fonts, your own banner and animated scenes for your profile.
             </p>
             <p>
               The rest of how your profile looks is free: a colour, name effects, frames and patterns, all on the{" "}

@@ -1,7 +1,7 @@
 /** Turns forum writing into something that reads well in a Discord message. */
 import type { StatBlock } from "../attributes";
 import { ATTRIBUTE_KEYS } from "../attributes";
-import { bareText } from "../bare-text";
+import { bareText, OUR_MARKS } from "../bare-text";
 
 export const clip = (text: string, max: number) => {
   if (text.length <= max) return text;
@@ -30,8 +30,8 @@ const absolute = (href: string, site: string) => (href.startsWith("/") ? site + 
 /** The forum's own marks and its pictures have no meaning on Discord. Everything else is Markdown there too. */
 export const toDiscord = (content: string, site: string) =>
   content
-    .replace(/\[color=[^\]]*\]|\[\/color\]/gi, "")
     .replace(/\[u\]([\s\S]*?)\[\/u\]/gi, "__$1__")
+    .replace(OUR_MARKS, "")
     .replace(/!\[([^\]]*)\]\(([^)\s]+)[^)]*\)/g, (_, alt: string, href: string) => `[${alt ? `Picture: ${alt}` : "Picture"}](${absolute(href, site)})`)
     .replace(/\]\((\/[^)\s]*)\)/g, (_, href: string) => `](${site}${href})`)
     .replace(/\n{3,}/g, "\n\n")

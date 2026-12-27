@@ -80,6 +80,9 @@
   -webkit-mask-image: linear-gradient(#000 40%, transparent);
   mask-image: linear-gradient(#000 40%, transparent);
 }
+/* On the narrow cards the words lie on the picture itself, so the card's own colour goes over it, and round the small letters. */
+:is([data-variant="strip"], [data-variant="fight"]) > .hc .hc-banner::after { content: ""; position: absolute; inset: 0; background: linear-gradient(100deg, color-mix(in srgb, var(--c-paper) 82%, transparent) 60%, color-mix(in srgb, var(--c-paper) 48%, transparent)); }
+:is([data-variant="strip"], [data-variant="fight"]) > .hc[data-banner] :is(.hc-line, .hc-title) { text-shadow: 0 0 2px var(--c-paper), 0 0 3px var(--c-paper), 0 0 5px var(--c-paper); }
 .hc-crest-behind { position: absolute; right: -8%; bottom: -4%; width: 78%; height: auto; aspect-ratio: 1; color: var(--c-accent); opacity: 0.11; }
 .hc-crest { position: absolute; top: 0.7em; right: 0.7em; width: 1.9em; height: 1.9em; color: var(--c-accent); filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.7)); }
 

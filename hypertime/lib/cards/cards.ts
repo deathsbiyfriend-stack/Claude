@@ -6,16 +6,23 @@ import { pickStats } from "../attributes";
 import { db, type Tx } from "../db";
 import { getRanks } from "../economy";
 import { visibleThreads } from "../forum";
+import { fontItem } from "../fonts";
 import { threadChanged } from "../notify";
 import { immunityLine, powersOf } from "../powers";
 import { isMod, type Viewer } from "../roles";
 import { getRank, type Rank } from "../stats";
 import { itemName, type Piece } from "./catalog";
 import { designSchema, LIMITS, notYours, readDesign, startingDesign, type Design } from "./design";
+import { fontsNotYours } from "./post-look";
 import type { CardLookView, CardPicture, CardUse, CardView } from "./view";
 
 /** The main look, one for fights, and a few to pick from in a thread. */
 export const MOST_LOOKS = 6;
+
+/** What the shop sells for a look: pieces for the card, and fonts for the words in a post. */
+const LOOK_ITEMS = ["CARD", "FONT"] as const;
+/** Every picture a look has on it, on the card and behind the posts. */
+const picturesOn = (d: Design) => [d.portrait.picture, d.banner.picture, d.post.picture.picture].filter((p) => p !== null);
 
 const cardInclude = {
   user: { select: { username: true } },
@@ -39,7 +46,7 @@ function toView(row: Row, ranks: Rank[], viewer: Pick<Viewer, "id" | "role"> | n
   const design = look?.design ?? startingDesign(team?.color);
   // A picture that is still waiting is for its owner and the moderators. Everybody else gets the approved portrait.
   const privileged = row.userId === viewer?.id || isMod(viewer);
-  const used = new Set([design.portrait.picture, design.banner.picture]);
+  const used = new Set(picturesOn(design));
   return {
     id: row.id,
     name: row.name,
@@ -112,8 +119,8 @@ export async function studio(viewer: Viewer, id: string) {
   const [row, ranks, stock, held] = await Promise.all([
     db.character.findFirst({ where: { id, userId: viewer.id, ...mine }, include: cardInclude }),
     getRanks(),
-    db.shopItem.findMany({ where: { cosmeticType: "CARD" }, select: { id: true, sku: true, cost: true, available: true } }),
-    db.inventory.findMany({ where: { userId: viewer.id, item: { cosmeticType: "CARD" } }, select: { item: { select: { sku: true } } } }),
+    db.shopItem.findMany({ where: { cosmeticType: { in: [...LOOK_ITEMS] } }, select: { id: true, sku: true, cost: true, available: true } }),
+    db.inventory.findMany({ where: { userId: viewer.id, item: { cosmeticType: { in: [...LOOK_ITEMS] } } }, select: { item: { select: { sku: true } } } }),
   ]);
   const base = row && toView(row, ranks, viewer, null);
   if (!row || !base) return null;
@@ -132,10 +139,13 @@ const howToGet = (p: Piece) => (p.trophy ? "only staff can give it" : p.rank !==
 
 /** Nobody can wear what they do not have, or put up a picture that is not theirs. */
 async function assertAllowed(tx: Tx, viewer: Viewer, row: { id: string; stats: { total: number } | null }, design: Design) {
-  const [held, ranks] = await Promise.all([tx.inventory.findMany({ where: { userId: viewer.id, item: { cosmeticType: "CARD" } }, select: { item: { select: { sku: true } } } }), getRanks(tx)]);
-  const missing = notYours(design, new Set(held.map((h) => h.item.sku)), getRank(row.stats?.total ?? 0, ranks).order);
+  const [held, ranks] = await Promise.all([tx.inventory.findMany({ where: { userId: viewer.id, item: { cosmeticType: { in: [...LOOK_ITEMS] } } }, select: { item: { select: { sku: true } } } }), getRanks(tx)]);
+  const owned = new Set(held.map((h) => h.item.sku));
+  const fonts = fontsNotYours(design.post, owned);
+  if (fonts.length > 0) throw new ApiError(403, `You do not have the ${fonts.map(fontItem).join(" or the ")} yet. ${fonts.length > 1 ? "They are" : "It is"} in the shop.`);
+  const missing = notYours(design, owned, getRank(row.stats?.total ?? 0, ranks).order);
   if (missing.length > 0) throw new ApiError(403, `You do not have ${missing.map((p) => `the ${itemName(p)} (${howToGet(p)})`).join(" or ")}.`, Object.fromEntries(missing.map((p) => [`design.${p.part}`, "This is not yours yet."])));
-  const pictures = [...new Set([design.portrait.picture, design.banner.picture].filter((p) => p !== null))];
+  const pictures = [...new Set(picturesOn(design))];
   if (pictures.length > 0 && (await tx.cardPicture.count({ where: { id: { in: pictures }, characterId: row.id, moderationStatus: { not: "DENIED" } } })) !== pictures.length)
     throw new ApiError(422, "One of the pictures on this look is gone, or was turned down. Choose another.", { "design.portrait": "Choose another picture." });
 }

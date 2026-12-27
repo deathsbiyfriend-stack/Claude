@@ -53,7 +53,10 @@ Register on the site, then run `npm run make-admin -- you@example.com`. After th
 | `lib/claims.ts` | Dropping a character, taking back an approval, and the notices about both |
 | `lib/profile-style.ts`, `lib/accent.ts`, `lib/scenes.ts` | How a profile can look: the choices, colours that stay readable, and the animated scenes |
 | `lib/cards/`, `lib/unlocks.ts` | Character cards: the decorations, colours, cropping, style codes and pictures, and what each rank brings. Drawn by `components/cards/` and `app/cards.css` |
-| `lib/ink.ts`, `lib/writing.ts` | Coloured text, and what the buttons above the writing box do |
+| `lib/cards/post-look.ts`, `lib/cards/post-style.ts` | The box around a character's posts: what can be chosen, and the colours that keep it readable. Drawn by `components/cards/post-box.tsx` and `app/posts.css` |
+| `lib/fonts.ts` | Every font people can write in, free or for coins |
+| `lib/draft-keeper.ts`, `lib/drafts.ts` | Unfinished writing, saved in the browser at once and to the account a second later |
+| `lib/ink.ts`, `lib/writing.ts` | Colours, sizes, fonts and sides in posts, and what the buttons above the writing box do |
 | `lib/uploads.ts` | Shrinks and stores pictures, up to a total size |
 | `lib/codex.ts`, `lib/wikitext.ts` | DC Database search, import and clean-up |
 | `scripts/start.ts` | What a host runs: tables, first-time content, then the server |
@@ -84,9 +87,10 @@ The forum's name and tagline are in `lib/site.ts`.
 - **Ranks unlock things.** A third attack at Mythological, a third passive at Champion, and card decorations along the way. The numbers are in `lib/stats.ts` (`abilityLimits`) and `lib/cards/catalog.ts`.
 - **Coins follow the writing.** An approved post pays 5 coins, plus 2 for every 100 characters in it (`lib/writing-coins.ts`). Shop prices are set around that: a 1,500 character reply earns 35. Formatting, pictures and link addresses do not count. `posts.paidLength` remembers how much was paid for, so an edit only pays for what it adds.
 - **Character cards are only for looks.** They read a character's numbers and never store or change them, so nothing about a fight depends on one. Players design them at `/characters/[id]/card` with their own colour codes, and up to six looks each: a main one, one that comes on by itself in fights, and others to pick per thread. The server checks every colour, piece and picture, and refuses pieces the player does not own.
+- **Posts have a look too**, saved with each look of the card. It can match the card or have its own background, picture, ring, colours and fonts. The colours people pick are moved as little as it takes to reach a contrast of 4.5, and a test tries hundreds of combinations. Readers can turn all of it off with "Plain posts" in their settings.
 - **Card pictures wait for a moderator**, and until then only their owner and staff see them. After 20 approved posts a player's pictures go up at once. If one is turned down they wait again until 10 more posts are approved. The words on a card go up at once, and staff can take words or pictures off from the big version of the card.
 - **Trophies are never for sale.** Admins give them from the Players tab.
-- **New decorations go in `lib/cards/catalog.ts`.** The seed stocks new databases from it. A database that is already running needs a migration too, like `20261229100200_card_stock`, and a test checks that the two agree.
+- **New decorations go in `lib/cards/catalog.ts`.** The seed stocks new databases from it. A database that is already running needs a migration too, like `20261229100200_card_stock`, and a test checks that the two agree. Fonts work the same way: `lib/fonts.ts`, `app/fonts.css` and a migration like `20270102100200_font_stock`.
 - **The wanted list.** Everyone can name three characters they hope somebody will play, at `/wanted`. When a moderator approves one, whoever asked is told and the name comes off. Names nobody takes on leave after 60 days.
 - **Theme songs** can be a YouTube video or a link to an audio file. A YouTube link is checked when it is saved, because some videos may not play on other sites. YouTube’s rules say its player may never be hidden or covered, so it stays in view while it plays, and nothing is loaded from YouTube until then.
 
@@ -94,7 +98,9 @@ Boards, factions, ranks, shop stock and announcements are edited at `/admin`. A 
 
 ## Writing
 
-Posts are Markdown, with buttons for people who would rather not type it. Two things are added to it: `[u]underline[/u]` and `[color=#3355ff]colour[/color]`. Colours keep their hue but are made lighter or darker to stay readable on each theme. Only pictures uploaded here are shown in posts. Links to pictures elsewhere stay links, so another site cannot track or swap them.
+Posts are Markdown, with buttons for people who would rather not type it. A few things are added to it: `[u]underline[/u]`, `[color=#3355ff]colour[/color]`, `[size=small|big|huge|giant]`, `[font=typewriter]`, and `[left]`, `[center]`, `[right]` or `[justify]` around whole paragraphs. A font from the shop has to be owned by whoever writes with it. Colours keep their hue but are made lighter or darker to stay readable on each theme. Only pictures uploaded here are shown in posts. Links to pictures elsewhere stay links, so another site cannot track or swap them.
+
+Unfinished writing is saved to the account while people type: replies, new threads, edits, fight turns and character sheets. When two devices changed the same thing, both versions are kept and people can swap between them. Drafts are private, and those nobody touched for 90 days are deleted.
 
 ## Ask the Codex
 
@@ -163,6 +169,6 @@ Imported Codex text comes from the [DC Database](https://dc.fandom.com) under [C
 
 The pictures of Skeets in `public/art` were drawn for this project. The character belongs to DC.
 
-The extra lettering on character cards comes from [Fontsource](https://fontsource.org) under open licences, which are in each package.
+The extra lettering on character cards and the fonts in posts come from [Fontsource](https://fontsource.org) under open licences, which are in each package.
 
 The four tracks in `public/audio` were generated by `scripts/make-audio.py`.

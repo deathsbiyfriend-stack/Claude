@@ -7,7 +7,7 @@ import { readFile } from "node:fs/promises";
 import { db } from "../lib/db";
 import { DEFAULT_RANKS } from "../lib/stats";
 import type { CodexCategory } from "../generated/prisma/enums";
-import { CARD_STOCK } from "../lib/cards/stock";
+import { CARD_STOCK, FONT_STOCK } from "../lib/cards/stock";
 import type { Prisma } from "../generated/prisma/client";
 
 const cosmetic = (sku: string, cosmeticType: "OUTFIT" | "EMBLEM" | "WEAPON" | "BANNER", name: string, cost: number, description: string, design: Record<string, string>): Prisma.ShopItemCreateManyInput => ({
@@ -56,7 +56,7 @@ const FACTIONS: Prisma.FactionCreateManyInput[] = [
 
 export async function seedCore() {
   if ((await db.rankThreshold.count()) === 0) await db.rankThreshold.createMany({ data: DEFAULT_RANKS });
-  await db.shopItem.createMany({ data: [...SHOP, ...CARD_STOCK], skipDuplicates: true });
+  await db.shopItem.createMany({ data: [...SHOP, ...CARD_STOCK, ...FONT_STOCK], skipDuplicates: true });
   await db.faction.createMany({ data: FACTIONS, skipDuplicates: true });
 
   type Entry = { title: string; category: CodexCategory; summary: string; content: string; infobox: Prisma.InputJsonValue; imageUrl: string | null; sourceUrl: string };

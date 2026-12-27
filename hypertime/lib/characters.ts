@@ -5,6 +5,8 @@ import { toAbilitySpecs } from "./combat";
 import { db, type Tx } from "./db";
 import { getRanks, saveStats } from "./economy";
 import { clash, powersOf, readResistances, weaknessKey, type Resistance } from "./powers";
+import { finishDraft } from "./drafts";
+import { assertFonts } from "./font-shop";
 import { nameKey } from "./names";
 import { notify, queueChanged } from "./notify";
 import { isMod, type Viewer } from "./roles";
@@ -204,6 +206,7 @@ export async function returnToken(tx: Tx, character: { id: string; userId: strin
 
 export async function createCharacter(viewer: Viewer, input: CharacterData) {
   const { kind } = input;
+  await assertFonts(viewer.id, input.backstory);
   const created = await db.$transaction(async (tx) => {
     const ranks = await getRanks(tx);
     const total = checkStats(input.stats, pointCap(ranks));
@@ -230,6 +233,7 @@ export async function createCharacter(viewer: Viewer, input: CharacterData) {
       },
     });
   });
+  await finishDraft(viewer.id, "character");
   queueChanged();
   return { id: created.id, tokenSpent: created.tokenSpent };
 }
@@ -240,6 +244,7 @@ export async function updateCharacter(viewer: Viewer, id: string, input: Charact
     const current = await tx.character.findUnique({ where: { id }, include: { stats: true, immunities: { where: { status: { in: ["ASKED", "GRANTED", "ACTIVE"] } } }, combatants: { where: { encounter: { status: { in: ["ACTIVE", "CHALLENGED"] } } }, take: 1 } } });
     if (!current?.stats || current.userId !== viewer.id || current.droppedAt) throw new ApiError(404, "That character does not exist.");
     if (current.combatants.length > 0) throw new ApiError(409, `${current.name} is in a fight. Finish it before changing the sheet.`);
+    await assertFonts(viewer.id, input.backstory, current.backstory);
     const ranks = await getRanks(tx);
     const total = checkStats(input.stats, pointCap(ranks, current.stats.total), pickStats(current.stats));
     const resistances = resistancesFor(input, readResistances(current.resistances));

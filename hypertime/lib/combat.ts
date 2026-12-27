@@ -3,6 +3,8 @@ import { pickStats, toAttributeKey } from "./attributes";
 import { callTime, takeTurn, whoGoesFirst, type CombatAction, type CombatLog, type Fighter } from "./combat-engine";
 import { db, type Tx } from "./db";
 import { getRanks } from "./economy";
+import { finishDraft } from "./drafts";
+import { assertFonts } from "./font-shop";
 import { assertSpeaker, onPostApproved, visibleThreads } from "./forum";
 import { audit } from "./moderation";
 import { notify, queueChanged, threadChanged } from "./notify";
@@ -114,6 +116,7 @@ type ResolveInput = {
 
 /** Plays one turn: runs the engine, saves both fighters, and posts the log to the thread. */
 export async function resolve(viewer: Viewer, input: ResolveInput) {
+  await assertFonts(viewer.id, input.narration);
   const result = await db.$transaction(async (tx) => {
     // Lock the encounter so two tabs cannot both play the same turn.
     await tx.$queryRaw`SELECT id FROM encounters WHERE id = ${input.encounterId}::uuid FOR UPDATE`;
@@ -167,6 +170,7 @@ export async function resolve(viewer: Viewer, input: ResolveInput) {
   });
 
   const { post, log, thread } = result;
+  if (input.narration) await finishDraft(viewer.id, `fight:${input.encounterId}`);
   if (result.needsReview) queueChanged();
   else if (input.narration) await onPostApproved(post.id); // pays the usual coins; a turn with no writing earns none
 

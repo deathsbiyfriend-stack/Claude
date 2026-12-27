@@ -2,6 +2,8 @@ import { ApiError } from "./api";
 import { getBoard } from "./boards";
 import { db } from "./db";
 import { award, MILESTONE_REPLIES, payForWriting, REWARDS } from "./economy";
+import { finishDraft } from "./drafts";
+import { assertFonts } from "./font-shop";
 import { notify, queueChanged, threadChanged } from "./notify";
 import { readSettings } from "./settings";
 import { isMod, type Viewer } from "./roles";
@@ -66,6 +68,7 @@ export async function createThread(
   const speaker = await assertSpeaker(viewer.id, input.characterId);
   if (board.inCharacter && !speaker) throw new ApiError(422, `Threads in ${board.name} are in character. Choose who is speaking, or post on an out-of-character board.`);
   if (input.factionId && speaker?.membership?.factionId !== input.factionId) throw new ApiError(403, "Only members of that faction can start a faction thread.");
+  await assertFonts(viewer.id, input.content);
 
   const thread = await db.thread.create({
     data: {
@@ -78,6 +81,7 @@ export async function createThread(
     },
     include: { posts: true },
   });
+  await finishDraft(viewer.id, "new-thread");
   const post = thread.posts[0];
   if (post.moderationStatus === "APPROVED") await onPostApproved(post.id);
   else queueChanged();
@@ -89,6 +93,7 @@ export async function createPost(viewer: Viewer, input: { threadId: string; cont
   if (!thread) throw new ApiError(404, "That thread does not exist.");
   if (thread.locked && !isMod(viewer)) throw new ApiError(409, "This thread is locked.");
   const speaker = await assertSpeaker(viewer.id, input.characterId);
+  await assertFonts(viewer.id, input.content);
 
   let parentId: string | null = null;
   if (input.parentId) {
@@ -101,6 +106,7 @@ export async function createPost(viewer: Viewer, input: { threadId: string; cont
   const post = await db.post.create({
     data: { threadId: thread.id, authorId: viewer.id, characterId: speaker?.id ?? null, content: input.content, parentId, moderationStatus: statusFor(viewer) },
   });
+  await finishDraft(viewer.id, `thread:${thread.id}`);
   if (post.moderationStatus === "APPROVED") await onPostApproved(post.id);
   else {
     queueChanged();
@@ -160,11 +166,13 @@ export async function editPost(viewer: Viewer, postId: string, content: string) 
   if (!post) throw new ApiError(404, "That post does not exist.");
   if (post.authorId !== viewer.id) throw new ApiError(403, "You can only edit your own posts.");
   if (post.thread.locked && !isMod(viewer)) throw new ApiError(409, "This thread is locked.");
+  await assertFonts(viewer.id, content, post.content);
   // An edit goes back through review. Otherwise approval would only cover the first draft.
   const updated = await db.post.update({
     where: { id: postId },
     data: { content, editedAt: new Date(), moderationStatus: statusFor(viewer), modComment: null, modCommentPublic: false, staleNotifiedAt: null },
   });
+  await finishDraft(viewer.id, `edit:${postId}`);
   if (updated.moderationStatus === "PENDING") queueChanged();
   else await payForWriting(updated, post.thread.title);
   threadChanged(updated.threadId);

@@ -1,0 +1,126 @@
+/*
+ * The box around what a character says. Every colour comes in from lib/cards/post-style.ts, which has already made
+ * sure the words can be read on it. A box that nobody has touched uses none of this and stays a plain bg-card.
+ */
+.pb {
+  position: relative;
+  isolation: isolate;
+  color: var(--foreground);
+  color-scheme: dark;
+  --r: 0.5rem;
+  --cut: 1.1rem;
+  border-radius: var(--r);
+}
+.pb[data-tone="light"] { color-scheme: light; }
+.pb[data-corners="square"], .pb[data-corners="cut"] { --r: 0px; }
+.pb[data-corners="round"] { --r: 1.5rem; }
+
+/* clip and not hidden: anything that can scroll would stop the picture, and the card beside a long post, from staying in view. */
+.pb-back { position: absolute; inset: 0; z-index: -1; overflow: clip; border-radius: inherit; background: var(--c-paper); }
+.pb[data-fill="fade"] > .pb-back { background: linear-gradient(var(--c-paper), var(--c-paper2)); }
+.pb[data-fill="diagonal"] > .pb-back { background: linear-gradient(145deg, var(--c-paper) 15%, var(--c-paper2) 90%); }
+.pb[data-fill="glow"] > .pb-back { background: radial-gradient(120% 100% at 50% 0%, var(--c-paper), var(--c-paper2) 85%); }
+.pb[data-fill="split"] > .pb-back { background: linear-gradient(160deg, var(--c-paper) 50%, var(--c-paper2) 50.1%); }
+
+/* The share of a picture that shows is the same number as SHOWS in lib/cards/post-style.ts. */
+.pb-pic { position: sticky; top: 0; display: block; height: 100svh; max-height: 100%; opacity: 0.2; overflow: clip; }
+.pb-pic[data-veil="light"] { opacity: 0.34; }
+.pb-pic[data-veil="heavy"] { opacity: 0.11; }
+.pb-pic[data-place="top"] {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 17rem;
+  -webkit-mask-image: linear-gradient(#000 45%, transparent);
+  mask-image: linear-gradient(#000 45%, transparent);
+}
+/* The same goes for these three and TINT. */
+.pb-back > .hc-texture { --level: 13%; -webkit-mask-image: none; mask-image: none; font-size: 0.875rem; }
+.pb-back > .hc-texture[data-level="soft"] { --level: 7%; }
+.pb-back > .hc-texture[data-level="strong"] { --level: 21%; }
+.pb-back > .hc-texture:is([data-texture="brick"], [data-texture="stars"], [data-texture="circuit"], [data-texture="hexmesh"], [data-texture="scales"], [data-texture="topo"], [data-texture="runes"]) { -webkit-mask-image: var(--pattern); mask-image: var(--pattern); }
+
+/* ---- The ring */
+.pb-ring { position: absolute; inset: 0; z-index: 1; border-radius: inherit; pointer-events: none; --w: 2px; }
+.pb[data-ring-width="thin"] > .pb-ring { --w: 1px; }
+.pb[data-ring-width="thick"] > .pb-ring { --w: 4px; }
+.pb[data-ring="line"] > .pb-ring { border: var(--w) solid var(--c-accent); }
+.pb[data-ring="dashed"] > .pb-ring { border: var(--w) dashed var(--c-accent); }
+.pb[data-ring="dotted"] > .pb-ring { border: calc(var(--w) + 1px) dotted var(--c-accent); }
+.pb[data-ring="double"] > .pb-ring { border: calc(var(--w) * 2 + 1px) double var(--c-accent); }
+.pb[data-ring="side"] > .pb-ring { border-radius: 0; background: linear-gradient(var(--c-accent), var(--c-second)) 0 0 / calc(var(--w) * 2 + 1px) 100% no-repeat; }
+.pb[data-ring="side"]:not([data-corners="square"], [data-corners="cut"]) > .pb-ring { overflow: clip; border-radius: inherit; }
+.pb[data-ring="gradient"] > .pb-ring {
+  padding: calc(var(--w) + 1px);
+  background: linear-gradient(135deg, var(--c-accent), var(--c-second) 50%, var(--c-accent));
+  -webkit-mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+}
+.pb[data-ring="glow"] > .pb-ring {
+  --far: calc(var(--w) * 5 + 6px);
+  border: var(--w) solid var(--c-glow);
+  box-shadow: 0 0 var(--far) color-mix(in oklab, var(--c-glow) 55%, transparent), inset 0 0 var(--far) color-mix(in oklab, var(--c-glow) 45%, transparent);
+}
+.pb[data-ring="brackets"] > .pb-ring {
+  --long: 1.9rem;
+  --t: calc(var(--w) + 1px);
+  --a: linear-gradient(var(--c-accent) 0 0);
+  border-radius: 0;
+  background:
+    var(--a) 0 0 / var(--long) var(--t), var(--a) 0 0 / var(--t) var(--long),
+    var(--a) 100% 0 / var(--long) var(--t), var(--a) 100% 0 / var(--t) var(--long),
+    var(--a) 0 100% / var(--long) var(--t), var(--a) 0 100% / var(--t) var(--long),
+    var(--a) 100% 100% / var(--long) var(--t), var(--a) 100% 100% / var(--t) var(--long);
+  background-repeat: no-repeat;
+}
+/* Corners only, on a box with soft ones: a whole ring with the middle of each side rubbed out. */
+.pb[data-ring="brackets"]:is([data-corners="soft"], [data-corners="round"]) > .pb-ring {
+  background: none;
+  border-radius: inherit;
+  border: var(--t) solid var(--c-accent);
+  -webkit-mask: conic-gradient(#000 0 0) 0 0 / var(--long) var(--long), conic-gradient(#000 0 0) 100% 0 / var(--long) var(--long), conic-gradient(#000 0 0) 0 100% / var(--long) var(--long), conic-gradient(#000 0 0) 100% 100% / var(--long) var(--long);
+  mask: conic-gradient(#000 0 0) 0 0 / var(--long) var(--long), conic-gradient(#000 0 0) 100% 0 / var(--long) var(--long), conic-gradient(#000 0 0) 0 100% / var(--long) var(--long), conic-gradient(#000 0 0) 100% 100% / var(--long) var(--long);
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+}
+
+/* Two corners cut off. A border cannot follow them, so a ring is the whole shape with its middle taken out. */
+.pb[data-corners="cut"] > :is(.pb-back, .pb-ring) { clip-path: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut)); }
+.pb[data-corners="cut"]:is([data-ring="line"], [data-ring="double"], [data-ring="dashed"], [data-ring="dotted"], [data-ring="gradient"], [data-ring="glow"]) > .pb-ring {
+  --i: calc(var(--w) + 1px);
+  --d: calc(var(--cut) + var(--i) * 0.41);
+  border: 0;
+  padding: 0;
+  box-shadow: none;
+  -webkit-mask: none;
+  mask: none;
+  background: var(--c-accent);
+  clip-path: polygon(evenodd, var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut), var(--cut) 0, var(--d) var(--i), calc(100% - var(--i)) var(--i), calc(100% - var(--i)) calc(100% - var(--d)), calc(100% - var(--d)) calc(100% - var(--i)), var(--i) calc(100% - var(--i)), var(--i) var(--d), var(--d) var(--i));
+}
+.pb[data-corners="cut"][data-ring="gradient"] > .pb-ring { background: linear-gradient(135deg, var(--c-accent), var(--c-second) 50%, var(--c-accent)); }
+.pb[data-corners="cut"][data-ring="double"] > .pb-ring { --i: calc(var(--w) * 2 + 1px); background: linear-gradient(var(--c-accent), var(--c-second)); }
+.pb[data-corners="cut"][data-ring="dashed"] > .pb-ring { background: repeating-linear-gradient(45deg, var(--c-accent) 0 0.6rem, transparent 0.6rem 1rem); }
+.pb[data-corners="cut"][data-ring="dotted"] > .pb-ring { background: repeating-linear-gradient(45deg, var(--c-accent) 0 0.2rem, transparent 0.2rem 0.45rem); }
+.pb[data-corners="cut"][data-ring="glow"] > .pb-ring { background: var(--c-glow); }
+.pb[data-corners="cut"][data-ring="glow"] { filter: drop-shadow(0 0 0.5rem color-mix(in oklab, var(--c-glow) 45%, transparent)); }
+
+/* ---- The words */
+.pb-drop .story > p:first-of-type:not(.to-center, .to-right)::first-letter {
+  float: left;
+  margin: 0.06em 0.1em 0 0;
+  font-family: var(--head-font, var(--story-font, inherit));
+  font-size: 3.1em;
+  font-weight: 700;
+  line-height: 0.78;
+  color: var(--gold-ink);
+}
+/* The box somebody writes in, when their character has a look. */
+.pb textarea.pb-write { border-color: transparent; background: transparent; color: inherit; }
+.pb-write {
+  font-family: var(--story-font, "Literata Variable", Georgia, serif);
+  font-size: calc(1.0625rem * var(--story-scale, 1));
+  line-height: var(--story-leading, 1.72);
+  text-align: var(--story-side, start);
+}
+
+/* For readers who would rather have every post look the same. Colours of single words stay, because those can carry meaning. */
+[data-plain-posts] .face { font-family: inherit !important; font-size: inherit !important; }

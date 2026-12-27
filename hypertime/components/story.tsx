@@ -48,9 +48,9 @@ export function Story({ children, compact, className }: { children: string; comp
         remarkPlugins={[remarkGfm, remarkMentions as never, remarkInk as never]}
         components={{
           // The page already has an h1, so headings inside a post start one level down.
-          h1: ({ children }) => <h3>{children}</h3>,
-          h2: ({ children }) => <h3>{children}</h3>,
-          h3: ({ children }) => <h4>{children}</h4>,
+          h1: ({ children, className }) => <h3 className={className}>{children}</h3>,
+          h2: ({ children, className }) => <h3 className={className}>{children}</h3>,
+          h3: ({ children, className }) => <h4 className={className}>{children}</h4>,
           img: ({ src, alt }) => (typeof src !== "string" ? null : PICTURE.test(src) ? <Picture src={src} alt={alt ?? ""} /> : <a href={src} rel="nofollow noopener noreferrer">{alt || "Image"}</a>),
           a: ({ href = "", children }) =>
             href.startsWith("/") ? <Link href={href}>{children}</Link> : <a href={href} rel="nofollow noopener noreferrer" target="_blank">{children}</a>,

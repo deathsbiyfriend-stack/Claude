@@ -15,7 +15,7 @@ import { BigCard } from "../cards/post-card";
 import { FormError } from "../field";
 import { WritingBox } from "../forum/writing-box";
 import { Button } from "../ui/button";
-import { useDraft } from "../use-draft";
+import { justText, useDraft } from "../use-draft";
 import { useViewer } from "../viewer-context";
 
 type Fighter = OpenEncounter["fighters"][number];
@@ -171,13 +171,15 @@ function TurnForm({ encounter, me, them, items, myTurn }: { encounter: OpenEncou
   const moves = listMoves(me, them, items);
   const [choice, setChoice] = useState("strike");
   const [yielding, setYielding] = useState(false);
-  const [text, setText, clear] = useDraft(`fight:${encounter.id}`);
+  const [kind] = useState(justText);
+  const draft = useDraft(`fight:${encounter.id}`, kind);
+  const { keeper } = draft;
+  const { text } = draft.data;
   const chosen = moves.find((m) => m.key === choice && !m.disabled) ?? moves[0];
 
   const act = (action: Move["action"]) =>
     run(async () => {
-      const { status } = await api<{ status: string }>("/api/combat/resolve", { json: { encounterId: encounter.id, attackerId: me.characterId, defenderId: them.characterId, action, narration: text } });
-      clear();
+      const { status } = await keeper.send(() => api<{ status: string }>("/api/combat/resolve", { json: { encounterId: encounter.id, attackerId: me.characterId, defenderId: them.characterId, action, narration: text } }));
       if (status === "PENDING") toast.success("Turn played", { description: "The result is live. Your writing shows once a moderator approves it." });
       router.refresh();
     });
@@ -213,7 +215,7 @@ function TurnForm({ encounter, me, them, items, myTurn }: { encounter: OpenEncou
               ))}
             </div>
           </fieldset>
-          <WritingBox earns label="Write the moment (optional)" value={text} onChange={setText} rows={5} placeholder={`What does ${me.name} do, and what does it cost them?`} />
+          <WritingBox earns label="Write the moment (optional)" value={text} onChange={(text) => keeper.set({ text })} draft={draft} as={me.characterId} rows={5} placeholder={`What does ${me.name} do, and what does it cost them?`} />
           <FormError>{error}</FormError>
           <Button type="submit" variant="destructive" size="lg" disabled={pending}>
             {pending ? "Playing the turn" : `${chosen.label}: ${chosen.result}`}

@@ -3,17 +3,10 @@ import { cookies } from "next/headers";
 import "@fontsource-variable/archivo/wdth.css";
 import "@fontsource-variable/literata/index.css";
 import "@fontsource-variable/literata/wght-italic.css";
-// For names on character cards. A browser only downloads the ones a page uses.
-import "@fontsource/bangers/latin-400.css";
-import "@fontsource/cinzel/latin-800.css";
-import "@fontsource/creepster/latin-400.css";
-import "@fontsource/orbitron/latin-800.css";
-import "@fontsource/permanent-marker/latin-400.css";
-import "@fontsource/pirata-one/latin-400.css";
-import "@fontsource/silkscreen/latin-400.css";
-import "@fontsource/special-elite/latin-400.css";
+import "./fonts.css";
 import "./globals.css";
 import "./cards.css";
+import "./posts.css";
 import { MotionProvider } from "@/components/providers/motion-provider";
 import { MusicProvider } from "@/components/providers/music-provider";
 import { SocketProvider } from "@/components/providers/socket-provider";
@@ -48,7 +41,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
   const client = viewer && { id: viewer.id, username: viewer.username, role: viewer.role, coins: viewer.coins, avatarUrl: viewer.avatarUrl, settings: viewer.settings };
 
   return (
-    <html lang="en" className={dark ? "dark" : undefined} data-motion={viewer?.settings.animationLevel ?? "full"}>
+    <html lang="en" className={dark ? "dark" : undefined} data-motion={viewer?.settings.animationLevel ?? "full"} data-plain-posts={viewer?.settings.plainPosts || undefined}>
       <body className="flex min-h-dvh flex-col">
         <a href="#main" className="sr-only z-50 rounded-md bg-primary px-4 py-2 text-primary-foreground focus:not-sr-only focus:fixed focus:top-3 focus:left-3">
           Skip to content

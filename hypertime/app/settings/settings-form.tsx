@@ -42,6 +42,7 @@ export function SettingsForm({ settings }: { settings: Settings }) {
         hint="Full still follows your device if it asks for less motion."
       />
       <div className="divide-y border-y">
+        <Toggle label="Plain posts" hint="Show every post in the forum’s own colours and fonts, whatever look its writer chose." checked={current.plainPosts} onChange={(plainPosts) => save({ plainPosts })} />
         <Toggle label="Play thread themes" hint="When a thread has a theme song, start it as you open the thread." checked={current.musicAutoplay} onChange={(musicAutoplay) => save({ musicAutoplay })} />
         <Toggle label="Review results" hint="Pop up as soon as a moderator approves or returns your work. They always reach your notifications." checked={current.notifications.modApproval} onChange={(modApproval) => save({ notifications: { ...current.notifications, modApproval } })} />
         <Toggle label="Mentions" hint="Tell me when someone writes @ and my name." checked={current.notifications.mentions} onChange={(mentions) => save({ notifications: { ...current.notifications, mentions } })} />

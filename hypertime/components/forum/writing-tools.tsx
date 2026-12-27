@@ -6,23 +6,22 @@ import { api, useRequest } from "@/lib/client";
 import { PALETTE } from "@/lib/ink";
 import { MAX_COLORS } from "@/lib/settings";
 import { cn } from "@/lib/utils";
-import { applyEdit, block, prefix, wrap, type Edit } from "@/lib/writing";
+import { align, applyEdit, block, dress, prefix, wrap, type Edit } from "@/lib/writing";
 import { IMAGE_TYPES, uploadImage } from "../image-upload";
 import { Button } from "../ui/button";
-import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover";
 import { useViewer } from "../viewer-context";
+import { AlignTool, FontTool, Menu, SizeTool, toolStyle, useChoose } from "./writing-menus";
 
-const tool = "flex size-10 shrink-0 items-center justify-center rounded-sm outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/60 disabled:opacity-50 sm:size-9 [&_svg]:size-4.5";
 const swatch = "size-9 rounded-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/60";
 const inkStyle = (color: string) => ({ "--ink": color, background: "currentColor" }) as CSSProperties;
 
 function Tool({ label, className, ...props }: { label: string } & ComponentProps<"button">) {
   // Pressing a button would otherwise take the cursor out of the text, and the selection with it.
-  return <button type="button" title={label} aria-label={label} onMouseDown={(e) => e.preventDefault()} className={cn(tool, className)} {...props} />;
+  return <button type="button" title={label} aria-label={label} onMouseDown={(e) => e.preventDefault()} className={cn(toolStyle, className)} {...props} />;
 }
 
 /** The row of buttons over a writing box: bold, italics, colour, pictures and the rest. */
-export function WritingTools({ box, value, onChange }: { box: RefObject<HTMLTextAreaElement | null>; value: string; onChange: (value: string) => void }) {
+export function WritingTools({ box, value, onChange, apart }: { box: RefObject<HTMLTextAreaElement | null>; value: string; onChange: (value: string) => void; /** The box below has a look of its own, so this is not joined to it. */ apart?: boolean }) {
   const file = useRef<HTMLInputElement>(null);
   const latest = useRef(value);
   useEffect(() => {
@@ -41,6 +40,7 @@ export function WritingTools({ box, value, onChange }: { box: RefObject<HTMLText
     requestAnimationFrame(() => el.setSelectionRange(...e.select));
   };
   const around = (open: string, close = open) => edit((text, start, end) => wrap(text, start, end, open, close));
+  const wear = (kind: "color" | "size" | "font") => (value: string | null) => edit((text, start, end) => dress(text, start, end, kind, value));
 
   useEffect(() => {
     const el = box.current;
@@ -56,7 +56,7 @@ export function WritingTools({ box, value, onChange }: { box: RefObject<HTMLText
 
   return (
     <div>
-      <div role="group" aria-label="Formatting" className="flex flex-wrap items-center gap-0.5 rounded-t-md border border-b-0 border-input bg-card p-1">
+      <div role="group" aria-label="Formatting" className={cn("flex flex-wrap items-center gap-0.5 border border-input bg-card p-1", apart ? "rounded-md" : "rounded-t-md border-b-0")}>
         <Tool label="Bold" onClick={() => around("**")}>
           <Bold />
         </Tool>
@@ -69,7 +69,10 @@ export function WritingTools({ box, value, onChange }: { box: RefObject<HTMLText
         <Tool label="Strike through" onClick={() => around("~~")}>
           <Strikethrough />
         </Tool>
-        <ColorTool onPick={(hex) => around(`[color=${hex}]`, "[/color]")} box={box} />
+        <ColorTool onPick={wear("color")} box={box} />
+        <SizeTool onPick={wear("size")} box={box} />
+        <FontTool onPick={wear("font")} box={box} />
+        <AlignTool onPick={(side) => edit((text, start, end) => align(text, start, end, side))} box={box} />
         <Tool label="Heading" onClick={() => edit((text, start, end) => prefix(text, start, end, "## "))}>
           <Heading />
         </Tool>
@@ -121,12 +124,21 @@ export function WritingTools({ box, value, onChange }: { box: RefObject<HTMLText
   );
 }
 
+function ColorTool({ onPick, box }: { onPick: (hex: string | null) => void; box: RefObject<HTMLTextAreaElement | null> }) {
+  return (
+    <Menu label="Text colour" icon={<Palette />} box={box} className="w-72 gap-4 p-4">
+      <Colors onPick={onPick} />
+    </Menu>
+  );
+}
+
 /** Colours to use now, and ones to keep for later. Saved colours belong to the account, so they are there on every device. */
-function ColorTool({ onPick, box }: { onPick: (hex: string) => void; box: RefObject<HTMLTextAreaElement | null> }) {
+function Colors({ onPick }: { onPick: (hex: string | null) => void }) {
+  const choose = useChoose();
+  const pick = (hex: string | null) => choose(() => onPick(hex));
   const viewer = useViewer();
   const router = useRouter();
   const { run, pending, error } = useRequest();
-  const [open, setOpen] = useState(false);
   const [custom, setCustom] = useState("#3fa7f5");
   const [saved, setSaved] = useState(viewer?.settings.colors ?? []);
 
@@ -136,72 +148,58 @@ function ColorTool({ onPick, box }: { onPick: (hex: string) => void; box: RefObj
       setSaved(colors);
       router.refresh();
     });
-  const pick = (hex: string) => {
-    setOpen(false);
-    onPick(hex);
-  };
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <button type="button" title="Text colour" aria-label="Text colour" className={tool}>
-          <Palette />
-        </button>
-      </PopoverTrigger>
-      <PopoverContent
-        align="start"
-        className="w-72 gap-4 p-4 text-base"
-        onCloseAutoFocus={(e) => {
-          // Back to the writing, not to the button.
-          e.preventDefault();
-          box.current?.focus();
-        }}
-      >
+    <>
+      <div>
+        <div className="mb-2 flex items-center justify-between gap-3">
+          <p className="font-bold">Text colour</p>
+          <button type="button" className="text-sm text-muted-foreground underline underline-offset-3 outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/60" onClick={() => pick(null)}>
+            Back to normal
+          </button>
+        </div>
+        <div className="grid grid-cols-5 gap-2">
+          {PALETTE.map((c) => (
+            <button key={c.hex} type="button" title={c.name} aria-label={c.name} className={cn(swatch, "ink w-full")} style={inkStyle(c.hex)} onClick={() => pick(c.hex)} />
+          ))}
+        </div>
+      </div>
+      {saved.length > 0 && (
         <div>
-          <p className="mb-2 font-bold">Text colour</p>
-          <div className="grid grid-cols-5 gap-2">
-            {PALETTE.map((c) => (
-              <button key={c.hex} type="button" title={c.name} aria-label={c.name} className={cn(swatch, "ink w-full")} style={inkStyle(c.hex)} onClick={() => pick(c.hex)} />
+          <p className="mb-2 font-bold">Saved</p>
+          <ul className="grid grid-cols-5 gap-2">
+            {saved.map((hex) => (
+              <li key={hex} className="relative">
+                <button type="button" title={hex} aria-label={`Saved colour ${hex}`} className={cn(swatch, "ink w-full")} style={inkStyle(hex)} onClick={() => pick(hex)} />
+                <button
+                  type="button"
+                  aria-label={`Forget ${hex}`}
+                  disabled={pending}
+                  onClick={() => keep(saved.filter((c) => c !== hex))}
+                  className="absolute -top-2 -right-2 flex size-5.5 items-center justify-center rounded-full border bg-popover outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/60"
+                >
+                  <X className="size-3" strokeWidth={3} />
+                </button>
+              </li>
             ))}
-          </div>
+          </ul>
         </div>
-        {saved.length > 0 && (
-          <div>
-            <p className="mb-2 font-bold">Saved</p>
-            <ul className="grid grid-cols-5 gap-2">
-              {saved.map((hex) => (
-                <li key={hex} className="relative">
-                  <button type="button" title={hex} aria-label={`Saved colour ${hex}`} className={cn(swatch, "ink w-full")} style={inkStyle(hex)} onClick={() => pick(hex)} />
-                  <button
-                    type="button"
-                    aria-label={`Forget ${hex}`}
-                    disabled={pending}
-                    onClick={() => keep(saved.filter((c) => c !== hex))}
-                    className="absolute -top-2 -right-2 flex size-5.5 items-center justify-center rounded-full border bg-popover outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/60"
-                  >
-                    <X className="size-3" strokeWidth={3} />
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
-        <div>
-          <p className="mb-2 font-bold">Any colour</p>
-          <div className="flex items-center gap-2">
-            <input type="color" value={custom} onChange={(e) => setCustom(e.target.value)} aria-label="Choose any colour" className="h-9 w-14 cursor-pointer rounded-md border border-input bg-field p-1" />
-            <Button type="button" size="sm" onClick={() => pick(custom)}>
-              Use it
-            </Button>
-            <Button type="button" size="sm" variant="outline" disabled={pending || saved.includes(custom) || saved.length >= MAX_COLORS} onClick={() => keep([custom, ...saved])}>
-              {saved.includes(custom) ? "Saved" : "Save it"}
-            </Button>
-          </div>
-          <p className={cn("mt-2 text-sm", error ? "font-semibold text-destructive" : "text-muted-foreground")}>
-            {error ?? (saved.length >= MAX_COLORS ? `You have ${MAX_COLORS} saved. Remove one to save another.` : "Very dark or pale colours are adjusted so everyone can read them.")}
-          </p>
+      )}
+      <div>
+        <p className="mb-2 font-bold">Any colour</p>
+        <div className="flex items-center gap-2">
+          <input type="color" value={custom} onChange={(e) => setCustom(e.target.value)} aria-label="Choose any colour" className="h-9 w-14 cursor-pointer rounded-md border border-input bg-field p-1" />
+          <Button type="button" size="sm" onClick={() => pick(custom)}>
+            Use it
+          </Button>
+          <Button type="button" size="sm" variant="outline" disabled={pending || saved.includes(custom) || saved.length >= MAX_COLORS} onClick={() => keep([custom, ...saved])}>
+            {saved.includes(custom) ? "Saved" : "Save it"}
+          </Button>
         </div>
-      </PopoverContent>
-    </Popover>
+        <p className={cn("mt-2 text-sm", error ? "font-semibold text-destructive" : "text-muted-foreground")}>
+          {error ?? (saved.length >= MAX_COLORS ? `You have ${MAX_COLORS} saved. Remove one to save another.` : "Very dark or pale colours are adjusted so everyone can read them.")}
+        </p>
+      </div>
+    </>
   );
 }

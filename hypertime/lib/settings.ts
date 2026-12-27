@@ -14,11 +14,13 @@ export const settingsSchema = z.object({
     .default({ modApproval: true, mentions: true }),
   animationLevel: animationLevel.default("full"),
   colors: colors.default([]),
+  /** Every post in the forum's own colours and fonts, whatever its writer chose. */
+  plainPosts: z.boolean().default(false),
 });
 
 /** A change to some of them. Without the defaults above, which would put back every setting left out. */
 export const settingsPatchSchema = z
-  .object({ theme, musicAutoplay: z.boolean(), notifications: z.object({ modApproval: z.boolean(), mentions: z.boolean() }), animationLevel, colors })
+  .object({ theme, musicAutoplay: z.boolean(), notifications: z.object({ modApproval: z.boolean(), mentions: z.boolean() }), animationLevel, colors, plainPosts: z.boolean() })
   .partial();
 
 export type Settings = z.infer<typeof settingsSchema>;

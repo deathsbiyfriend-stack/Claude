@@ -2,6 +2,7 @@ import Link from "@/components/link";
 import type { ThreadPost } from "@/lib/thread-view";
 import { cn } from "@/lib/utils";
 import { UserAvatar } from "../avatar";
+import { SpokenBox } from "../cards/post-box";
 import { PostCard } from "../cards/post-card";
 import { CombatLogCard } from "../combat/combat-log-card";
 import { StatusTag } from "../page-header";
@@ -21,8 +22,8 @@ export function Post({ post, now, locked, parentId, nested, lead }: { post: Thre
   const combat = post.kind === "COMBAT" && post.combatLog;
 
   return (
-    <article id={`post-${post.id}`} className={cn("scroll-mt-24 target:[&>div]:shadow-[inset_0_0_0_2px_var(--gold)]")} aria-label={`Post by ${speaker}`}>
-      <div className={cn("rounded-md bg-card", nested ? "p-4 sm:p-5" : "p-4 sm:p-6")}>
+    <article id={`post-${post.id}`} className="scroll-mt-24 target:[&>div]:outline-2 target:[&>div]:outline-offset-2 target:[&>div]:outline-gold" aria-label={`Post by ${speaker}`}>
+      <SpokenBox id={character?.id} className={nested ? "p-4 sm:p-5" : "p-4 sm:p-6"}>
         <div className={cn("flex flex-col gap-x-7 gap-y-4", !nested && "sm:flex-row")}>
           {character?.stats ? (
             <header className={cn("shrink-0", !nested && (lead ? "sm:w-48 lg:w-60" : "sm:w-36"))}>
@@ -78,11 +79,12 @@ export function Post({ post, now, locked, parentId, nested, lead }: { post: Thre
               post={{ id: post.id, mine: post.mine, status: post.status, content: post.content, modComment: post.modComment, modCommentPublic: post.modCommentPublic, kind: post.kind }}
               replyId={parentId ?? post.id}
               speaker={speaker}
+              characterId={character?.id ?? null}
               locked={locked}
             />
           </div>
         </div>
-      </div>
+      </SpokenBox>
     </article>
   );
 }

@@ -88,6 +88,8 @@ Characters from before this keep working. To give yours a type and a weakness, e
 - Join a thread from ${room("open-scenes")}. Those are open to everyone.
 - Hoping somebody will play a certain character? \`/wanted add\` puts them on the list, and I message you when they are claimed.
 - Look at people's roles. They show time zones and how often somebody writes.
+- Your writing is saved as you go, so you can start on your phone and finish on a computer.
+- Every character can have their own look around their posts, with colors, a ring, a picture and fonts. Choose **Design their card** on their page.
 
 Once you agree, start the thread on ${page("/boards", "the website")}. If it goes quiet, \`/bump\` puts it back in front of people.`,
     links: [["/boards", "See the boards"]],

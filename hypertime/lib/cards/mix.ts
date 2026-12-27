@@ -1,7 +1,9 @@
 import { mix } from "../accent";
 import { type ColorKey, CORNERS, EDGES, EFFECTS, FILLS, LETTERINGS, madeLegible, STATS, type Design } from "./design";
-import { mayWear, PIECES, type Part } from "./catalog";
+import { FONTS, mayUse } from "../fonts";
+import { mayWear, PIECES, type Part, type TextureKey } from "./catalog";
 import { colorsOf, PALETTES } from "./palettes";
+import { RING_WIDTHS, RINGS, type PostLook } from "./post-look";
 
 type Hsl = { h: number; s: number; l: number };
 function toHsl(r: number, g: number, b: number): Hsl {
@@ -79,5 +81,23 @@ export function shuffled(design: Design, owned: ReadonlySet<string>, rankOrder: 
     edge: key(EDGES),
     stats: one((Object.keys(STATS) as Design["stats"][]).filter((s) => s !== "none")),
     align: one(["left", "center"] as const),
+  };
+}
+
+/** The same for the box around their posts. The font for the body stays, because a whole post has to be read in it. */
+export function shuffledPost(post: PostLook, owned: ReadonlySet<string>, rankOrder: number, random: () => number = Math.random): PostLook {
+  const one = <T>(list: readonly T[]) => list[Math.floor(random() * list.length)];
+  const key = <T extends object>(options: T) => one(Object.keys(options) as (keyof T & string)[]);
+  return {
+    ...post,
+    mode: "own",
+    ...colorsOf(one(PALETTES)),
+    fill: key(FILLS),
+    texture: random() < 0.5 ? "none" : (one(PIECES.filter((p) => p.part === "texture" && mayWear(p, owned, rankOrder))).key as TextureKey),
+    ring: key(RINGS),
+    ringWidth: key(RING_WIDTHS),
+    corners: key(CORNERS),
+    headFont: one(FONTS.filter((f) => mayUse(f, owned))).key,
+    headColor: random() < 0.5,
   };
 }

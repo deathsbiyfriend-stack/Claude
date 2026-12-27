@@ -1,4 +1,6 @@
 "use client";
+import { Palette } from "lucide-react";
+import Link from "@/components/link";
 import { Portrait, UserAvatar } from "../avatar";
 import { useViewer } from "../viewer-context";
 
@@ -30,5 +32,17 @@ export function SpeakerPicker({ speakers, value, onChange, allowSelf = true }: {
         )}
       </div>
     </fieldset>
+  );
+}
+
+/** To where the box around this character's writing is made. What is being written is saved, so it is safe to go. */
+export function PostLookLink({ speaker }: { speaker?: Speaker }) {
+  if (!speaker) return null;
+  return (
+    <p className="-mt-1">
+      <Link href={`/characters/${speaker.id}/card?for=posts`} className="inline-flex min-h-8 items-center gap-1.5 text-sm text-muted-foreground underline underline-offset-3 hover:text-foreground">
+        <Palette className="size-4 shrink-0" aria-hidden /> Change how {speaker.alias || speaker.name}&rsquo;s posts look
+      </Link>
+    </p>
   );
 }

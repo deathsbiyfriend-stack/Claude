@@ -1,19 +1,21 @@
 import { z } from "zod";
 import { contrast, mix, nudge, READABLE } from "../accent";
 import { tidySong, youtubeVideo } from "../youtube";
-import { keysOf, mayWear, PART_KEYS, pieceOf, type Piece } from "./catalog";
+import { fontOf, mayUse, type FontKey } from "../fonts";
+import { keysOf, mayWear, PART_KEYS, pieceOf, type Part, type Piece, type TextureKey } from "./catalog";
+import { CORNERS, FILLS, hex, pick, PLAIN_SHOT, shot, STRENGTHS } from "./fields";
 import { SHAPES, type Shape } from "./frames";
+import { DEFAULT_POST, postSchema, storedPost } from "./post-look";
+
+export { CORNERS, FILLS, STRENGTHS };
 
 /** Every choice on a card that costs nothing. What the shop, a rank or staff can add is in catalog.ts. */
 export const LAYOUTS = { classic: "Classic", poster: "Poster", banner: "Banner" } as const;
-export const FILLS = { solid: "Solid", fade: "Fade", diagonal: "Diagonal", glow: "Spotlight", split: "Split" } as const;
 export const FILTERS = { none: "As it is", vivid: "Vivid", faded: "Faded", mono: "Black and white", noir: "Noir", duotone: "Duotone", warm: "Warm", cold: "Cold", comic: "Comic print" } as const;
 export const LINES = { none: "None", thin: "Thin", medium: "Medium", thick: "Thick" } as const;
-export const STRENGTHS = { soft: "Soft", normal: "Normal", strong: "Strong" } as const;
 export const LETTERINGS = { masthead: "Masthead", wide: "Widescreen", story: "Storybook", comic: "Comic", future: "Future", monument: "Monument", typewriter: "Typewriter", marker: "Marker", gothic: "Gothic", horror: "Horror", pixel: "Pixel" } as const;
 export const EFFECTS = { plain: "Plain", color: "Coloured", gradient: "Gradient", outline: "Outline", comic: "Comic", glow: "Glow", shine: "Shine", chrome: "Chrome" } as const;
 export const ALIGNS = { left: "Left", center: "Centre" } as const;
-export const CORNERS = { square: "Square", soft: "Soft", round: "Round", cut: "Cut" } as const;
 export const EDGES = { none: "None", line: "Line", double: "Double", dashed: "Dashed", gradient: "Two colours", glow: "Glowing" } as const;
 export const NAMES = { alias: "Hero name", name: "Real name", both: "Both" } as const;
 export const STATS = { bars: "Bars", blocks: "Blocks", radar: "Web", numbers: "Numbers", none: "Hidden" } as const;
@@ -29,11 +31,7 @@ export const COLORS = {
 export type ColorKey = keyof typeof COLORS;
 export const LIMITS = { title: 40, status: 90, quote: 180, name: 24, alt: 200 } as const;
 
-const pick = <T extends Record<string, unknown>>(options: T) => z.enum(Object.keys(options) as [keyof T & string, ...(keyof T & string)[]]);
-const hex = z.string().trim().toLowerCase().regex(/^#[0-9a-f]{6}$/, "Colours look like #1a2b3c.");
 const words = (max: number, label: string) => z.string().trim().max(max, `${label} can be at most ${max} characters.`);
-const at = z.number().min(0).max(1);
-const shot = z.object({ picture: z.uuid().nullable(), x: at, y: at, zoom: z.number().min(1).max(4) });
 
 /** Checked again here because lib/schemas.ts would bring the whole character sheet into the browser with it. */
 const song = z
@@ -80,29 +78,45 @@ const shape = {
   crest: pick(CRESTS),
   showRank: z.boolean(),
   showTeam: z.boolean(),
+  /** The box around what they say. */
+  post: postSchema,
 };
 export const designSchema = z.object(shape);
 export type Design = z.infer<typeof designSchema>;
 
-const PLAIN_SHOT = { picture: null, x: 0.5, y: 0.3, zoom: 1 };
 export const DEFAULT_DESIGN: Design = {
   layout: "classic", accent: "#ffc629", accent2: "#2f6fe0", glow: "#5aa2ff", ink: "#eef2ff", paper: "#121d4b", paper2: "#0a1130", fill: "fade",
   portrait: PLAIN_SHOT, banner: PLAIN_SHOT, filter: "none", shape: "tall", frame: "square", line: "medium", aura: "none", auraStrength: "normal", hover: "lift",
   texture: "none", textureStrength: "normal", plate: "none", lettering: "masthead", effect: "plain", caps: false, align: "left", corners: "soft", edge: "none",
-  names: "alias", title: "", status: "", quote: "", song: "", stats: "bars", crest: "none", showRank: true, showTeam: true,
+  names: "alias", title: "", status: "", quote: "", song: "", stats: "bars", crest: "none", showRank: true, showTeam: true, post: DEFAULT_POST,
 };
 
 /** What a card looks like before anybody has designed it. Their team's colour shows through. */
 export const startingDesign = (teamColor?: string | null): Design => (teamColor && hex.safeParse(teamColor).success ? { ...DEFAULT_DESIGN, accent: teamColor.toLowerCase(), accent2: mix(teamColor, "#ffffff", 0.45), glow: teamColor.toLowerCase(), paper: mix("#121d4b", teamColor, 0.14), paper2: mix("#0a1130", teamColor, 0.08) } : DEFAULT_DESIGN);
 
 /** Stored as plain JSON. Anything missing, or since removed, falls back on its own, and the rest is kept. */
-const stored = z.object(Object.fromEntries(Object.entries(shape).map(([key, schema]) => [key, (schema as z.ZodType).catch(DEFAULT_DESIGN[key as keyof Design])])));
+const stored = z.object(Object.fromEntries(Object.entries(shape).map(([key, schema]) => [key, key === "post" ? storedPost : (schema as z.ZodType).catch(DEFAULT_DESIGN[key as keyof Design])])));
 export const readDesign = (value: unknown): Design => stored.parse(value && typeof value === "object" && !Array.isArray(value) ? value : {}) as Design;
 
-/** The pieces this design uses. */
-export const wearing = (d: Design): Piece[] => PART_KEYS.flatMap((part) => pieceOf(part, d[part]) ?? []);
+/** The pieces this design uses, the texture behind their posts among them. */
+export const wearing = (d: Design): Piece[] => {
+  const worn = PART_KEYS.map((part) => pieceOf(part, d[part]));
+  if (d.post.mode === "own") worn.push(pieceOf("texture", d.post.texture));
+  return [...new Set(worn.filter((p) => p !== undefined))];
+};
 /** Those among them this player does not have. */
 export const notYours = (d: Design, owned: ReadonlySet<string>, rankOrder: number) => wearing(d).filter((p) => !mayWear(p, owned, rankOrder));
+
+/** The same design without anything this player does not have. Each piece goes back to what was there before, or to the free one. */
+export function withoutBorrowed(d: Design, before: Design, owned: ReadonlySet<string>, rankOrder: number): Design {
+  const piece = (part: Part, now: string, then: string) => [now, then].find((key) => mayWear(pieceOf(part, key)!, owned, rankOrder)) ?? keysOf(part)[0];
+  const font = (now: FontKey, then: FontKey, free: FontKey) => [now, then].find((key) => mayUse(fontOf(key)!, owned)) ?? free;
+  return {
+    ...d,
+    ...Object.fromEntries(PART_KEYS.map((part) => [part, piece(part, d[part], before[part])])),
+    post: { ...d.post, texture: piece("texture", d.post.texture, before.post.texture) as TextureKey, font: font(d.post.font, before.post.font, DEFAULT_POST.font), headFont: font(d.post.headFont, before.post.headFont, DEFAULT_POST.headFont) },
+  };
+}
 
 // ---- Colour
 

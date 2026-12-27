@@ -1,4 +1,5 @@
 import { db } from "./db";
+import { DRAFT_DAYS } from "./draft-sync";
 import { notify, notifyMods, queueChanged, threadChanged } from "./notify";
 import { RULES } from "./rules";
 
@@ -60,6 +61,7 @@ export async function runJobs() {
   await db.accountToken.deleteMany({ where: { expiresAt: { lt: new Date() } } });
   const [locked, flagged] = [await lockQuietThreads(), await flagStaleReviews()];
   await expireWanted();
+  await db.draft.deleteMany({ where: { savedAt: { lt: new Date(Date.now() - DRAFT_DAYS * DAY) } } });
   if (locked || flagged) console.log(`Jobs: locked ${locked} quiet threads, flagged ${flagged} overdue posts.`);
   return { locked, flagged };
 }

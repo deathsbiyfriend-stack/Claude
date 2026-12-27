@@ -22,6 +22,7 @@ import { AnimatedNumber } from "../animated-number";
 import { Portrait } from "../avatar";
 import { toLoadout } from "../cosmetics";
 import { Field, FormError } from "../field";
+import { DraftNote, OtherVersion } from "../forum/draft-note";
 import { ImageUpload } from "../image-upload";
 import { RankBadge } from "../rank-badge";
 import { useRanks } from "../ranks-context";
@@ -29,6 +30,7 @@ import { StatPanels } from "../stat-panels";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { Textarea } from "../ui/textarea";
+import { useDraft, type DraftKind } from "../use-draft";
 import { LoadoutEditor, type Wearable } from "./loadout";
 import { KindPicker, whyNot } from "./kind-picker";
 import { AttackFields, selectClass, SourceNames, WeaknessStep } from "./power-fields";
@@ -52,39 +54,48 @@ const BUILDS: { name: string; shape: StatBlock }[] = [
   { name: "Martial artist", shape: { strength: 13, speed: 20, intelligence: 13, durability: 14, energy: 6, combat: 33 } },
 ];
 
-const DRAFT_KEY = "draft:character";
+/** A new sheet is a lot of typing, so it is kept like any other writing. Changes to a finished sheet start from the sheet instead. */
+const sheetKind = (wanted: string): DraftKind<CharacterDraft> => {
+  const read = (found: Record<string, unknown>): CharacterDraft => ({ ...EMPTY_CHARACTER, ...found, abilities: (Array.isArray(found.abilities) ? found.abilities : []).map((a: object) => ({ damageType: null, extra: null, origin: "innate", sources: [], ...a })) }) as unknown as CharacterDraft;
+  return {
+    blank: wanted ? { ...EMPTY_CHARACTER, kind: "CANON", name: wanted } : EMPTY_CHARACTER,
+    worth: (d) => Boolean(d.name || d.alias || d.backstory),
+    read,
+    fromText: (text) => {
+      try {
+        return read(JSON.parse(text));
+      } catch {
+        return EMPTY_CHARACTER;
+      }
+    },
+  };
+};
 
 export function CharacterForm({ characterId, defaults, wanted = "", pointCap, owned, factions, allowed, holdsPlace = false }: { characterId?: string; defaults: CharacterDraft; /** Somebody from the wanted list, to start a new sheet with. */ wanted?: string; pointCap: number; owned: Wearable[]; factions: { id: string; name: string; motto: string }[]; allowed: Allowance; /** Whether this character already has their slot or token, so sending them in again takes nothing. */ holdsPlace?: boolean }) {
   const router = useRouter();
   const [step, setStep] = useState(0);
   const [reached, setReached] = useState(characterId ? STEPS.length - 1 : 0);
   const [serverError, setServerError] = useState<string | null>(null);
-  // A draft of somebody else, found when they came here to play one from the wanted list.
-  const [unfinished, setUnfinished] = useState<string | null>(null);
+  const [sheet] = useState(() => sheetKind(wanted));
+  const draft = useDraft(characterId ? null : "character", sheet);
+  const { keeper } = draft;
   const top = useRef<HTMLDivElement>(null);
-  const form = useForm<CharacterInput, unknown, Output>({ resolver: zodResolver(characterSchema), defaultValues: defaults, mode: "onTouched" });
+  const form = useForm<CharacterInput, unknown, Output>({ resolver: zodResolver(characterSchema), defaultValues: characterId ? defaults : sheet.blank, mode: "onTouched" });
   const { register, control, handleSubmit, trigger, setValue, setError, reset, getValues, formState } = form;
   const { errors, isSubmitting } = formState;
 
-  // A new sheet is a lot of typing, so it survives a closed tab. Edits start from the saved sheet instead.
   useEffect(() => {
     if (characterId) return;
-    let saved: CharacterDraft | null = null;
-    try {
-      const found = JSON.parse(localStorage.getItem(DRAFT_KEY) ?? "null");
-      if (typeof found?.name === "string") saved = { ...EMPTY_CHARACTER, ...found, abilities: (found.abilities ?? []).map((a: object) => ({ damageType: null, extra: null, origin: "innate", sources: [], ...a })) };
-    } catch {}
-    const started = saved && (saved.name || saved.alias || saved.backstory);
-    if (saved && (started || !wanted)) reset(saved);
-    else if (wanted) reset({ ...EMPTY_CHARACTER, kind: "CANON", name: wanted });
-    if (wanted && started && ![saved!.name, saved!.alias].some((name) => name && nameKey(name) === nameKey(wanted))) queueMicrotask(() => setUnfinished(saved!.alias || saved!.name || "somebody"));
-    const subscription = form.watch((value) => {
-      try {
-        localStorage.setItem(DRAFT_KEY, JSON.stringify(value));
-      } catch {}
-    });
+    const subscription = form.watch(() => keeper.set(getValues() as CharacterDraft));
     return () => subscription.unsubscribe();
-  }, [characterId, form, reset, wanted]);
+  }, [characterId, form, getValues, keeper]);
+  // The draft arrived, or they swapped to another one.
+  useEffect(() => {
+    if (draft.turn) reset(keeper.read().data);
+  }, [draft.turn, keeper, reset]);
+  // A draft of somebody else, found when they came here to play one from the wanted list.
+  const { name, alias } = draft.data;
+  const unfinished = wanted && draft.back && ![name, alias].some((n) => n && nameKey(n) === nameKey(wanted)) ? alias || name || "somebody" : null;
 
   const go = (next: number) => {
     setStep(next);
@@ -99,8 +110,7 @@ export function CharacterForm({ characterId, defaults, wanted = "", pointCap, ow
     async (value) => {
       setServerError(null);
       try {
-        const { id, tokenSpent } = await api<{ id: string; tokenSpent?: boolean }>(characterId ? `/api/characters/${characterId}` : "/api/characters", { method: characterId ? "PATCH" : "POST", json: value });
-        if (!characterId) localStorage.removeItem(DRAFT_KEY);
+        const { id, tokenSpent } = await keeper.send(() => api<{ id: string; tokenSpent?: boolean }>(characterId ? `/api/characters/${characterId}` : "/api/characters", { method: characterId ? "PATCH" : "POST", json: value }), keeper.read().data);
         toast.success(`${value.alias || value.name} is with the moderators`, { description: tokenSpent ? "One OC token spent. You will be told as soon as they have looked." : "You will be told as soon as they have looked." });
         router.push(`/characters/${id}`);
         router.refresh();
@@ -127,8 +137,7 @@ export function CharacterForm({ characterId, defaults, wanted = "", pointCap, ow
             type="button"
             variant="outline"
             onClick={() => {
-              reset({ ...EMPTY_CHARACTER, kind: "CANON", name: wanted });
-              setUnfinished(null);
+              keeper.startOver();
               setStep(0);
               setReached(0);
             }}
@@ -137,6 +146,7 @@ export function CharacterForm({ characterId, defaults, wanted = "", pointCap, ow
           </Button>
         </div>
       )}
+      <OtherVersion draft={draft} />
       <ol className="mb-8 grid grid-cols-3 gap-x-1 gap-y-2 sm:grid-cols-6">
         {STEPS.map((s, i) => {
           const broken = s.fields.some((f) => f in errors) || (i === 1 && overCap);
@@ -203,6 +213,9 @@ export function CharacterForm({ characterId, defaults, wanted = "", pointCap, ow
                 {isSubmitting ? "Sending" : "Send for review"}
               </Button>
             )}
+            <span className="flex items-center text-sm text-muted-foreground">
+              <DraftNote draft={draft} />
+            </span>
           </div>
         </div>
       </form>

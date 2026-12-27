@@ -18,5 +18,7 @@ describe("coins for writing", () => {
     expect(writtenLength(`[here](https://example.com/${"a".repeat(500)})`)).toBe(4);
     expect(writtenLength(`![${"a".repeat(300)}](/api/files/x.webp)`)).toBe(0);
     expect(writtenLength("*".repeat(500))).toBe(0);
+    expect(writtenLength("[center][size=huge][font=typewriter]He runs.[/font][/size][/center]")).toBe(8);
+    expect(writtenLength("[size=big][/size]".repeat(60))).toBe(0);
   });
 });

@@ -13,8 +13,8 @@ const SHELF = 12;
 const coins = (n: number) => count(n, "coin");
 
 async function shopPage(page: number, viewer: Viewer | null): Promise<Card> {
-  // Decorations only make sense when you can see them, so those stay on the website.
-  const stock = await db.shopItem.findMany({ where: { available: true, OR: [{ cosmeticType: null }, { cosmeticType: { not: "CARD" } }] }, orderBy: [{ type: "asc" }, { cosmeticType: "asc" }, { cost: "asc" }], select: { id: true, name: true, description: true, cost: true } });
+  // Decorations and fonts only make sense when you can see them, so those stay on the website.
+  const stock = await db.shopItem.findMany({ where: { available: true, OR: [{ cosmeticType: null }, { cosmeticType: { notIn: ["CARD", "FONT"] } }] }, orderBy: [{ type: "asc" }, { cosmeticType: "asc" }, { cost: "asc" }], select: { id: true, name: true, description: true, cost: true } });
   if (stock.length === 0) return { embeds: [embed("The shop is empty").setDescription("Even the 25th century has supply problems.")] };
   const { at: now, pages, items } = pageOf(stock, page, SHELF);
   const e = embed("The shop")
@@ -22,7 +22,7 @@ async function shopPage(page: number, viewer: Viewer | null): Promise<Card> {
     .setDescription(stack(items.map((i) => `**${plain(i.name)}**, ${coins(i.cost)}\n${clip(plain(i.description), 200)}`)));
   if (viewer) e.setFooter({ text: `You have ${coins(viewer.coins)}` });
   const menu = new StringSelectMenuBuilder().setCustomId("shop:look").setPlaceholder("Buy something").addOptions(items.map((i) => ({ label: clip(i.name, 100), description: coins(i.cost), value: i.id })));
-  return { embeds: [e], components: [row(menu), ...turner("shop", now, pages), row(link("/shop#cards", "See card decorations"))] };
+  return { embeds: [e], components: [row(menu), ...turner("shop", now, pages), row(link("/shop#cards", "See card decorations and fonts"))] };
 }
 
 /** Asks before any coins are spent. Everything needed to finish is in the button. */
@@ -47,7 +47,7 @@ export const economyPages: Pages = { shop: (_, page, viewer) => shopPage(page, v
 
 const wearable = (userId: string, q: string) =>
   db.inventory.findMany({ where: { userId, item: { cosmeticType: { in: ["OUTFIT", "EMBLEM", "WEAPON"] }, name: { contains: q, mode: "insensitive" } } }, include: { item: true }, orderBy: { item: { name: "asc" } }, take: 25 });
-const SLOT: Record<string, string> = { OUTFIT: "outfit", EMBLEM: "emblem", WEAPON: "weapon", BANNER: "banner", SCENE: "animated scene", CARD: "card decoration" };
+const SLOT: Record<string, string> = { OUTFIT: "outfit", EMBLEM: "emblem", WEAPON: "weapon", BANNER: "banner", SCENE: "animated scene", CARD: "card decoration", FONT: "font" };
 
 export const economy: Module = {
   commands: [

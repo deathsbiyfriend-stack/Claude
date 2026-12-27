@@ -52,7 +52,7 @@ export default async function ThreadPage({ params }: PageProps<"/threads/[id]">)
   const last = flat.filter((p) => p.mine).at(-1);
   const fighting = encounter?.status === "ACTIVE" ? encounter.fighters : [];
   const [cards, looks] = await Promise.all([
-    cardsFor([...new Set([...cast.map((p) => p.character!.id), ...(encounter?.fighters ?? []).map((f) => f.characterId)])], viewer, { threadId: thread.id, fighting: fighting.map((f) => f.characterId) }),
+    cardsFor([...new Set([...cast.map((p) => p.character!.id), ...speakers.map((s) => s.id), ...(encounter?.fighters ?? []).map((f) => f.characterId)])], viewer, { threadId: thread.id, fighting: fighting.map((f) => f.characterId) }),
     looksFor(speakers.map((s) => s.id), thread.id),
   ]);
   const live = Object.fromEntries(fighting.map(({ characterId, hp, maxHp, energy, maxEnergy, defending, statuses }): [string, CardLive] => [characterId, { hp, maxHp, energy, maxEnergy, defending, statuses }]));

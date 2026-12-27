@@ -15,6 +15,7 @@ import { RankInsignia } from "@/components/rank-badge";
 import { BannerButton } from "@/components/shop/banner-button";
 import { BuyButton } from "@/components/shop/buy-button";
 import { CustomBanner } from "@/components/shop/custom-banner";
+import { FontWindow } from "@/components/shop/font-window";
 import { ResistanceButton } from "@/components/shop/resistance-dialog";
 import { TrainingButton } from "@/components/shop/training-dialog";
 import { Wardrobe } from "@/components/shop/wardrobe";
@@ -27,6 +28,7 @@ import { allowance } from "@/lib/characters";
 import { db } from "@/lib/db";
 import { getRanks, MILESTONE_REPLIES, REWARDS } from "@/lib/economy";
 import { WRITING_PAY } from "@/lib/writing-coins";
+import { fontOf, FONTS, PAID_FONTS } from "@/lib/fonts";
 import { readResistances, readWeaknesses } from "@/lib/powers";
 import { RULES } from "@/lib/rules";
 import { isScene } from "@/lib/scenes";
@@ -58,6 +60,10 @@ export default async function ShopPage() {
     const { part, key } = (i.cosmeticType === "CARD" ? i.design : {}) as { part?: string; key?: string };
     const piece = PART_KEYS.find((p) => p === part);
     return piece && key && pieceOf(piece, key) ? [{ id: i.id, name: i.name, cost: i.cost, part: piece, key, owned: mine.has(i.id) }] : [];
+  });
+  const fonts = items.flatMap((i) => {
+    const font = i.cosmeticType === "FONT" ? fontOf((i.design as { font?: string }).font) : undefined;
+    return font ? [{ id: i.id, name: i.name, cost: i.cost, font: font.key, owned: mine.has(i.id) }] : [];
   });
   // The decorations are shown on their own strongest character, or on a stand-in for guests.
   const model = (characters[0] && (await cardsFor([characters[0].id], viewer))[characters[0].id]) || STAND_IN;
@@ -154,7 +160,7 @@ export default async function ShopPage() {
         <p className="mb-5 text-muted-foreground">Press anything to try it on. Once it is yours, any of your characters can wear it.</p>
         <Wardrobe
           coins={viewer?.coins ?? null}
-          items={items.flatMap((i) => (i.cosmeticType && i.cosmeticType !== "BANNER" && i.cosmeticType !== "SCENE" && i.cosmeticType !== "CARD" ? [{ id: i.id, name: i.name, type: i.cosmeticType, cost: i.cost, design: i.design as Record<string, string>, owned: mine.has(i.id) }] : []))}
+          items={items.flatMap((i) => (i.cosmeticType && i.cosmeticType !== "BANNER" && i.cosmeticType !== "SCENE" && i.cosmeticType !== "CARD" && i.cosmeticType !== "FONT" ? [{ id: i.id, name: i.name, type: i.cosmeticType, cost: i.cost, design: i.design as Record<string, string>, owned: mine.has(i.id) }] : []))}
         />
       </section>
 
@@ -167,6 +173,19 @@ export default async function ShopPage() {
             Every character has a card that goes next to what they post. The colours, lettering, name styles and plenty more are free. These are the extras, and once you own one, all of your characters can wear it.
           </p>
           <CardWindow items={pieces} view={model} design={model.design} coins={viewer?.coins ?? null} studio={characters[0] ? `/characters/${characters[0].id}/card` : null} />
+          {!viewer && <div className="mt-6">{signIn}</div>}
+        </section>
+      )}
+
+      {fonts.length > 0 && (
+        <section aria-labelledby="fonts" className="mt-16 scroll-mt-24">
+          <h2 id="fonts" className="text-3xl">
+            Fonts
+          </h2>
+          <p className="mb-5 max-w-3xl text-muted-foreground">
+            For a word, a line or everything one of your characters says. You start with {FONTS.length - PAID_FONTS.length} of them, under the font button wherever you write. These are the extras, and once you own one it is yours in every post.
+          </p>
+          <FontWindow items={fonts} coins={viewer?.coins ?? null} />
           {!viewer && <div className="mt-6">{signIn}</div>}
         </section>
       )}

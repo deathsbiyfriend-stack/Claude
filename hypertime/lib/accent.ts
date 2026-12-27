@@ -13,7 +13,7 @@ const rgb = (hex: string) => [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i
 const hex = (c: Rgb) => `#${c.map((v) => Math.round(v).toString(16).padStart(2, "0")).join("")}`;
 export const mix = (from: string, to: string, amount: number) => hex(rgb(from).map((v, i) => v + (rgb(to)[i] - v) * amount) as Rgb);
 
-function luminance(color: string) {
+export function luminance(color: string) {
   const [r, g, b] = rgb(color).map((v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4));
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }

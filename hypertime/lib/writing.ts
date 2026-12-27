@@ -40,6 +40,53 @@ function doubled(text: string, start: number, end: number, open: string) {
   return run(start - 1, -1) === 2 && run(end, 1) === 2;
 }
 
+/**
+ * Colour, size and font: marks that carry a value. Picking another value replaces the one that is there,
+ * and no value takes the mark off, so nobody ends up with sizes inside sizes.
+ */
+export function dress(text: string, start: number, end: number, kind: "color" | "size" | "font", value: string | null): Edit {
+  const close = `[/${kind}]`;
+  const before = text.slice(0, start).match(new RegExp(`\\[${kind}=[^\\]\\n]*\\]$`, "i"))?.[0];
+  const open = value === null ? "" : `[${kind}=${value}]`;
+  // The words between a pair of marks are selected, so change the pair.
+  if (before && text.slice(end, end + close.length).toLowerCase() === close) {
+    const from = start - before.length;
+    return { from, to: end + close.length, insert: open + text.slice(start, end) + (open && close), select: [from + open.length, from + open.length + end - start] };
+  }
+  const chosen = text.slice(start, end);
+  const inside = [...chosen.matchAll(new RegExp(`\\[${kind}=[^\\]\\n]*\\]`, "gi"))].length;
+  const ends = chosen.toLowerCase().split(close).length - 1;
+  if (inside === 0 || inside !== ends) return open ? wrap(text, start, end, open, close) : { from: start, to: end, insert: chosen, select: [start, end] };
+  const bare = chosen.replace(new RegExp(`\\[${kind}=[^\\]\\n]*\\]|\\[/${kind}\\]`, "gi"), "");
+  if (!open) return { from: start, to: end, insert: bare, select: [start, start + bare.length] };
+  const again = wrap(text.slice(0, start) + bare + text.slice(end), start, start + bare.length, open, close);
+  return { ...again, to: again.to + chosen.length - bare.length };
+}
+
+const SIDE = /\[\/?(?:left|center|centre|right|justify)\]/gi;
+/** Moves whole lines to one side, whatever part of them is selected. Asking for the side they are on already puts them back. */
+export function align(text: string, start: number, end: number, side: "left" | "center" | "right" | "justify"): Edit {
+  const from = text.lastIndexOf("\n", start - 1) + 1;
+  const next = text.indexOf("\n", end);
+  const to = next < 0 ? text.length : next;
+  const lines = text.slice(from, to).split("\n");
+  const [open, close] = [`[${side}]`, `[/${side}]`];
+  const full = lines.filter((l) => l.trim());
+  const moved = lines.some((l) => l.search(SIDE) >= 0);
+  // Back to the left is how a line starts out, so taking the mark off is enough.
+  const off = (full.length > 0 && full.every((l) => l.toLowerCase().includes(open))) || (side === "left" && moved);
+  const insert = lines
+    .map((line) => {
+      const bare = line.replace(SIDE, "");
+      if (off || (!bare.trim() && lines.length > 1)) return bare;
+      const lead = bare.match(LEAD)![0];
+      return lead + open + bare.slice(lead.length).trimEnd() + close;
+    })
+    .join("\n");
+  const at = from + insert.length - (off ? 0 : close.length);
+  return { from, to, insert, select: lines.length === 1 ? [at, at] : [from, from + insert.length] };
+}
+
 /** Starts every line of the selection with `mark`, or removes it if they all have it. */
 export function prefix(text: string, start: number, end: number, mark: string): Edit {
   const from = text.lastIndexOf("\n", start - 1) + 1;

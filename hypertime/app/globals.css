@@ -77,6 +77,8 @@
   --good: #0b6e39;
   --mannequin: #a9b8e0;
   --mannequin-suit: #6f83bd;
+  --ink-low: 0;
+  --ink-high: 0.54;
 }
 
 /* Night edition: navy, the default. */
@@ -110,6 +112,8 @@
   --good: #58dc93;
   --mannequin: #6d80c4;
   --mannequin-suit: #34458c;
+  --ink-low: 0.7;
+  --ink-high: 1;
 }
 
 /* Range inputs. Browsers pick their own track colour from accent-color, so draw it instead. */
@@ -288,9 +292,10 @@
 
   /* Story text. Longer lines and a book face, because threads are read, not scanned. */
   .story {
-    @apply font-prose;
-    font-size: 1.0625rem;
-    line-height: 1.72;
+    font-family: var(--story-font, "Literata Variable", Georgia, serif);
+    font-size: calc(1.0625rem * var(--story-scale, 1));
+    line-height: var(--story-leading, 1.72);
+    text-align: var(--story-side, start);
     max-width: 68ch;
     overflow-wrap: anywhere;
   }
@@ -298,15 +303,17 @@
     margin-top: 1em;
   }
   .story :is(h1, h2, h3, h4, h5, h6) {
-    @apply font-sans;
-    font-weight: 750;
+    font-family: var(--head-font, "Archivo Variable", system-ui, sans-serif);
+    font-weight: var(--head-weight, 750);
+    color: var(--head-color, inherit);
+    --face: var(--head-scale, 1);
     font-stretch: 84%;
     line-height: 1.2;
     margin-top: 1.7em;
   }
-  .story h1, .story h2 { font-size: 1.5rem; }
-  .story h3 { font-size: 1.22rem; }
-  .story :is(h4, h5, h6) { font-size: 1.05rem; }
+  .story h1, .story h2 { font-size: calc(1.5rem * var(--head-scale, 1)); }
+  .story h3 { font-size: calc(1.22rem * var(--head-scale, 1)); }
+  .story :is(h4, h5, h6) { font-size: calc(1.05rem * var(--head-scale, 1)); }
   .story > :first-child { margin-top: 0; }
   .story a { @apply text-link; text-decoration: underline; text-underline-offset: 3px; }
   .story :is(ul, ol) { padding-left: 1.4em; }
@@ -326,12 +333,20 @@
   .story :is(th, td) { padding: 0.35em 0.8em 0.35em 0; text-align: left; border-bottom: 1px solid var(--border); }
   .story img { height: auto; max-width: 100%; border-radius: 3px; @apply bg-muted; }
   .underlined { text-decoration: underline; text-underline-offset: 3px; }
-  /* A colour someone picked. Its lightness is moved just enough to stay readable on this theme's background. */
+  /* A colour someone picked. Its lightness is moved just enough to stay readable on whatever is behind it. */
   .ink { color: var(--ink); }
   @supports (color: oklch(from red l c h)) {
-    .ink { color: oklch(from var(--ink) min(l, 0.54) c h); }
-    .dark .ink { color: oklch(from var(--ink) max(l, 0.7) c h); }
+    .ink { color: oklch(from var(--ink) clamp(var(--ink-low), l, var(--ink-high)) c h); }
   }
+  /* Where a line sits, and fonts that have no bold of their own. */
+  .story .own-line { display: block; }
+  .story .to-left { text-align: left; }
+  .story .to-center { text-align: center; }
+  .story .to-right { text-align: right; }
+  .story .to-justify { text-align: justify; hyphens: auto; }
+  .story .to-center img { margin-inline: auto; }
+  .story .to-right img { margin-inline-start: auto; }
+  .story :is(h1, h2, h3, h4, h5, h6) .one-weight { font-weight: 400; }
   .story.compact { font-size: 0.97rem; line-height: 1.6; }
 }
 

@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { applyEdit, block, prefix, wrap } from "./writing";
+import { align, applyEdit, block, dress, prefix, wrap, type Edit } from "./writing";
+
+/** Runs an edit on text where "|" marks both ends of the selection, and shows the result the same way. */
+const press = (marked: string, make: (text: string, start: number, end: number) => Edit) => {
+  const [a, b, c] = marked.split("|");
+  const e = make(a + b + c, a.length, a.length + b.length);
+  const out = applyEdit(a + b + c, e);
+  return `${out.slice(0, e.select[0])}|${out.slice(...e.select)}|${out.slice(e.select[1])}`;
+};
 
 const on = (text: string, chosen: string) => [text.indexOf(chosen), text.indexOf(chosen) + chosen.length] as const;
 const wrapped = (text: string, chosen: string, open: string, close: string) => applyEdit(text, wrap(text, ...on(text, chosen), open, close));
@@ -44,4 +52,37 @@ describe("block", () => {
     expect(applyEdit("a\nb", block("a\nb", 1, "X"))).toBe("a\n\nX\n\nb");
     expect(applyEdit("", block("", 0, "X"))).toBe("X\n\n");
   });
+});
+
+describe("size, font and colour", () => {
+  const dressed = (text: string, kind: "size" | "font" | "color", value: string | null) => press(text, (t, s, e) => dress(t, s, e, kind, value));
+  it("wraps what is selected, and swaps the mark when another is picked", () => {
+    expect(dressed("a |bam| c", "size", "huge")).toBe("a [size=huge]|bam|[/size] c");
+    expect(dressed("a [size=huge]|bam|[/size] c", "size", "big")).toBe("a [size=big]|bam|[/size] c");
+    expect(dressed("a [size=huge]|bam|[/size] c", "size", null)).toBe("a |bam| c");
+  });
+  it("replaces marks inside the selection too", () => {
+    expect(dressed("|[font=horror]a[/font] b|", "font", "marker")).toBe("[font=marker]|a b|[/font]");
+    expect(dressed("|[font=horror]a[/font] b|", "font", null)).toBe("|a b|");
+  });
+  it("leaves the other kinds alone", () => {
+    expect(dressed("[color=#ff0000]|a|[/color]", "size", "big")).toBe("[color=#ff0000][size=big]|a|[/size][/color]");
+  });
+  it("takes nothing off when there is nothing to take off", () => expect(dressed("a |b| c", "font", null)).toBe("a |b| c"));
+});
+
+describe("alignment", () => {
+  const moved = (text: string, side: "left" | "center" | "right") => press(text, (t, s, e) => align(t, s, e, side));
+  it("moves the whole line, wherever the cursor is", () => {
+    expect(moved("one\ntw||o\nthree", "center")).toBe("one\n[center]two||[/center]\nthree");
+    expect(moved("## KENT| FARM|", "center")).toBe("## [center]KENT FARM||[/center]");
+  });
+  it("changes sides, and puts a line back", () => {
+    expect(moved("[center]a||[/center]", "right")).toBe("[right]a||[/right]");
+    expect(moved("[center]a||[/center]", "center")).toBe("a||");
+    expect(moved("[center]a||[/center]", "left")).toBe("a||");
+    expect(moved("a||", "left")).toBe("[left]a||[/left]");
+  });
+  it("moves every line that has words on it", () => expect(moved("|a\n\nb|", "center")).toBe("|[center]a[/center]\n\n[center]b[/center]|"));
+  it("starts a new line in the right place", () => expect(moved("a\n\n||", "center")).toBe("a\n\n[center]||[/center]"));
 });

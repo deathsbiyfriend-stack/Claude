@@ -6,19 +6,30 @@ import { toast } from "sonner";
 import type { LookChoices } from "@/lib/cards/cards";
 import { api, useRequest } from "@/lib/client";
 import { Button } from "../ui/button";
-import { useDraft } from "../use-draft";
+import { useDraft, type DraftKind } from "../use-draft";
 import { FormError } from "../field";
 import { LookPicker } from "./look-picker";
-import { SpeakerPicker, type Speaker } from "./speaker-picker";
+import { PostLookLink, SpeakerPicker, type Speaker } from "./speaker-picker";
 import { useThread } from "./thread-context";
 import { WritingBox } from "./writing-box";
+
+type Reply = { text: string; speaker: string | null };
+/** Who is speaking is kept too, because sending it as the wrong character is an easy mistake on another device. */
+const kindFor = (speakers: Speaker[], first: string | null): DraftKind<Reply> => ({
+  blank: { text: "", speaker: first },
+  worth: (d) => d.text.trim() !== "",
+  read: (stored) => ({ text: typeof stored.text === "string" ? stored.text : "", speaker: stored.speaker === null || speakers.some((s) => s.id === stored.speaker) ? (stored.speaker as string | null) : first }),
+  fromText: (text) => ({ text, speaker: first }),
+});
 
 export function ReplyBox({ threadId, speakers, looks, defaultSpeaker }: { threadId: string; speakers: Speaker[]; looks: LookChoices; defaultSpeaker: string | null }) {
   const router = useRouter();
   const { replyTo, clearReply } = useThread();
   const { run, pending, error } = useRequest();
-  const [speaker, setSpeaker] = useState<string | null>(defaultSpeaker);
-  const [text, setText, clear] = useDraft(`thread:${threadId}`);
+  const [kind] = useState(() => kindFor(speakers, defaultSpeaker));
+  const draft = useDraft(`thread:${threadId}`, kind);
+  const { keeper } = draft;
+  const { text, speaker } = draft.data;
 
   return (
     <form
@@ -27,8 +38,7 @@ export function ReplyBox({ threadId, speakers, looks, defaultSpeaker }: { thread
       onSubmit={(e) => {
         e.preventDefault();
         void run(async () => {
-          const { status } = await api<{ status: string }>("/api/posts", { json: { threadId, content: text, characterId: speaker, parentId: replyTo?.id ?? null } });
-          clear();
+          const { status } = await keeper.send(() => api<{ status: string }>("/api/posts", { json: { threadId, content: text, characterId: speaker, parentId: replyTo?.id ?? null } }), { text: "", speaker });
           clearReply();
           if (status === "PENDING") toast.success("Sent to the moderators", { description: "You can see your post now. Everyone else will once it is approved." });
           else toast.success("Posted");
@@ -36,8 +46,9 @@ export function ReplyBox({ threadId, speakers, looks, defaultSpeaker }: { thread
         });
       }}
     >
-      <SpeakerPicker speakers={speakers} value={speaker} onChange={setSpeaker} />
+      <SpeakerPicker speakers={speakers} value={speaker} onChange={(speaker) => keeper.set({ speaker })} />
       {speaker && looks[speaker] && <LookPicker key={speaker} threadId={threadId} characterId={speaker} {...looks[speaker]} />}
+      {speaker && <PostLookLink speaker={speakers.find((s) => s.id === speaker)} />}
       {replyTo && (
         <p className="flex items-center gap-2">
           Replying to <strong>{replyTo.name}</strong>
@@ -46,7 +57,7 @@ export function ReplyBox({ threadId, speakers, looks, defaultSpeaker }: { thread
           </Button>
         </p>
       )}
-      <WritingBox label={replyTo ? "Your reply" : "Add to the story"} value={text} onChange={setText} rows={9} earns />
+      <WritingBox label={replyTo ? "Your reply" : "Add to the story"} value={text} onChange={(text) => keeper.set({ text })} rows={9} earns draft={draft} as={speaker} />
       <FormError>{error}</FormError>
       <Button type="submit" size="lg" disabled={pending || !text.trim()}>
         {pending ? "Sending" : "Post"}
