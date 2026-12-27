@@ -5,6 +5,7 @@ import { ApiError } from "../api";
 import { pickStats } from "../attributes";
 import { db, type Tx } from "../db";
 import { PERK_ENDED, priceFor, tierInfo } from "../boosters/perks";
+import { lockPlayer } from "../boosters/purse";
 import { readSwitches, topTier } from "../boosters/state";
 import { getRanks, onSaleTo } from "../economy";
 import { visibleThreads } from "../forum";
@@ -161,6 +162,7 @@ async function assertAllowed(tx: Tx, viewer: Viewer, row: { id: string; stats: {
 /** Saves one look, or makes a new one when there is no id. Words, colours and pieces show at once: only new pictures are reviewed. */
 export async function saveLook(viewer: Viewer, characterId: string, lookId: string | null, input: LookInput): Promise<CardLookView> {
   return db.$transaction(async (tx) => {
+    await lockPlayer(tx, viewer.id);
     // One save at a time for each character, so two tabs cannot both make the main look.
     await tx.$queryRaw`SELECT 1 FROM characters WHERE id = ${characterId}::uuid FOR UPDATE`;
     const row = await tx.character.findFirst({ where: { id: characterId, userId: viewer.id, ...mine }, include: { stats: { select: { total: true } }, looks: true } });

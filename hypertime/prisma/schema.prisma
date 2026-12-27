@@ -117,6 +117,7 @@ model User {
   posts              Post[]
   announcements      Announcement[]
   inventory          Inventory[]
+  purchases          Purchase[]
   moderationActions  ModerationAction[]
   notifications      Notification[]
   transactions       CoinTransaction[]
@@ -219,6 +220,7 @@ model Character {
   looks       CardLook[]
   pictures    CardPicture[]
   threadLooks ThreadLook[]
+  purchases   Purchase[]
 
   @@index([userId])
   @@index([approved])
@@ -443,8 +445,11 @@ model Post {
   modCommentPublic Boolean          @default(false)
   // Set once moderators have been told this post is overdue, so they are told only once.
   staleNotifiedAt  DateTime?
-  // How many characters its author has been paid for, so an edit only pays for what it adds.
+  // The longest this has been while approved, and what that length was worth to its author. An edit only pays for what it adds.
   paidLength       Int              @default(0)
+  paidFor          Int              @default(0)
+  // How many of those coins its author has right now. Fewer after they shorten it, none while it is sent back.
+  paidCoins        Int              @default(0)
   editedAt         DateTime?
   createdAt        DateTime         @default(now())
   updatedAt        DateTime         @updatedAt
@@ -604,6 +609,7 @@ model ShopItem {
 
   inventory Inventory[]
   equipped  CharacterCosmetic[]
+  purchases Purchase[]
 
   @@map("shop_items")
 }
@@ -625,6 +631,37 @@ model Inventory {
   @@unique([userId, itemId])
   @@index([itemId])
   @@map("inventory")
+}
+
+/// One thing bought with coins, and what came back if it was returned. The rules are in lib/refunds.ts.
+model Purchase {
+  id          String    @id @default(uuid(7)) @db.Uuid
+  userId      String    @db.Uuid
+  itemId      String?   @db.Uuid
+  // Who it was for, when it made one character stronger.
+  characterId String?   @db.Uuid
+  // What it was called on that day.
+  name        String
+  type        ItemType
+  cost        Int
+  // How many of those coins came with a boost. They go back the same way, so they still cannot buy strength.
+  boostCoins  Int       @default(0)
+  // What it changed on the character, so that it can be undone. See Undo in lib/refunds.ts.
+  undo        Json?
+  createdAt   DateTime  @default(now())
+  // Until then everything comes back, and after that only a part.
+  fullUntil   DateTime
+  refundedAt  DateTime?
+  refund      Int       @default(0)
+
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  item      ShopItem?  @relation(fields: [itemId], references: [id], onDelete: SetNull)
+  character Character? @relation(fields: [characterId], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt])
+  @@index([itemId])
+  @@index([characterId])
+  @@map("purchases")
 }
 
 model CoinTransaction {

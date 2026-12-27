@@ -22,7 +22,7 @@ import { Wardrobe } from "@/components/shop/wardrobe";
 import { Button } from "@/components/ui/button";
 import { pickStats } from "@/lib/attributes";
 import { priceFor } from "@/lib/boosters/perks";
-import { forStrength } from "@/lib/boosters/purse";
+import { forStrength, fromBoost } from "@/lib/boosters/purse";
 import { readSwitches, topTier } from "@/lib/boosters/state";
 import { cardsFor } from "@/lib/cards/cards";
 import { PART_KEYS, pieceOf } from "@/lib/cards/catalog";
@@ -34,6 +34,7 @@ import { WRITING_PAY } from "@/lib/writing-coins";
 import { fontOf, FONTS, PAID_FONTS } from "@/lib/fonts";
 import { priceAtRank } from "@/lib/pricing";
 import { readResistances, readWeaknesses } from "@/lib/powers";
+import { REFUNDS } from "@/lib/refunds";
 import { RULES } from "@/lib/rules";
 import { isScene } from "@/lib/scenes";
 import { getRank } from "@/lib/stats";
@@ -92,14 +93,30 @@ export default async function ShopPage() {
           viewer && (
             <p className="flex items-center gap-2.5 text-lg">
               <Coin className="size-8" />
-              <span className="num text-4xl font-extrabold">{viewer.coins}</span>
+              <span className="num text-4xl font-extrabold">{viewer.coins.toLocaleString("en-US")}</span>
               <span className="text-muted-foreground">coins</span>
             </p>
           )
         }
       >
-        Coins come from playing: {REWARDS.characterApproved} for an approved character, {REWARDS.postApproved} for each approved post and {WRITING_PAY.coins} more for every {WRITING_PAY.every} characters in it, and {REWARDS.threadMilestone} when a thread you started reaches {MILESTONE_REPLIES} replies.
+        Coins come from playing: {REWARDS.characterApproved} for an approved character, {REWARDS.postApproved} for each approved post and {WRITING_PAY.coins} more for every {WRITING_PAY.every} characters in it, and {REWARDS.threadMilestone} when a thread you started reaches {MILESTONE_REPLIES} replies.{" "}
+        {viewer ? (
+          <>
+            Changed your mind about something? For {REFUNDS.fullDays} days you get everything back, on{" "}
+            <Link className="inline-link" href={`/u/${viewer.username}#spending`}>
+              your profile
+            </Link>
+            .
+          </>
+        ) : (
+          `Changed your mind about something? For ${REFUNDS.fullDays} days you get everything back.`
+        )}
       </PageHeader>
+      {viewer && viewer.coins < 0 && (
+        <p className="mb-10 max-w-3xl rounded-md bg-card px-4 py-3">
+          You owe <strong className="num">{(-viewer.coins).toLocaleString("en-US")}</strong> coins, from posts that are gone or shorter now. What you earn next pays that off first, and then you can buy things again.
+        </p>
+      )}
 
       {(canonSlot || ocToken) && (
         <section aria-labelledby="characters" className="mb-16">
@@ -125,9 +142,9 @@ export default async function ShopPage() {
         <h2 id="power" className="mb-4 text-3xl">
           Power
         </h2>
-        {viewer && power < viewer.coins && (
+        {viewer && fromBoost(viewer) > 0 && power < viewer.coins && (
           <p className="-mt-2 mb-4 max-w-3xl text-muted-foreground">
-            <strong className="num text-foreground">{(viewer.coins - power).toLocaleString("en-US")}</strong> of your coins came with your boost. Those buy anything on this page except what makes a character stronger, so here you have <strong className="num text-foreground">{power.toLocaleString("en-US")}</strong>.
+            <strong className="num text-foreground">{fromBoost(viewer).toLocaleString("en-US")}</strong> of your coins came with your boost. Those buy anything on this page except what makes a character stronger, so here you have <strong className="num text-foreground">{Math.max(0, power).toLocaleString("en-US")}</strong>.
           </p>
         )}
         <ul className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">

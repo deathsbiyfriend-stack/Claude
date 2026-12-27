@@ -1,6 +1,6 @@
 import { ApiError } from "./api";
 import { priceFor } from "./boosters/perks";
-import { charge } from "./boosters/purse";
+import { charge, lockPlayer } from "./boosters/purse";
 import { pickStats, type AttributeKey, type StatBlock } from "./attributes";
 import { db, type Tx } from "./db";
 import { cannotResist, clash, readResistances, readWeaknesses, type DamageType, type Origin, type Resistance } from "./powers";
@@ -11,9 +11,10 @@ import { RULES } from "./rules";
 import type { Sheet } from "./sheet-diff";
 import { calculateTotal, getRank, raiseToTotal, rankUp, trainingProblem, type Rank } from "./stats";
 import { unlocksBetween } from "./unlocks";
-import { coinsForLength, writtenLength, WRITING_PAY } from "./writing-coins";
+import { fullUntil, type Undo } from "./refunds";
+import { REWARDS, worthNow, writtenLength } from "./writing-coins";
 
-export const REWARDS = { characterApproved: 100, postApproved: WRITING_PAY.post, threadMilestone: 50, moderationAction: 2 } as const;
+export { REWARDS };
 export const MILESTONE_REPLIES = 10;
 
 /**
@@ -27,26 +28,42 @@ export async function award(userId: string, amount: number, reason: string, dedu
     await tx.user.update({ where: { id: userId }, data: { coins: { increment: amount } } });
     return true;
   });
-  if (paid) getIO()?.to(rooms.user(userId)).emit("coins:changed");
+  if (paid) coinsChanged(userId);
   return paid;
 }
 
-/** Pays for the length of a post, once. An edit that makes it longer pays for the difference. Returns the coins paid. */
-export async function payForWriting(post: { id: string; authorId: string; content: string; paidLength: number }, title: string): Promise<number> {
-  const length = writtenLength(post.content);
-  const amount = coinsForLength(length) - coinsForLength(post.paidLength);
-  if (amount <= 0) return 0;
-  const paid = await db.$transaction(async (tx) => {
-    // Two approvals at the same moment both read the old length, and only one of them still finds it here.
-    const { count } = await tx.post.updateMany({ where: { id: post.id, paidLength: post.paidLength }, data: { paidLength: length } });
-    if (count === 0) return false;
-    await tx.coinTransaction.create({ data: { userId: post.authorId, amount, reason: `Wrote ${length.toLocaleString("en-US")} characters in "${title}"` } });
-    await tx.user.update({ where: { id: post.authorId }, data: { coins: { increment: amount } } });
-    return true;
+/** Takes back coins that something earned, once it is gone. The balance can go below zero: what they earn next fills that up first. */
+export async function takeBack(tx: Tx, userId: string, amount: number, reason: string) {
+  if (amount <= 0) return;
+  await tx.coinTransaction.create({ data: { userId, amount: -amount, reason } });
+  await tx.user.update({ where: { id: userId }, data: { coins: { decrement: amount } } });
+}
+export const coinsChanged = (userId: string) => void getIO()?.to(rooms.user(userId)).emit("coins:changed");
+
+/**
+ * Brings what a post has paid in line with what it says right now, and returns the difference. An approved post pays for
+ * all of it. One that is waiting never pays more than before, and one that was sent back holds its coins until it is approved.
+ */
+export async function settlePost(postId: string): Promise<number> {
+  const done = await db.$transaction(async (tx) => {
+    // An approval, an edit and a delete at the same moment take turns here, so none of them pays for what is already gone.
+    await tx.$queryRaw`SELECT 1 FROM posts WHERE id = ${postId}::uuid FOR UPDATE`;
+    const post = await tx.post.findUnique({ where: { id: postId }, select: { authorId: true, content: true, moderationStatus: true, paidLength: true, paidFor: true, paidCoins: true, thread: { select: { title: true } } } });
+    if (!post) return null;
+    const { authorId, paidLength, paidCoins, moderationStatus: status, thread: { title } } = post;
+    const length = writtenLength(post.content);
+    const worth = worthNow(post, length);
+    const due = status === "APPROVED" ? worth : status === "DENIED" ? 0 : Math.min(paidCoins, worth);
+    await tx.post.update({ where: { id: postId }, data: { paidCoins: due, ...(status === "APPROVED" && length > paidLength && { paidLength: length, paidFor: worth }) } });
+    if (due < paidCoins) await takeBack(tx, authorId, paidCoins - due, status === "DENIED" ? `Sent back for changes: a post in "${title}"` : `Shortened a post in "${title}"`);
+    if (due > paidCoins) await tx.coinTransaction.create({ data: { userId: authorId, amount: due - paidCoins, reason: `Wrote ${length.toLocaleString("en-US")} characters in "${title}"` } });
+    const first = status === "APPROVED" ? (await tx.coinTransaction.createMany({ data: [{ userId: authorId, amount: REWARDS.postApproved, reason: `Post approved in "${title}"`, dedupeKey: `post:${postId}:approved` }], skipDuplicates: true })).count * REWARDS.postApproved : 0;
+    const paid = first + Math.max(0, due - paidCoins);
+    if (paid > 0) await tx.user.update({ where: { id: authorId }, data: { coins: { increment: paid } } });
+    return { authorId, change: first + due - paidCoins };
   });
-  if (!paid) return 0;
-  getIO()?.to(rooms.user(post.authorId)).emit("coins:changed");
-  return amount;
+  if (done && done.change !== 0) coinsChanged(done.authorId);
+  return done?.change ?? 0;
 }
 
 export async function getRanks(tx: Tx | typeof db = db): Promise<Rank[]> {
@@ -86,6 +103,8 @@ export async function buyItem(userId: string, input: { itemId: string; character
     if ((item.design as { trophy?: boolean } | null)?.trophy) throw new ApiError(404, "Trophies are given out by staff. They are not for sale.");
     const { boosterTier } = await tx.user.findUniqueOrThrow({ where: { id: userId }, select: { boosterTier: true } });
     if (item.earlyUntil && item.earlyUntil > new Date() && boosterTier === 0) throw new ApiError(403, `${item.name} is for boosters until ${item.earlyUntil.toLocaleDateString("en-US", { month: "long", day: "numeric", timeZone: "UTC" })}, and for everybody after that.`);
+    // Two clicks at once take turns from here on, so nobody pays for the same thing twice.
+    await lockPlayer(tx, userId);
     if (item.type === "COSMETIC") {
       const owned = await tx.inventory.findUnique({ where: { userId_itemId: { userId, itemId: item.id } } });
       if (owned) throw new ApiError(409, `You already own ${item.name}.`);
@@ -100,11 +119,11 @@ export async function buyItem(userId: string, input: { itemId: string; character
       cost = priceAtRank(item.cost, getRank(stats.total, await getRanks(tx)).order);
     }
 
-    const coins = await charge(tx, userId, cost, item.type, item.name);
+    const { left: coins, boostCoins } = await charge(tx, userId, cost, item.type, item.name);
+    let undo: Undo | null = null;
     const half = item.type === "COSMETIC" && cost < item.cost;
     await tx.coinTransaction.create({ data: { userId, amount: -cost, reason: `Bought ${item.name}${half ? `, for half of ${item.cost} as a booster` : ""}` } });
     if (item.type === "CANON_SLOT") {
-      // Checked after paying, because that locked the player's row: two clicks at once now take turns.
       const held = await tx.inventory.aggregate({ where: { userId, item: { type: "CANON_SLOT" } }, _sum: { quantity: true } });
       if (RULES.canonFree + (held._sum.quantity ?? 0) >= RULES.canonMax) throw new ApiError(409, `You already have all ${RULES.canonMax} canon slots.`);
     }
@@ -116,13 +135,16 @@ export async function buyItem(userId: string, input: { itemId: string; character
       const held = readResistances(character.resistances);
       const problem = cannotResist(held, item.value);
       if (problem) throw new ApiError(409, `${character.name}: ${problem}.`);
-      if (item.value === 2) held[0] = { ...held[0], tier: "major" };
-      else {
+      if (item.value === 2) {
+        held[0] = { ...held[0], tier: "major" };
+        undo = { kind: "major" };
+      } else {
         if (!input.damageType) throw new ApiError(422, "Choose what they resist.");
         if (held.some((r) => r.type === input.damageType)) throw new ApiError(409, `${character.name} already resists that.`);
         const against = clash(readWeaknesses(character.weaknesses), input.damageType);
         if (against) throw new ApiError(409, against);
         held.push({ type: input.damageType, tier: "minor", origin: input.origin ?? "innate", from: "shop" });
+        undo = { kind: "resistance", type: input.damageType };
       }
       await tx.character.update({ where: { id: character.id }, data: { resistances: held } });
       resisted = { name: character.name, held };
@@ -133,6 +155,7 @@ export async function buyItem(userId: string, input: { itemId: string; character
       const problem = trainingProblem(character.name, stats.total, item.value, ranks);
       if (problem) throw new ApiError(409, `${problem}.`);
       const next = pickStats(stats);
+      undo = { kind: "stats", before: pickStats(stats), after: next };
       next[input.attribute] += item.value;
       const saved = await saveStats(tx, character.id, next, ranks);
       upgraded = { name: character.name, attribute: input.attribute, from: stats[input.attribute], to: next[input.attribute], rankBefore: stats.rank, rankAfter: saved.rank, unlocked: gained(stats, next, ranks) };
@@ -144,6 +167,7 @@ export async function buyItem(userId: string, input: { itemId: string; character
       });
     }
 
+    await tx.purchase.create({ data: { userId, itemId: item.id, characterId: undo ? input.characterId : null, name: item.name, type: item.type, cost, boostCoins, undo: undo ?? undefined, fullUntil: fullUntil(new Date()) } });
     return { coins, item: { id: item.id, name: item.name, type: item.type, card: item.cosmeticType === "CARD" }, upgraded, resisted };
   });
 }
@@ -157,7 +181,7 @@ const gained = (before: StatBlock, after: StatBlock, ranks: Rank[]) => unlocksBe
 export async function buyRank(userId: string, input: { itemId: string; characterId: string; to: string; price: number | null }) {
   return db.$transaction(async (tx) => {
     // Two taps at once take turns, so the second one sees the rank the first one bought.
-    await tx.$queryRaw`SELECT 1 FROM users WHERE id = ${userId}::uuid FOR UPDATE`;
+    await lockPlayer(tx, userId);
     const item = await tx.shopItem.findFirst({ where: { id: input.itemId, type: "RANK_UP" } });
     if (!item) throw new ApiError(404, "That item is not for sale.");
     const { character, stats } = await upgradeable(tx, userId, input.characterId);
@@ -167,6 +191,7 @@ export async function buyRank(userId: string, input: { itemId: string; character
     if (!up) throw new ApiError(409, `${character.name} already holds the highest rank.`);
     if (up.next.rankName !== input.to) throw new ApiError(409, `${character.name}’s rank has changed since you opened this page. Reload it and look again.`);
 
+    let paid: { cost: number; boostCoins: number } | null = null;
     if (input.price === null) {
       const { count } = await tx.inventory.updateMany({ where: { userId, itemId: item.id, quantity: { gte: 1 } }, data: { quantity: { decrement: 1 } } });
       if (count === 0) throw new ApiError(409, "You do not have a rank token.");
@@ -175,12 +200,13 @@ export async function buyRank(userId: string, input: { itemId: string; character
       if (!item.available) throw new ApiError(404, "That item is not for sale.");
       const cost = priceAtRank(item.cost, getRank(stats.total, ranks).order);
       if (cost !== input.price) throw new ApiError(409, `The price has changed to ${cost} coins. Reload the page and look again.`);
-      await charge(tx, userId, cost, item.type, `Raising ${character.name} to ${up.next.rankName}`);
+      paid = { cost, ...(await charge(tx, userId, cost, item.type, `Raising ${character.name} to ${up.next.rankName}`)) };
       await tx.coinTransaction.create({ data: { userId, amount: -cost, reason: `Raised ${character.name} to ${up.next.rankName}` } });
     }
 
     const after = raiseToTotal(before, up.target);
     await saveStats(tx, character.id, after, ranks);
+    if (paid) await tx.purchase.create({ data: { userId, itemId: item.id, characterId: character.id, name: `Raised to ${up.next.rankName}`, type: item.type, cost: paid.cost, boostCoins: paid.boostCoins, undo: { kind: "stats", before, after } satisfies Undo, fullUntil: fullUntil(new Date()) } });
     const { coins } = await tx.user.findUniqueOrThrow({ where: { id: userId }, select: { coins: true } });
     return { coins, character: { id: character.id, name: character.name }, before, after, rankBefore: stats.rank, rankAfter: up.next.rankName, unlocked: gained(before, after, ranks) };
   });

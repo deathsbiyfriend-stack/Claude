@@ -30,7 +30,9 @@ describe("the fonts", () => {
 
 /** A forum that is already running gets its stock from the migration, and a new one from the seed. */
 it("stocks the shop with exactly the fonts that have a price", () => {
-  const rows = read("prisma/migrations/20270102100200_font_stock/migration.sql").split("\n").filter((line) => line.includes("gen_random_uuid()"));
+  // 20270107100000_purchases changed one description, when refunds arrived.
+  const stock = read("prisma/migrations/20270102100200_font_stock/migration.sql").replace("Step right up. No refunds.", "Step right up. Everybody wins a prize.");
+  const rows = stock.split("\n").filter((line) => line.includes("gen_random_uuid()"));
   const quoted = (text: string) => `'${text.replaceAll("'", "''")}'`;
   expect(rows).toHaveLength(FONT_STOCK.length);
   for (const s of FONT_STOCK) expect(rows.find((r) => r.includes(quoted(s.sku))), s.sku).toContain(`${quoted(s.name)}, ${quoted(s.description)}, 'COSMETIC', 'FONT', ${s.cost}, '${JSON.stringify(s.design)}', true)`);

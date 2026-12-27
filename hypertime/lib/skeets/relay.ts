@@ -225,6 +225,14 @@ async function feed() {
   }
 }
 
+/** Somebody deleted their thread, so the message that pointed to it goes as well. deletePost() in lib/forum.ts leaves these behind. */
+async function goneThreads() {
+  for (const note of await db.discordPost.findMany({ where: { key: { startsWith: "gone:" } }, take: 20 })) {
+    await unpost(note);
+    await db.discordPost.deleteMany({ where: { key: note.key } });
+  }
+}
+
 const BUMP_REST = 3 * DAY;
 
 /** Puts an old thread back in front of people. Returns why not, or null when it worked. */
@@ -422,7 +430,7 @@ async function overdue() {
 
 const DID: Record<string, string> = {
   APPROVE: "approved", DENY: "sent back", RELEASE_COMMENT: "showed the comment on", HIDE_COMMENT: "hid the comment on", LOCK: "locked", UNLOCK: "unlocked", PIN: "pinned", UNPIN: "unpinned",
-  END_FIGHT: "called off the fight in", BAN: "banned", UNBAN: "lifted the ban on", RESET_LINK: "made a password link for", SET_STATS: "set the attributes of", UNRANK: "took the ranking place of", RANK: "gave a ranking place back to", REMOVE_BANNER: "removed the banner of", REJECT: "took back the approval of", REMOVE_WANTED: "took a wish off the wanted list for",
+  END_FIGHT: "called off the fight in", BAN: "banned", UNBAN: "lifted the ban on", RESET_LINK: "made a password link for", SET_STATS: "set the attributes of", UNRANK: "took the ranking place of", RANK: "gave a ranking place back to", REMOVE_BANNER: "removed the banner of", REMOVE_POST: "removed a post in", REMOVE_THREAD: "removed the thread", REJECT: "took back the approval of", REMOVE_WANTED: "took a wish off the wanted list for",
   DISCORD_CONFIG_SET: "chose the Discord", SWAP_WEAKNESS: "approved new weaknesses for", GRANT_IMMUNITY: "gave a first yes to an immunity for", CONFIRM_IMMUNITY: "confirmed an immunity for", DENY_IMMUNITY: "turned down an immunity for", END_IMMUNITY: "ended the immunity of", BOOSTER_ADJUST: "changed the booster perks of",
 };
 
@@ -579,7 +587,7 @@ export const health = { lastSweep: 0 };
 export async function sweep() {
   if (!guild() || !getSettings().since) return;
   if (!(await holdLease())) return void setTimeout(() => wake(0), 10_000).unref();
-  const jobs = { news, claims, wanted, immunities, feed, fights, review, overdue, log, hellos, boosters, messages, teamRooms, boosterPlaces, roles, boosterPosts, comingUp } as Record<string, () => Promise<void>>;
+  const jobs = { news, claims, wanted, immunities, feed, goneThreads, fights, review, overdue, log, hellos, boosters, messages, teamRooms, boosterPlaces, roles, boosterPosts, comingUp } as Record<string, () => Promise<void>>;
   if (Date.now() > hourly) {
     hourly = Date.now() + HOUR;
     Object.assign(jobs, { quietThreads, tidy });

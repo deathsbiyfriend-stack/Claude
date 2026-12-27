@@ -4,6 +4,7 @@ import { coinsForPost, WRITING_PAY } from "../writing-coins";
 import { GRACE_DAYS, tierInfo, WELCOME_COINS } from "../boosters/perks";
 import { readSwitches, topTier } from "../boosters/state";
 import { DAMAGE } from "../powers";
+import { REFUNDS } from "../refunds";
 import { RULES } from "../rules";
 import { siteUrl } from "../site-url";
 import { button, COLOR, embed, link, row, type Card } from "./cards";
@@ -107,7 +108,9 @@ Once you agree, start the thread on ${page("/boards", "the website")}. If it goe
 
 **Coins** come from playing: ${REWARDS.characterApproved} for an approved character, ${REWARDS.postApproved} for each approved post plus ${WRITING_PAY.coins} for every ${WRITING_PAY.every} characters in it, and ${REWARDS.threadMilestone} when a thread you started reaches ${MILESTONE_REPLIES} replies. A reply of 1,500 characters earns ${coinsForPost(1500)}.
 
-Spend them in \`/shop\`: rank your character up, train them, or make them look good. Each rank costs more than the last.`,
+Spend them in \`/shop\`: rank your character up, train them, or make them look good. Each rank costs more than the last. Changed your mind? Your profile on the website lists what you bought, and for ${REFUNDS.fullDays} days you get everything back.
+
+Coins stay with the writing. Delete a post, and what it earned goes back too.`,
     links: [["/rules#fights", "How the numbers work"], ["/shop", "Open the shop"]],
   },
   boosting: {

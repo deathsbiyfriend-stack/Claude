@@ -4,6 +4,7 @@ import { tierInfo } from "./boosters/perks";
 import { pickStats, type StatBlock } from "./attributes";
 import { toAbilitySpecs } from "./combat";
 import { db, type Tx } from "./db";
+import { lockPlayer } from "./boosters/purse";
 import { getRanks, saveStats } from "./economy";
 import { clash, powersOf, readResistances, weaknessKey, type Resistance } from "./powers";
 import { finishDraft } from "./drafts";
@@ -199,7 +200,7 @@ export type Allowance = Awaited<ReturnType<typeof allowance>>;
 /** Takes a canon slot, the free place for an original, or an OC token, or explains why not. Returns whether a token was spent. */
 async function claimKind(tx: Tx, userId: string, kind: CharacterKind, exceptId?: string): Promise<boolean> {
   // One at a time per player, so two tabs cannot share the last slot.
-  await tx.$queryRaw`SELECT 1 FROM users WHERE id = ${userId}::uuid FOR UPDATE`;
+  await lockPlayer(tx, userId);
   const { canon, slots, freeOriginals, lent } = await allowance(tx, userId, exceptId);
   if (kind === "CANON") {
     if (canon < slots || lent > 0) return false;
@@ -255,6 +256,8 @@ export async function createCharacter(viewer: Viewer, input: CharacterData) {
 /** Any edit to the sheet sends it back to review, so an approved character cannot drift. */
 export async function updateCharacter(viewer: Viewer, id: string, input: CharacterData) {
   await db.$transaction(async (tx) => {
+    // Returning a rank or training waits here, so the points cannot be both given back and kept.
+    await lockPlayer(tx, viewer.id);
     const current = await tx.character.findUnique({ where: { id }, include: { stats: true, immunities: { where: { status: { in: ["ASKED", "GRANTED", "ACTIVE"] } } }, combatants: { where: { encounter: { status: { in: ["ACTIVE", "CHALLENGED"] } } }, take: 1 } } });
     if (!current?.stats || current.userId !== viewer.id || current.droppedAt) throw new ApiError(404, "That character does not exist.");
     if (current.combatants.length > 0) throw new ApiError(409, `${current.name} is in a fight. Finish it before changing the sheet.`);
@@ -347,6 +350,7 @@ export async function setRanked(viewer: Viewer, id: string, ranked: boolean) {
 
 export async function equipCosmetic(viewer: Viewer, characterId: string, itemId: string, equipped: boolean) {
   return db.$transaction(async (tx) => {
+    await lockPlayer(tx, viewer.id);
     const character = await tx.character.findFirst({ where: { id: characterId, userId: viewer.id }, select: { id: true } });
     if (!character) throw new ApiError(404, "That character does not exist.");
     const [cosmetic] = await ownedCosmetics(tx, viewer.id, [itemId]);

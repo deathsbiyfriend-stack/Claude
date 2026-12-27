@@ -7,6 +7,7 @@ import { ATTRIBUTE_LIST } from "@/lib/attributes";
 import { db } from "@/lib/db";
 import { getRanks, MILESTONE_REPLIES, REWARDS } from "@/lib/economy";
 import { priceAtRank } from "@/lib/pricing";
+import { REFUNDS } from "@/lib/refunds";
 import { coinsForPost, WRITING_PAY } from "@/lib/writing-coins";
 import { DAMAGE, DAMAGE_KEYS, DRAWBACKS, EXTRA_KEYS, extraOf, WEAKNESS_KINDS, type WeaknessKind } from "@/lib/powers";
 import { GRACE_DAYS, tierInfo, WELCOME_COINS } from "@/lib/boosters/perks";
@@ -321,6 +322,12 @@ export default async function RulesPage() {
                 shop
               </Link>{" "}
               on ranks, training, canon slots, OC tokens, resistances, fight supplies, looks, card decorations, fonts, your own banner and animated scenes for your profile.
+            </p>
+            <p>
+              <strong>Returning things.</strong> Your profile lists everything you bought, and most of it can go back. For {REFUNDS.fullDays} days you get all your coins back, up to {REFUNDS.fullTimes} times in {REFUNDS.everyDays} days. After that you get half. What you used up stays used: a health pack from a fight, a token that became a character, or a rank that has been in a fight since.
+            </p>
+            <p>
+              <strong>Coins stay with the writing.</strong> If you delete a post, the coins it earned go back. If you make it shorter, the difference goes back, and if a moderator sends it back, its coins for writing wait until it is approved again. If you have spent them already, your balance goes below zero, and what you earn next pays that off first. The same goes for the {REWARDS.characterApproved} coins for a character you give up without a single post.
             </p>
             <p>
               The rest of how your profile looks is free: a colour, name effects, frames and patterns, all on the{" "}

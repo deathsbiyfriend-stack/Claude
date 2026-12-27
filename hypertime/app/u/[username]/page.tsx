@@ -17,6 +17,7 @@ import { Scene } from "@/components/profile/scene";
 import { ProfileSong } from "@/components/profile-song";
 import { RankBadge } from "@/components/rank-badge";
 import { BannerButton } from "@/components/shop/banner-button";
+import { Spending } from "@/components/shop/spending";
 import { StatStrip } from "@/components/stat-panels";
 import { TimeAgo } from "@/components/time-ago";
 import { Button } from "@/components/ui/button";
@@ -71,7 +72,8 @@ export default async function ProfilePage({ params }: PageProps<"/u/[username]">
               <dt className="text-sm text-muted-foreground">Coins</dt>
               <dd className="flex items-center gap-1.5 text-3xl leading-none font-extrabold">
                 <Coin className="size-6" />
-                <span className="num">{user.coins}</span>
+                {/* Somebody who owes coins does not have to show it to everyone. */}
+                <span className="num">{(user.insider ? user.coins : Math.max(0, user.coins)).toLocaleString("en-US")}</span>
               </dd>
             </div>
           </dl>
@@ -88,6 +90,12 @@ export default async function ProfilePage({ params }: PageProps<"/u/[username]">
           {isMod(viewer) && !user.mine && user.banner?.custom && <TakeDownBanner player={{ id: user.id, username: user.username }} />}
           {canBan && !user.ban && <BanButton player={{ id: user.id, username: user.username }} />}
         </ProfileHeading>
+
+        {user.mine && user.coins < 0 && (
+          <p className="mt-6 max-w-[62ch] rounded-md bg-card px-4 py-3">
+            You owe <strong className="num">{(-user.coins).toLocaleString("en-US")}</strong> coins, from posts that are gone or shorter now. What you earn next pays that off first.
+          </p>
+        )}
 
         {/* Only moderators get this far: nobody else is sent the ban. */}
         {user.ban ? (
@@ -185,6 +193,12 @@ export default async function ProfilePage({ params }: PageProps<"/u/[username]">
                 </ul>
               )}
             </section>
+            {user.bought && (
+              <section id="spending" className="scroll-mt-24">
+                <h2 className="mb-4 text-3xl">What you spent</h2>
+                <Spending {...user.bought} />
+              </section>
+            )}
           </div>
 
           <aside className="space-y-10">

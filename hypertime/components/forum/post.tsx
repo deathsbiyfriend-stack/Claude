@@ -76,9 +76,10 @@ export function Post({ post, now, locked, parentId, nested, lead }: { post: Thre
               </div>
             )}
             <PostTools
-              post={{ id: post.id, mine: post.mine, status: post.status, content: post.content, modComment: post.modComment, modCommentPublic: post.modCommentPublic, kind: post.kind }}
+              post={{ id: post.id, mine: post.mine, status: post.status, content: post.content, modComment: post.modComment, modCommentPublic: post.modCommentPublic, kind: post.kind, isOpening: post.isOpening }}
               replyId={parentId ?? post.id}
               speaker={speaker}
+              author={author.username}
               characterId={character?.id ?? null}
               locked={locked}
             />

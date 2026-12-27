@@ -2,6 +2,7 @@ import { activeBan } from "./ban-rules";
 import { placeOf, rosterSelect } from "./characters";
 import { db } from "./db";
 import { readStyle } from "./profile-style";
+import { spending } from "./purchases";
 import { isMod, type Viewer } from "./roles";
 
 /** The banner and the scene this player has up, if any. */
@@ -26,7 +27,7 @@ export async function getProfile(username: string, viewer: Viewer | null) {
   const mine = viewer?.id === user.id;
   const insider = mine || isMod(viewer);
 
-  const [characters, posts, worn, inventory, ledger, ban, bans] = await Promise.all([
+  const [characters, posts, worn, inventory, ledger, bought, ban, bans] = await Promise.all([
     db.character.findMany({
       where: { userId: user.id, droppedAt: null, ...(!insider && { approved: true }) },
       orderBy: [{ approved: "desc" }, { stats: { total: "desc" } }],
@@ -41,10 +42,11 @@ export async function getProfile(username: string, viewer: Viewer | null) {
     profileCosmetics(user.id),
     mine ? db.inventory.findMany({ where: { userId: user.id, quantity: { gt: 0 } }, include: { item: true }, orderBy: { item: { type: "asc" } } }) : [],
     mine ? db.coinTransaction.findMany({ where: { userId: user.id }, orderBy: { createdAt: "desc" }, take: 8 }) : [],
+    mine ? spending(user.id) : null,
     isMod(viewer) ? db.ban.findFirst({ where: { userId: user.id, ...activeBan() }, select: { until: true, reason: true, by: { select: { username: true } } } }) : null,
     isMod(viewer) ? db.ban.count({ where: { userId: user.id } }) : 0,
   ]);
 
   const placed = await Promise.all(characters.map(async (c) => ({ ...c, place: await placeOf(c) })));
-  return { ...user, style: readStyle(user.style), mine, insider, characters: placed, posts, ...worn, inventory, ledger, ban, pastBans: bans - (ban ? 1 : 0) };
+  return { ...user, style: readStyle(user.style), mine, insider, characters: placed, posts, ...worn, inventory, ledger, bought, ban, pastBans: bans - (ban ? 1 : 0) };
 }

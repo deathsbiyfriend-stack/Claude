@@ -190,8 +190,10 @@ async function toEngineAction(tx: Tx, userId: string, action: ResolveInput["acti
   const held = await tx.inventory.findUnique({ where: { userId_itemId: { userId, itemId: action.itemId } }, include: { item: true } });
   if (!held || held.quantity < 1 || held.item.type !== "CONSUMABLE") throw new ApiError(409, "You do not have that item.");
   // Inside the transaction: if the engine refuses the move, the item is not used up.
-  if (held.quantity === 1) await tx.inventory.delete({ where: { id: held.id } });
-  else await tx.inventory.update({ where: { id: held.id }, data: { quantity: { decrement: 1 } } });
+  // Checked again while taking it: it may be on its way back to the shop at this very moment.
+  const { count } = await tx.inventory.updateMany({ where: { id: held.id, quantity: { gte: 1 } }, data: { quantity: { decrement: 1 } } });
+  if (count === 0) throw new ApiError(409, "You do not have that item.");
+  await tx.inventory.deleteMany({ where: { id: held.id, quantity: { lte: 0 } } });
   return { type: "item", name: held.item.name, heal: held.item.value };
 }
 

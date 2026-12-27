@@ -38,7 +38,7 @@ const LIST = {
   arcade: { name: "Arcade", about: "Insert coin.", css: '"Press Start 2P", monospace', scale: 0.72, price: 100 },
   speedway: { name: "Speedway", about: "Wide, low and very fast.", css: "Audiowide, sans-serif", scale: 0.95, price: 100 },
   swanky: { name: "Silver age", about: "Martinis, jet packs, monsters.", css: '"Fontdiner Swanky", cursive', scale: 0.92, price: 100 },
-  carnival: { name: "Carnival", about: "Step right up. No refunds.", css: '"Jolly Lodger", serif', scale: 1.35, price: 120 },
+  carnival: { name: "Carnival", about: "Step right up. Everybody wins a prize.", css: '"Jolly Lodger", serif', scale: 1.35, price: 120 },
   tide: { name: "High tide", about: "Drifts a little, like everything down there.", css: '"Trade Winds", cursive', scale: 0.95, price: 120 },
   deco: { name: "Gotham deco", about: "Gold doors and a string quartet.", css: "Limelight, serif", price: 120 },
   royal: { name: "Royal court", about: "Your presence is requested.", css: '"Great Vibes", cursive', scale: 1.25, price: 120 },

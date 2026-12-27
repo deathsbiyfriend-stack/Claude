@@ -1,6 +1,6 @@
 import { ApiError } from "./api";
 import { db } from "./db";
-import { award, REWARDS } from "./economy";
+import { award, REWARDS, settlePost } from "./economy";
 import { onPostApproved } from "./forum";
 import { queueChanged, threadChanged } from "./notify";
 import { getIO, rooms } from "./realtime";
@@ -65,7 +65,10 @@ export async function review(viewer: Viewer, input: Review) {
     title = post.isOpening ? post.thread.title : `Your post in "${post.thread.title}"`;
     href = `/threads/${post.thread.id}#post-${post.id}`;
     if (status === "APPROVED") earned = await onPostApproved(post.id);
-    else threadChanged(post.thread.id);
+    else {
+      earned = await settlePost(post.id);
+      threadChanged(post.thread.id);
+    }
   } else if (input.targetType === "CARD_PICTURE") {
     const picture = await db.cardPicture.findUnique({ where: { id: input.targetId }, include: { character: { select: { id: true, name: true, alias: true, userId: true } } } });
     if (!picture) throw new ApiError(404, "That picture no longer exists.");
@@ -89,7 +92,7 @@ export async function review(viewer: Viewer, input: Review) {
 
   const action = await audit(viewer.id, input);
   await award(viewer.id, REWARDS.moderationAction, "Reviewed a submission", `moderation:${action.id}`);
-  if (owner && owner !== viewer.id) await tellOwner(owner, { targetType: input.targetType, targetId: input.targetId, status, title, comment: [comment, earned > 0 && `You earned ${earned} coins.`].filter(Boolean).join("\n\n") || null, href });
+  if (owner && owner !== viewer.id) await tellOwner(owner, { targetType: input.targetType, targetId: input.targetId, status, title, comment: [comment, earned > 0 ? `You earned ${earned} coins.` : earned < 0 && `The ${-earned} coins it earned are on hold until it is approved again.`].filter(Boolean).join("\n\n") || null, href });
   queueChanged();
   return { status };
 }

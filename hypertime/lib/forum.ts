@@ -1,7 +1,7 @@
 import { ApiError } from "./api";
 import { getBoard } from "./boards";
-import { db } from "./db";
-import { award, MILESTONE_REPLIES, payForWriting, REWARDS } from "./economy";
+import { db, type Tx } from "./db";
+import { award, coinsChanged, MILESTONE_REPLIES, REWARDS, settlePost, takeBack } from "./economy";
 import { finishDraft } from "./drafts";
 import { assertFonts } from "./font-shop";
 import { notify, queueChanged, threadChanged } from "./notify";
@@ -120,14 +120,15 @@ export const findMentions = (text: string) => [...new Set([...text.matchAll(MENT
 
 /** Everything that happens when a post becomes public: coins, the milestone, and telling people. Returns what its author earned. */
 export async function onPostApproved(postId: string) {
-  const post = await db.post.findUniqueOrThrow({
+  const post = await db.post.findUnique({
     where: { id: postId },
     include: { author: { select: { id: true, username: true } }, thread: { select: { id: true, title: true, authorId: true } }, parent: { select: { authorId: true } }, character: { select: { name: true } } },
   });
+  // Its author deleted it while a moderator was pressing the button.
+  if (!post) return 0;
   const { thread } = post;
   await db.thread.update({ where: { id: thread.id }, data: { lastPostAt: new Date() } });
-  const first = await award(post.authorId, REWARDS.postApproved, `Post approved in "${thread.title}"`, `post:${post.id}:approved`);
-  const earned = (first ? REWARDS.postApproved : 0) + (await payForWriting(post, thread.title));
+  const earned = await settlePost(post.id);
 
   if (!post.isOpening) {
     const replies = await db.post.count({ where: { threadId: thread.id, isOpening: false, moderationStatus: "APPROVED" } });
@@ -174,7 +175,133 @@ export async function editPost(viewer: Viewer, postId: string, content: string) 
   });
   await finishDraft(viewer.id, `edit:${postId}`);
   if (updated.moderationStatus === "PENDING") queueChanged();
-  else await payForWriting(updated, post.thread.title);
+  // What they cut goes back at once. What they added is paid for when it is approved.
+  await settlePost(updated.id);
   threadChanged(updated.threadId);
   return { id: updated.id, status: updated.moderationStatus };
+}
+
+/** Which posts go when this one does, or why it has to stay. */
+type Removal = { ids: string[]; whole: boolean };
+async function removal(tx: Tx, viewer: Viewer, post: { id: string; authorId: string; kind: string; isOpening: boolean; threadId: string; author: { role: string }; thread: { locked: boolean } }): Promise<Removal> {
+  const mine = post.authorId === viewer.id;
+  if (!mine && !isMod(viewer)) throw new ApiError(403, "You can only delete your own posts.");
+  if (!mine && post.author.role === "ADMIN" && viewer.role !== "ADMIN") throw new ApiError(403, "Only an admin can remove an admin’s post.");
+  if (post.thread.locked && !isMod(viewer)) throw new ApiError(409, "This thread is locked.");
+  if (post.kind === "COMBAT") throw new ApiError(409, "This is a turn in a fight, and the fight counts on it. You can still edit the words.");
+  if (!post.isOpening) return { ids: [post.id], whole: false };
+  // The first post takes the thread with it, so nobody else's writing may be in there.
+  const all = await tx.post.findMany({ where: { threadId: post.threadId }, select: { id: true, authorId: true, kind: true } });
+  if (all.some((p) => p.authorId !== post.authorId)) throw new ApiError(409, `This starts the thread, and other people have written in it. ${mine ? "Deleting it would take their posts too. You can edit it, or ask a moderator to lock the thread." : "Removing it would take their posts too. Remove theirs first, or lock the thread."}`);
+  if (all.some((p) => p.kind === "COMBAT") || (await tx.encounter.count({ where: { threadId: post.threadId, status: { in: ["ACTIVE", "ENDED"] } } })) > 0) throw new ApiError(409, "There was a fight in this thread, so it stays. You can still edit this post.");
+  return { ids: all.map((p) => p.id), whole: true };
+}
+
+const removable = { author: { select: { role: true, username: true } }, thread: { select: { id: true, title: true, authorId: true, category: true, locked: true } } } satisfies Prisma.PostInclude;
+
+/** What these posts brought in, thread bonus included. The bonus only goes when its owner is the one whose replies are gone. */
+async function broughtIn(tx: Tx, ids: string[], post: { authorId: string; isOpening: boolean; threadId: string; moderationStatus: string; thread: { authorId: string } }, whole: boolean) {
+  const [{ _sum }, approvals, bonus, left] = await Promise.all([
+    tx.post.aggregate({ where: { id: { in: ids } }, _sum: { paidCoins: true } }),
+    tx.coinTransaction.aggregate({ where: { dedupeKey: { in: ids.map((id) => `post:${id}:approved`) } }, _sum: { amount: true } }),
+    post.thread.authorId === post.authorId ? tx.coinTransaction.findUnique({ where: { dedupeKey: `thread:${post.threadId}:milestone` } }) : null,
+    tx.post.count({ where: { threadId: post.threadId, isOpening: false, moderationStatus: "APPROVED", id: { notIn: ids } } }),
+  ]);
+  const lost = bonus && (whole || (post.moderationStatus === "APPROVED" && left < MILESTONE_REPLIES)) ? bonus : null;
+  return { coins: (_sum.paidCoins ?? 0) + (approvals._sum.amount ?? 0), bonus: lost };
+}
+
+const fought = { encounter: { status: "ENDED", winnerId: { not: null } } } satisfies Prisma.CombatantWhereInput;
+/** Characters somebody gave up earlier, who will have nothing left once these posts are gone. */
+const nothingLeft = (tx: Tx, ids: string[]) =>
+  tx.character.findMany({
+    where: { droppedAt: { not: null }, posts: { some: { id: { in: ids } }, none: { id: { notIn: ids }, OR: [{ moderationStatus: "APPROVED" }, { kind: "COMBAT" }] } }, combatants: { none: fought } },
+    select: { id: true, name: true, userId: true },
+  });
+
+/** What somebody should know before they delete a post. */
+export async function beforeDelete(viewer: Viewer, postId: string) {
+  return db.$transaction(async (tx) => {
+    const post = await tx.post.findUnique({ where: { id: postId }, include: removable });
+    if (!post) throw new ApiError(404, "That post is already gone.");
+    const { ids, whole } = await removal(tx, viewer, post);
+    const { coins, bonus } = await broughtIn(tx, ids, post, whole);
+    const { coins: balance } = await tx.user.findUniqueOrThrow({ where: { id: post.authorId }, select: { coins: true } });
+    const welcomes = await Promise.all((await nothingLeft(tx, ids)).map((c) => paidWelcome(tx, c.id)));
+    return { whole, posts: ids.length, coins: coins + (bonus?.amount ?? 0) + welcomes.reduce((sum, n) => sum + n, 0), balance: post.authorId === viewer.id ? balance : null };
+  });
+}
+export type BeforeDelete = Awaited<ReturnType<typeof beforeDelete>>;
+
+/**
+ * Deletes a post for good, and takes back every coin it brought in, spent or not. A reply leaves the answers to it where
+ * they are. The first post takes the whole thread with it. Moderators can remove somebody else's, and have to say why.
+ */
+export async function deletePost(viewer: Viewer, postId: string, reason: string | null) {
+  const done = await db.$transaction(async (tx) => {
+    const { threadId } = (await tx.post.findUnique({ where: { id: postId }, select: { threadId: true } })) ?? {};
+    // Locked before counting: a reply that comes in now waits, or is counted. Then every post, so that an approval cannot pay in between.
+    if (threadId) await tx.$queryRaw`SELECT 1 FROM threads WHERE id = ${threadId}::uuid FOR UPDATE`;
+    if (threadId) await tx.$queryRaw`SELECT 1 FROM posts WHERE "threadId" = ${threadId}::uuid ORDER BY id FOR UPDATE`;
+    const post = await tx.post.findUnique({ where: { id: postId }, include: removable });
+    if (!post) throw new ApiError(404, "That post is already gone.");
+    const { ids, whole } = await removal(tx, viewer, post);
+    const mine = post.authorId === viewer.id;
+    if (!mine && !reason) throw new ApiError(422, "Say why you are removing it.", { reason: "Say why you are removing it." });
+    const { thread } = post;
+    const { coins, bonus } = await broughtIn(tx, ids, post, whole);
+    const gaveUp = await nothingLeft(tx, ids);
+    const what = whole ? `the thread "${thread.title}"` : `a post in "${thread.title}"`;
+    await takeBack(tx, post.authorId, coins, mine ? `Deleted ${what}` : `A moderator removed ${what}`);
+    if (bonus) {
+      // Without its key, so that the thread can earn it again.
+      await tx.coinTransaction.update({ where: { id: bonus.id }, data: { dedupeKey: null } });
+      await takeBack(tx, post.authorId, bonus.amount, `"${thread.title}" is ${whole ? "gone" : `below ${MILESTONE_REPLIES} replies again`}`);
+    }
+    if (whole) await tx.thread.delete({ where: { id: thread.id } });
+    else {
+      await tx.post.delete({ where: { id: post.id } });
+      // The newest one is gone, so the thread goes back to where the one before it was.
+      const newest = await tx.post.findFirst({ where: { threadId: thread.id, moderationStatus: "APPROVED" }, orderBy: { createdAt: "desc" }, select: { createdAt: true } });
+      if (newest && post.createdAt > newest.createdAt) await tx.thread.update({ where: { id: thread.id }, data: { lastPostAt: newest.createdAt } });
+    }
+    let welcomes = 0;
+    for (const character of gaveUp) welcomes += await returnWelcome(tx, character);
+    if (!mine) await tx.moderationAction.create({ data: { moderatorId: viewer.id, targetType: "THREAD", targetId: thread.id, action: whole ? "REMOVE_THREAD" : "REMOVE_POST", comment: `${whole ? `"${thread.title}" by ${post.author.username}` : `By ${post.author.username}`}. ${reason}` } });
+    // Skeets takes his message about the thread down as well.
+    if (whole) await tx.$executeRaw`UPDATE discord_posts SET key = 'gone:' || key WHERE key = ${`thread:${thread.id}`}`;
+    return { authorId: post.authorId, mine, whole, thread, coins: coins + (bonus?.amount ?? 0) + welcomes };
+  });
+  const { authorId, mine, whole, thread, coins } = done;
+  await finishDraft(viewer.id, `edit:${postId}`);
+  if (coins > 0) coinsChanged(authorId);
+  if (!mine) await notify(authorId, { type: "MODERATION", title: whole ? `Your thread "${thread.title}" was removed` : `Your post in "${thread.title}" was removed`, body: [reason, coins > 0 && `The ${coins} coins it earned went with it.`].filter(Boolean).join("\n\n"), href: whole ? `/boards/${thread.category}` : `/threads/${thread.id}` });
+  queueChanged();
+  threadChanged(thread.id);
+  return { whole, coins, board: thread.category };
+}
+
+const forGood = { posts: { where: { OR: [{ moderationStatus: "APPROVED" }, { kind: "COMBAT" }] } }, combatants: { where: fought } } satisfies Prisma.CharacterCountOutputTypeSelect;
+
+/**
+ * The coins for a new character that would go back if its player gave it up now. Otherwise making characters and dropping
+ * them again would pay better than writing. Whoever posted or fought as them at least once keeps the coins.
+ */
+export async function welcomeAtStake(tx: Tx | typeof db, characterId: string) {
+  const character = await tx.character.findUnique({ where: { id: characterId }, select: { _count: { select: forGood } } });
+  return !character || character._count.posts + character._count.combatants > 0 ? 0 : paidWelcome(tx, characterId);
+}
+/** What they still hold for this character being approved. */
+async function paidWelcome(tx: Tx | typeof db, characterId: string) {
+  const [paid, returned] = await Promise.all(["approved", "returned"].map((what) => tx.coinTransaction.findUnique({ where: { dedupeKey: `character:${characterId}:${what}` }, select: { amount: true } })));
+  return returned ? 0 : (paid?.amount ?? 0);
+}
+
+/** Takes those coins back, once. Call it before the character itself is deleted. */
+export async function returnWelcome(tx: Tx, character: { id: string; name: string; userId: string }) {
+  const coins = await welcomeAtStake(tx, character.id);
+  if (coins === 0) return 0;
+  const { count } = await tx.coinTransaction.createMany({ data: [{ userId: character.userId, amount: -coins, reason: `${character.name} left without a single post`, dedupeKey: `character:${character.id}:returned` }], skipDuplicates: true });
+  if (count > 0) await tx.user.update({ where: { id: character.userId }, data: { coins: { decrement: coins } } });
+  return count > 0 ? coins : 0;
 }

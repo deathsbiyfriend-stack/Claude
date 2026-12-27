@@ -267,6 +267,8 @@ const VERB: Record<string, string> = {
   UNRANK: "took the ranking place of",
   RANK: "gave a ranking place back to",
   REMOVE_BANNER: "took down the banner of",
+  REMOVE_POST: "removed a post in",
+  REMOVE_THREAD: "removed the thread",
   CLEAN_CARD: "took something off the card of",
   GIVE_TROPHY: "gave a trophy to",
   TAKE_TROPHY: "took a trophy back from",

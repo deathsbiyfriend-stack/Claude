@@ -3,7 +3,10 @@ import { removeImage } from "./uploads";
 import { ApiError } from "./api";
 import { returnToken } from "./characters";
 import { endFight } from "./combat";
+import { lockPlayer } from "./boosters/purse";
 import { db, type Tx } from "./db";
+import { coinsChanged } from "./economy";
+import { returnWelcome } from "./forum";
 import { leaveRegistry } from "./immunity";
 import { audit } from "./moderation";
 import { notify, queueChanged } from "./notify";
@@ -47,22 +50,27 @@ export async function dropCharacter(viewer: Viewer, id: string) {
 
   const unused = !character.claimedAs && character._count.posts === 0 && character._count.combatants === 0;
   const files = unused ? await pictureFiles(id) : [];
-  await db.$transaction(async (tx) => {
+  const lost = await db.$transaction(async (tx) => {
+    await lockPlayer(tx, viewer.id);
     if (unused) {
-      // Deleted first: of two clicks at once, only one gets this far and returns the token.
+      // It may have been approved once, before a moderator took that back.
+      const lost = await returnWelcome(tx, character);
+      // Of two clicks at once, only one gets past this and returns the token.
       await tx.character.delete({ where: { id } });
       await returnToken(tx, character);
-      return;
+      return lost;
     }
     // Someone dropped while approved keeps that status, which is what leaves their page open to everyone.
     await tx.character.update({ where: { id }, data: { droppedAt: new Date(), approved: false, moderationStatus: character.approved ? "APPROVED" : "DENIED" } });
     await tx.factionMember.deleteMany({ where: { characterId: id } });
     await leaveRegistry(tx, id, viewer.id, "Left the story");
     await endClaim(tx, character, viewer.id);
+    return returnWelcome(tx, character);
   });
+  if (lost > 0) coinsChanged(viewer.id);
   await Promise.all(files.map(removeImage));
   queueChanged();
-  return { deleted: unused };
+  return { deleted: unused, lost };
 }
 
 /** A moderator takes back an approval. The player keeps the sheet, and can fix it and send it in again. */

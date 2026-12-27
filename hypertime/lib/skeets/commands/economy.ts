@@ -2,7 +2,7 @@ import { ButtonStyle, SlashCommandBuilder, StringSelectMenuBuilder, type StringS
 import { ApiError } from "../../api";
 import { ATTRIBUTE_LIST, ATTRIBUTES, type AttributeKey } from "../../attributes";
 import { isStrength, priceFor } from "../../boosters/perks";
-import { forStrength } from "../../boosters/purse";
+import { forStrength, fromBoost } from "../../boosters/purse";
 import { itemName, piecesLent } from "../../cards/catalog";
 import { equipCosmetic } from "../../characters";
 import { db } from "../../db";
@@ -53,8 +53,8 @@ async function confirm(viewer: Viewer, itemId: string, characterText: string | n
   }
   const purse = isStrength(item.type) ? await forStrength(viewer) : viewer.coins;
   const left = purse - cost;
-  const boosted = viewer.coins - purse;
-  const e = embed(`Buy ${plain(item.name)}?`).setDescription(`${plain(item.description)}${target}\n\nIt costs **${coins(cost)}**. ${left >= 0 ? `You would have ${(left + boosted).toLocaleString("en")} left.` : `You have ${viewer.coins.toLocaleString("en")}${boosted > 0 ? `, but ${boosted.toLocaleString("en")} of them came with your boost and cannot make a character stronger` : ""}, so you are ${coins(-left)} short.`}`);
+  const boosted = purse < viewer.coins ? fromBoost(viewer) : 0;
+  const e = embed(`Buy ${plain(item.name)}?`).setDescription(`${plain(item.description)}${target}\n\nIt costs **${coins(cost)}**. ${left >= 0 ? `You would have ${(viewer.coins - cost).toLocaleString("en")} left.` : `You have ${viewer.coins.toLocaleString("en")}${boosted > 0 ? `, but ${boosted.toLocaleString("en")} of them came with your boost and cannot make a character stronger` : ""}, so you are ${coins(-left)} short.`}`);
   return { content: "", embeds: [e], components: [row(button(`shop:buy:${item.id}:${who}:${attribute ?? "-"}`, "Confirm", ButtonStyle.Success, left < 0), button("shop:no", "Cancel"))] };
 }
 
@@ -73,7 +73,9 @@ export const economy: Module = {
           who: "linked",
           run: async (_, viewer) => {
             const latest = await db.coinTransaction.findMany({ where: { userId: viewer.id }, orderBy: { createdAt: "desc" }, take: 6 });
-            return { embeds: [embed(coins(viewer.coins)).setDescription(latest.map((t) => `**${t.amount > 0 ? "+" : "−"}${Math.abs(t.amount)}** ${plain(clip(t.reason, 120))}, <t:${Math.floor(t.createdAt.getTime() / 1000)}:R>`).join("\n") || `No transactions yet. An approved character is worth ${REWARDS.characterApproved}, and an approved post ${WRITING_PAY.post} plus ${WRITING_PAY.coins} for every ${WRITING_PAY.every} characters.`)] };
+            const owes = viewer.coins < 0 ? `You owe **${coins(-viewer.coins)}**, from posts that are gone or shorter now. What you earn next pays that off first.\n\n` : "";
+            const lines = latest.map((t) => `**${t.amount < 0 ? "−" : "+"}${Math.abs(t.amount)}** ${plain(clip(t.reason, 120))}, <t:${Math.floor(t.createdAt.getTime() / 1000)}:R>`).join("\n") || `No transactions yet. An approved character is worth ${REWARDS.characterApproved}, and an approved post ${WRITING_PAY.post} plus ${WRITING_PAY.coins} for every ${WRITING_PAY.every} characters.`;
+            return { embeds: [embed(viewer.coins < 0 ? "In the red" : coins(viewer.coins)).setDescription(`${owes}${lines}`)], components: [row(link(`/u/${encodeURIComponent(viewer.username)}#spending`, "What you bought, and refunds"))] };
           },
         }),
       },

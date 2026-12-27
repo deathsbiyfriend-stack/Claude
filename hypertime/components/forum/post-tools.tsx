@@ -11,12 +11,13 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } 
 import { justText, useDraft } from "../use-draft";
 import { useViewer } from "../viewer-context";
 import { isMod } from "@/lib/roles";
+import { DeletePost } from "./delete-post";
 import { useThread } from "./thread-context";
 import { WritingBox } from "./writing-box";
 
-type Props = { post: Pick<ThreadPost, "id" | "mine" | "status" | "content" | "modComment" | "modCommentPublic" | "kind">; replyId: string; speaker: string; characterId: string | null; locked: boolean };
+type Props = { post: Pick<ThreadPost, "id" | "mine" | "status" | "content" | "modComment" | "modCommentPublic" | "kind" | "isOpening">; replyId: string; speaker: string; author: string; characterId: string | null; locked: boolean };
 
-export function PostTools({ post, replyId, speaker, characterId, locked }: Props) {
+export function PostTools({ post, replyId, speaker, author, characterId, locked }: Props) {
   const viewer = useViewer();
   const { reply, canReply } = useThread();
   const router = useRouter();
@@ -38,7 +39,9 @@ export function PostTools({ post, replyId, speaker, characterId, locked }: Props
   const showEdit = post.mine && post.content && (!locked || mod);
   const showReview = mayReview && post.status === "PENDING";
   const showRelease = mod && post.modComment;
-  if (!showReply && !showEdit && !showReview && !showRelease) return null;
+  // A turn in a fight cannot go: the fight counts on it.
+  const showDelete = post.kind === "STORY" && (post.mine ? !locked || mod : mod);
+  if (!showReply && !showEdit && !showReview && !showRelease && !showDelete) return null;
 
   return (
     <div className="mt-4 flex flex-wrap items-center gap-1.5 [&>button:first-child[data-variant=ghost]]:-ml-3">
@@ -81,6 +84,7 @@ export function PostTools({ post, replyId, speaker, characterId, locked }: Props
           {post.modCommentPublic ? "Hide the comment again" : "Release the comment"}
         </Button>
       )}
+      {showDelete && <DeletePost post={post} author={author} />}
     </div>
   );
 }

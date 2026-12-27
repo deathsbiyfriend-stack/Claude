@@ -28,6 +28,7 @@ import { forStrength } from "@/lib/boosters/purse";
 import { db } from "@/lib/db";
 import { readMake } from "@/lib/powers";
 import { cn } from "@/lib/utils";
+import { welcomeAtStake } from "@/lib/forum";
 import { getViewer, isMod } from "@/lib/viewer";
 
 const load = cache(async (id: string) => (z.uuid().safeParse(id).success ? getCharacter(id, await getViewer()) : null));
@@ -44,7 +45,7 @@ export default async function CharacterPage({ params }: PageProps<"/characters/[
   const loadout = toLoadout(c.cosmetics);
   const faction = c.membership?.faction;
 
-  const [looks, posts, inventory, factions, rankItem, power] = await Promise.all([
+  const [looks, posts, inventory, factions, rankItem, power, welcome] = await Promise.all([
     showcase(c.id, viewer),
     db.post.findMany({
       where: { characterId: c.id, moderationStatus: "APPROVED" },
@@ -57,6 +58,7 @@ export default async function CharacterPage({ params }: PageProps<"/characters/[
     c.mine && c.approved ? db.faction.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } }) : [],
     c.mine && c.approved ? db.shopItem.findFirst({ where: { type: "RANK_UP" }, select: { id: true, cost: true, available: true } }) : null,
     c.mine && c.approved ? forStrength(viewer!) : 0,
+    c.mine ? welcomeAtStake(db, c.id) : 0,
   ]);
   const shown = looks.length > 0;
   const wearables = inventory.filter((i) => ["OUTFIT", "EMBLEM", "WEAPON"].includes(i.item.cosmeticType ?? "")).map((i): Wearable => ({ id: i.itemId, name: i.item.name, type: i.item.cosmeticType as Wearable["type"], design: i.item.design as Record<string, string> }));
@@ -251,7 +253,7 @@ export default async function CharacterPage({ params }: PageProps<"/characters/[
               </ul>
             </section>
           )}
-          {c.mine && !dropped && <DropButton characterId={c.id} name={display} original={c.kind === "ORIGINAL"} tokenSpent={c.tokenSpent} claimed={c.claimedAs !== null} played={c.played} />}
+          {c.mine && !dropped && <DropButton characterId={c.id} name={display} original={c.kind === "ORIGINAL"} tokenSpent={c.tokenSpent} claimed={c.claimedAs !== null} played={c.played} welcome={welcome} />}
         </aside>
       </div>
     </>
