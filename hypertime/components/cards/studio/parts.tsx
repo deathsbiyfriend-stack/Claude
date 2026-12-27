@@ -2,6 +2,7 @@
 import { Check, Lock, Pipette, Trophy } from "lucide-react";
 import { useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 import { isFree, piecesOf, type Part, type Piece } from "@/lib/cards/catalog";
+import { tierName } from "@/lib/boosters/perks";
 import type { Design } from "@/lib/cards/design";
 import type { CardView } from "@/lib/cards/view";
 import { cn } from "@/lib/utils";
@@ -67,10 +68,10 @@ export function Tile({ checked, onSelect, label, note, children }: { checked: bo
 }
 
 /** Everything of one kind, owned or not. Any of it can be tried on. */
-export function PieceGrid({ part, view, design, owned, prices, onPick }: { part: Part; view: CardView; design: Design; owned: ReadonlySet<string>; prices: Record<string, number>; onPick: (key: string) => void }) {
+export function PieceGrid({ part, view, design, owned, prices, topTier = 3, onPick }: { part: Part; view: CardView; design: Design; owned: ReadonlySet<string>; prices: Record<string, number>; /** The highest tier of booster on offer. */ topTier?: number; onPick: (key: string) => void }) {
   const ranks = useRanks();
   const chosen = piecesOf(part).find((p) => p.key === design[part]);
-  const shown = piecesOf(part).filter((p) => p.price === undefined || owned.has(p.sku) || p.sku in prices || p.key === design[part]);
+  const shown = piecesOf(part).filter((p) => (p.price === undefined && (p.booster ?? 0) <= topTier) || owned.has(p.sku) || p.sku in prices || p.key === design[part]);
   return (
     <>
       <div role="radiogroup" aria-label={part} className="grid grid-cols-2 gap-2 sm:grid-cols-3">
@@ -87,6 +88,12 @@ export function PieceGrid({ part, view, design, owned, prices, onPick }: { part:
 
 function Terms({ piece, owned, price, rank }: { piece: Piece; owned: boolean; price?: number; rank?: string }) {
   if (isFree(piece)) return null;
+  if (piece.booster)
+    return (
+      <span className={cn("flex shrink-0 items-center gap-1 text-sm font-semibold", !owned && "text-muted-foreground")}>
+        {owned ? <Check className="size-3.5 text-good" aria-label="On loan to you:" /> : <Lock className="size-3.5" aria-label="For boosters:" />} {tierName(piece.booster)}
+      </span>
+    );
   if (owned) return <Check className="size-4 shrink-0 text-good" aria-label="Yours" />;
   if (piece.trophy) return <Trophy className="size-4 shrink-0 text-muted-foreground" aria-label="A trophy, given by staff" />;
   if (piece.rank !== undefined)

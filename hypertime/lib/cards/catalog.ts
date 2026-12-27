@@ -1,6 +1,6 @@
 /**
- * Everything a character card can be dressed in. The shop sells some pieces, a rank brings others,
- * staff hand out a few, and the rest is free. A piece without a price, a rank or a trophy is free.
+ * Everything a character card can be dressed in. The shop sells some pieces, a rank brings others, boosting
+ * the Discord server lends a few, staff hand out some, and the rest is free: whatever has none of these terms.
  * Prices here are where an item starts: the shop's own table decides, and admins can change that.
  */
 export const PARTS = {
@@ -13,8 +13,9 @@ export const PARTS = {
 export type Part = keyof typeof PARTS;
 export const PART_KEYS = Object.keys(PARTS) as Part[];
 
-type Terms = { price?: number; rank?: number; trophy?: true };
-type Entry = Terms & { name: string; about: string };
+/** `booster` is the lowest tier that brings it. It is only ever lent: see lib/boosters. */
+type Terms = { price?: number; rank?: number; trophy?: true; booster?: 1 | 2 | 3 };
+type Entry = Terms & { name: string; about: string; /** What the shop calls it, when adding "frame" or "aura" reads badly. */ full?: string };
 
 const CATALOG = {
   frame: {
@@ -42,6 +43,9 @@ const CATALOG = {
     crest: { name: "House crest", about: "Five sides and a family name.", trophy: true },
     construct: { name: "Hard light", about: "Held together by willpower.", trophy: true },
     nightwatch: { name: "Night watch", about: "Two points above, a cape below.", trophy: true },
+    patron: { name: "Patron’s Gold", about: "A gold rim, with your own colour running through it.", booster: 1 },
+    guardian: { name: "Guardian’s Halo", about: "Gold light travelling around the rim.", booster: 3 },
+    bash: { name: "Boost Bash", about: "Confetti and gold, from the yearly party.", trophy: true },
   },
   aura: {
     none: { name: "None", about: "Just them." },
@@ -58,6 +62,8 @@ const CATALOG = {
     sun: { name: "Yellow sun", about: "Warm light, breathing.", price: 500 },
     divine: { name: "Divine light", about: "Beams from directly above.", rank: 6 },
     omega: { name: "Omega", about: "A slow red pulse and cracks of light.", rank: 7 },
+    motes: { name: "Gilded Motes", full: "Gilded Motes", about: "Gold dust, drifting.", booster: 1 },
+    aurora: { name: "Guardian Aurora", full: "Guardian Aurora", about: "Teal and gold, folding over the city.", booster: 2 },
   },
   hover: {
     none: { name: "None", about: "Holds still." },
@@ -70,6 +76,7 @@ const CATALOG = {
     glitch: { name: "Glitch", about: "The signal breaks for a second.", price: 350 },
     tilt: { name: "Tilt", about: "Leans towards your pointer, like a card in your hand.", price: 350 },
     embers: { name: "Flare", about: "A handful of sparks go up.", price: 400 },
+    gilded: { name: "Golden Shimmer", full: "Golden Shimmer", about: "A sweep of gold crosses it, corner to corner.", booster: 1 },
   },
   texture: {
     none: { name: "Plain", about: "Nothing but colour." },
@@ -96,6 +103,9 @@ const CATALOG = {
     neon: { name: "Neon", about: "A sign that hums at night.", price: 250 },
     hazard: { name: "Hazard", about: "Striped, for good reason.", price: 250 },
     metal: { name: "Engraved metal", about: "Brushed plate and two screws.", price: 300 },
+    patron: { name: "Patron’s Script", about: "Gold letters between two fine lines.", booster: 2 },
+    sixmonths: { name: "Half-year", about: "For six months of boosting without a break.", trophy: true },
+    oneyear: { name: "Full-year", about: "For a whole year of boosting.", trophy: true },
   },
 } as const satisfies Record<Part, Record<string, Entry>>;
 
@@ -115,14 +125,16 @@ export const pieceOf = (part: Part, key: string) => PIECES.find((p) => p.part ==
 export const piecesOf = (part: Part) => PIECES.filter((p) => p.part === part);
 
 /** What the shop calls it. "Shield" alone could be an emblem too. */
-export const itemName = (p: Pick<Piece, "part" | "name">) => `${p.name} ${PARTS[p.part].one.toLowerCase()}`;
+export const itemName = (p: Pick<Piece, "part" | "name" | "full">) => p.full ?? `${p.name} ${PARTS[p.part].one.toLowerCase()}`;
 
-export const isFree = (p: Piece) => p.price === undefined && p.rank === undefined && !p.trophy;
+export const isFree = (p: Piece) => p.price === undefined && p.rank === undefined && !p.trophy && p.booster === undefined;
 /** What the shop's table holds: everything with a price, and the trophies, which are there to be given and are never for sale. */
 export const STOCKED = PIECES.filter((p) => p.price !== undefined || p.trophy);
 /** Given out by staff, never sold. */
 export const TROPHIES = PIECES.filter((p) => p.trophy);
 export const piecesAtRank = (order: number) => PIECES.filter((p) => p.rank === order);
+/** What a booster has on loan. Nobody owns these, so they are never in the stock table or an inventory. */
+export const piecesLent = (tier: number) => PIECES.filter((p) => p.booster !== undefined && p.booster <= tier);
 
-/** Whether somebody may wear a piece: it is free, their character's rank brings it, or they own it. */
+/** Whether somebody may wear a piece: it is free, their character's rank brings it, or they own it. What a booster has on loan counts as owned. */
 export const mayWear = (p: Piece, owned: ReadonlySet<string>, rankOrder: number) => isFree(p) || owned.has(p.sku) || (p.rank !== undefined && rankOrder >= p.rank);

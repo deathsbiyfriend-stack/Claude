@@ -8,6 +8,7 @@ import { api, useRequest } from "@/lib/client";
 import { cn } from "@/lib/utils";
 import type { Rank } from "@/lib/stats";
 import { UserAvatar } from "../avatar";
+import { BoosterMark } from "../boosters/mark";
 import { Field, FormError } from "../field";
 import { WritingBox } from "../forum/writing-box";
 import { TimeAgo } from "../time-ago";
@@ -130,7 +131,7 @@ function AnnouncementForm({ item, onDone }: { item?: Announcement; onDone: () =>
   );
 }
 
-type Player = { id: string; username: string; email: string; role: "USER" | "MODERATOR" | "ADMIN"; coins: number; avatarUrl: string | null; createdAt: Date; characters: number; ban: string | null; unconfirmed: boolean; trophies: string[] };
+type Player = { id: string; username: string; email: string; role: "USER" | "MODERATOR" | "ADMIN"; coins: number; avatarUrl: string | null; createdAt: Date; characters: number; ban: string | null; unconfirmed: boolean; trophies: string[]; boosterTier: number; boosterGift: number };
 
 export function Players({ players }: { players: Player[] }) {
   return (
@@ -161,7 +162,7 @@ function PlayerRow({ player }: { player: Player }) {
         <UserAvatar user={player} size={44} />
         <div className="min-w-0 flex-1 basis-52">
           <Link href={`/u/${player.username}`} className="block truncate text-lg leading-tight font-bold hover:underline">
-            {player.username}
+            {player.username} <BoosterMark tier={player.boosterTier} className="text-sm" />
           </Link>
           <p className="truncate text-sm text-muted-foreground">
             {player.email}, {player.characters} {player.characters === 1 ? "character" : "characters"}
@@ -196,7 +197,7 @@ function PlayerRow({ player }: { player: Player }) {
             {amount < 0 ? "Take" : "Give"}
           </Button>
         </form>
-        <PlayerMenu player={{ id: player.id, username: player.username, role: player.role, banned: player.ban !== null, unconfirmed: player.unconfirmed, trophies: player.trophies }} />
+        <PlayerMenu player={{ id: player.id, username: player.username, role: player.role, banned: player.ban !== null, unconfirmed: player.unconfirmed, trophies: player.trophies, gift: player.boosterGift }} />
       </div>
       {error && <p className="mt-2 text-sm font-semibold text-destructive">{error}</p>}
     </li>
@@ -282,7 +283,7 @@ export function RankTable({ ranks }: { ranks: Rank[] }) {
   );
 }
 
-type Stock = { id: string; name: string; kind: string; cost: number; available: boolean; /** The price is for the first rank, and goes up from there. */ rises: boolean };
+type Stock = { id: string; name: string; kind: string; cost: number; available: boolean; /** The price is for the first rank, and goes up from there. */ rises: boolean; /** Card decorations can go to boosters a week before everybody else. */ early?: { until: Date | null } };
 
 export function StockList({ items }: { items: Stock[] }) {
   const kinds = [...new Set(items.map((i) => i.kind))];
@@ -321,6 +322,7 @@ function StockRow({ item }: { item: Stock }) {
       <span className="min-w-0 flex-1 basis-40 font-bold">
         {item.name}
         {item.rises && <span className="block text-sm font-normal text-muted-foreground">Price at the first rank. A quarter of it is added for every rank after.</span>}
+        {item.early?.until && <span className="block text-sm font-normal text-gold-ink">Boosters only, until {new Date(item.early.until).toLocaleDateString("en", { day: "numeric", month: "long", timeZone: "UTC" })}</span>}
       </span>
       <form
         className="flex items-center gap-2"
@@ -346,6 +348,11 @@ function StockRow({ item }: { item: Stock }) {
         />
         On sale
       </label>
+      {item.early && (
+        <Button type="button" variant="ghost" size="sm" disabled={pending} onClick={() => void save({ boostersFirst: !item.early!.until }, item.early!.until ? `Everybody can buy the ${item.name} now` : `${item.name} is for boosters for a week`)}>
+          {item.early.until ? "Open to everybody" : "Boosters first"}
+        </Button>
+      )}
       {error && <p className="w-full text-sm font-semibold text-destructive">{error}</p>}
     </li>
   );

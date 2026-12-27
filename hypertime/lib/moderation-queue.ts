@@ -4,14 +4,26 @@ import { immunityQueue } from "./immunity";
 import type { Prisma } from "../generated/prisma/client";
 
 const PAGE = 50;
+export const LATE_HOURS = 24;
+
+/** What boosters have waiting, and how much of it for longer than a day. */
+export async function boosterItems(now = new Date()) {
+  const [sheets, pictures] = await Promise.all([
+    db.character.findMany({ where: { moderationStatus: "PENDING", user: { boosterTier: { gt: 0 } } }, select: { id: true, submittedAt: true } }),
+    db.cardPicture.findMany({ where: { moderationStatus: "PENDING", character: { user: { boosterTier: { gt: 0 } } } }, select: { id: true, createdAt: true } }),
+  ]);
+  const items = [...sheets.map((c) => ({ type: "CHARACTER", id: c.id, at: c.submittedAt })), ...pictures.map((p) => ({ type: "CARD_PICTURE", id: p.id, at: p.createdAt }))];
+  return { waiting: items.length, late: items.filter((i) => now.getTime() - i.at.getTime() > LATE_HOURS * 60 * 60_000).map(({ type, id }) => ({ type, id })) };
+}
 
 export async function getQueue() {
   const [characters, posts, codex, immunities, pictures, totals] = await Promise.all([
     db.character.findMany({
       where: { moderationStatus: "PENDING" },
-      orderBy: { submittedAt: "asc" },
+      // Boosters first, then whoever has waited longest. They are read sooner, never more kindly.
+      orderBy: [{ user: { boosterTier: "desc" } }, { submittedAt: "asc" }],
       take: PAGE,
-      include: { user: { select: { id: true, username: true } }, stats: true, abilities: { orderBy: { type: "asc" } }, membership: { include: { faction: { select: { name: true } } } } },
+      include: { user: { select: { id: true, username: true, boosterTier: true } }, stats: true, abilities: { orderBy: { type: "asc" } }, membership: { include: { faction: { select: { name: true } } } } },
     }),
     db.post.findMany({
       where: { moderationStatus: "PENDING" },
@@ -28,9 +40,9 @@ export async function getQueue() {
     immunityQueue(),
     db.cardPicture.findMany({
       where: { moderationStatus: "PENDING" },
-      orderBy: { createdAt: "asc" },
+      orderBy: [{ character: { user: { boosterTier: "desc" } } }, { createdAt: "asc" }],
       take: PAGE,
-      select: { id: true, file: true, width: true, height: true, alt: true, createdAt: true, character: { select: { id: true, name: true, alias: true, user: { select: { id: true, username: true } } } } },
+      select: { id: true, file: true, width: true, height: true, alt: true, createdAt: true, character: { select: { id: true, name: true, alias: true, user: { select: { id: true, username: true, boosterTier: true } } } } },
     }),
     Promise.all([
       db.character.count({ where: { moderationStatus: "PENDING" } }),
@@ -56,7 +68,7 @@ export type Queue = Awaited<ReturnType<typeof getQueue>>;
 export async function getModerationLog(take = 60, where?: Prisma.ModerationActionWhereInput) {
   const actions = await db.moderationAction.findMany({ where, orderBy: { createdAt: "desc" }, take, include: { moderator: { select: { username: true } } } });
   const ids = (type: string) => actions.filter((a) => a.targetType === type).map((a) => a.targetId);
-  const [characters, posts, threads, codex, users, pictures, discord] = await Promise.all([
+  const [characters, posts, threads, codex, users, pictures, discord, boosters] = await Promise.all([
     db.character.findMany({ where: { id: { in: ids("CHARACTER") } }, select: { id: true, name: true, alias: true } }),
     db.post.findMany({ where: { id: { in: ids("POST") } }, select: { id: true, author: { select: { username: true } }, thread: { select: { id: true, title: true } } } }),
     db.thread.findMany({ where: { id: { in: ids("THREAD") } }, select: { id: true, title: true } }),
@@ -64,6 +76,7 @@ export async function getModerationLog(take = 60, where?: Prisma.ModerationActio
     db.user.findMany({ where: { id: { in: ids("USER") } }, select: { id: true, username: true } }),
     db.cardPicture.findMany({ where: { id: { in: ids("CARD_PICTURE") } }, select: { id: true, character: { select: { id: true, name: true, alias: true } } } }),
     db.discordConfig.findMany({ where: { id: { in: ids("DISCORD_CONFIG") } }, select: { id: true, key: true } }),
+    db.booster.findMany({ where: { id: { in: ids("BOOSTER") } }, select: { id: true, name: true } }),
   ]);
   const targets = new Map<string, { title: string; href: string }>([
     ...characters.map((c) => [c.id, { title: c.alias || c.name, href: `/characters/${c.id}` }] as const),
@@ -72,6 +85,7 @@ export async function getModerationLog(take = 60, where?: Prisma.ModerationActio
     ...codex.map((c) => [c.id, { title: c.title, href: `/codex/${c.id}` }] as const),
     ...users.map((u) => [u.id, { title: u.username, href: `/u/${u.username}` }] as const),
     ...pictures.map((p) => [p.id, { title: `a card picture for ${p.character.alias || p.character.name}`, href: `/characters/${p.character.id}` }] as const),
+    ...boosters.map((b) => [b.id, { title: `${b.name} on Discord`, href: "/admin?tab=boosters" }] as const),
     ...discord.map((d) => {
       const [what, , slug] = d.key.split(":");
       return [d.id, slug ? { title: `${what} for ${slug}`, href: `/factions/${slug}` } : { title: d.key, href: "/admin?tab=discord" }] as const;

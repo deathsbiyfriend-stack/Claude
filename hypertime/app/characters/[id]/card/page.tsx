@@ -3,7 +3,8 @@ import { notFound, redirect } from "next/navigation";
 import { CardStudio } from "@/components/cards/studio/studio";
 import Link from "@/components/link";
 import { PageHeader } from "@/components/page-header";
-import { MOST_LOOKS, studio } from "@/lib/cards/cards";
+import { tierInfo } from "@/lib/boosters/perks";
+import { studio } from "@/lib/cards/cards";
 import { MOST_PICTURES } from "@/lib/cards/pictures";
 import { calledBy } from "@/lib/cards/view";
 import { getViewer } from "@/lib/viewer";
@@ -25,9 +26,13 @@ export default async function CardPage({ params, searchParams }: PageProps<"/cha
         <Link href="/shop#cards" className="inline-link">
           shop
         </Link>
-        , or comes with a higher rank.
+        , comes with a higher rank, or is lent to{" "}
+        <Link href="/boost" className="inline-link">
+          boosters
+        </Link>
+        .
       </PageHeader>
-      <CardStudio data={data} coins={viewer.coins} most={{ looks: MOST_LOOKS, pictures: MOST_PICTURES }} start={start === "posts" ? "posts" : "card"} />
+      <CardStudio data={data} coins={viewer.coins} most={{ looks: tierInfo(viewer.boosterTier).looks, pictures: MOST_PICTURES }} start={start === "posts" ? "posts" : "card"} />
     </div>
   );
 }

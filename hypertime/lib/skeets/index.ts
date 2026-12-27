@@ -1,6 +1,6 @@
 import {
   ActivityType, ChannelType, Client, DiscordAPIError, Events, GatewayIntentBits, MessageFlags, MessageFlagsBitField, Options, RESTJSONErrorCodes as Code, Team,
-  type AnyThreadChannel, type AutocompleteInteraction, type Guild, type Interaction, type InteractionEditReplyOptions, type RepliableInteraction,
+  type AnyThreadChannel, type AutocompleteInteraction, type Guild, type GuildMember, type Interaction, type InteractionEditReplyOptions, type RepliableInteraction,
 } from "discord.js";
 import { z } from "zod";
 import { ApiError } from "../api";
@@ -10,6 +10,7 @@ import { takeToken } from "../rate-limit";
 import { isMod, type Viewer } from "../roles";
 import type { Access, Action, Answer, Command, Filled, Module, Pages, Press } from "./ask";
 import { account } from "./commands/account";
+import { boosterCommands } from "./commands/boosters";
 import { characterPages, characters } from "./commands/characters";
 import { combat, combatPages } from "./commands/combat";
 import { economy, economyPages } from "./commands/economy";
@@ -22,6 +23,7 @@ import { immunity, immunityPages } from "./commands/immunity";
 import { wanted, wantedPages } from "./commands/wanted";
 import { welcome } from "./commands/welcome";
 import { writingCommands } from "./commands/writing";
+import { isNews, lookSoon } from "./boosters";
 import { askToSeeArrivals, greet } from "./greet";
 import { setSkeets } from "./handle";
 import { getSettings, guild, openHome, report, sight } from "./home";
@@ -35,7 +37,7 @@ import { voice } from "./voice";
  * who is asking, and hands each request to lib/skeets/commands.
  */
 
-const MODULES: Module[] = [account, characters, economy, combat, lore, writingCommands, wanted, immunity, faction, guide, setup, staff, welcome];
+const MODULES: Module[] = [account, characters, economy, combat, lore, writingCommands, wanted, immunity, faction, boosterCommands, guide, setup, staff, welcome];
 const commands = new Map<string, Command>(MODULES.flatMap((m) => m.commands.map((c) => [c.data.name, c] as const)));
 const presses: Record<string, Press> = Object.assign({}, ...MODULES.map((m) => m.presses));
 const forms: Record<string, Filled> = Object.assign({}, ...MODULES.map((m) => m.forms));
@@ -220,6 +222,17 @@ export function startSkeets(token: string) {
     client.on(Events.InteractionCreate, (i) => void perform(i).catch((error) => (i.isRepliable() ? complain(i, error) : tooLate(error) || console.error("Skeets could not make suggestions:", error))));
     client.on(Events.GuildCreate, (g) => quietly("joining a server", moveIn(client as Client<true>, g)));
     client.on(Events.GuildMemberAdd, (member) => quietly("greeting somebody", greet(member)));
+    const boosted = (g: Guild) => {
+      if (g.id !== getSettings().guildId) return;
+      lookSoon();
+      setTimeout(() => wake(0), 9_000).unref();
+    };
+    const changed = (m: Pick<GuildMember, "id" | "guild">, since: number | null) => void (isNews(m.id, since) && boosted(m.guild));
+    client.on(Events.GuildMemberUpdate, (_, member) => changed(member, member.premiumSinceTimestamp));
+    // For the many he does not keep in mind, Discord's update arrives as this instead.
+    client.on(Events.GuildMemberAvailable, (member) => changed(member, member.premiumSinceTimestamp ?? null));
+    client.on(Events.GuildMemberRemove, (member) => changed(member, null));
+    client.on(Events.GuildUpdate, (before, now) => void (before.premiumSubscriptionCount !== now.premiumSubscriptionCount && boosted(now)));
     client.on(Events.ThreadCreate, (thread, isNew) => void (isNew && quietly("a new plot", newPlot(thread))));
     client.on(Events.ThreadUpdate, (_, thread) => {
       if (thread.archived && !thread.locked && thread.parentId && getSettings().keepOpen.includes(thread.parentId)) quietly("keeping a thread open", thread.setArchived(false));

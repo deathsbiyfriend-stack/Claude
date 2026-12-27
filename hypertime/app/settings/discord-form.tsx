@@ -3,6 +3,7 @@ import { useRouter } from "next/navigation";
 import { useOptimistic, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { Field, FormError } from "@/components/field";
+import Link from "@/components/link";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { api, errorMessage, useRequest } from "@/lib/client";
@@ -115,8 +116,15 @@ function Connected({ link }: { link: NonNullable<Link> }) {
           })
         }
         options={[{ value: "MAIN", label: "What needs me" }, { value: "ALL", label: "Everything" }, { value: "OFF", label: "Nothing" }]}
-        hint="“What needs me” is review results, fights and your own threads. “Everything” adds replies and coins."
+        hint="“What needs me” is review results, fights, your own threads and your boost. “Everything” adds replies and coins."
       />
+      <p className="text-muted-foreground">
+        Do you boost our server? This connection is what turns on{" "}
+        <Link href="/boost" className="inline-link">
+          your perks
+        </Link>
+        . After you disconnect, they stay for a week.
+      </p>
     </div>
   );
 }

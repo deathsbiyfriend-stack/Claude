@@ -1,7 +1,7 @@
 import { ChannelType, PermissionFlagsBits, SlashCommandBuilder, type BaseInteraction } from "discord.js";
 import { ApiError } from "../../api";
 import { db } from "../../db";
-import { act, choice, type Module } from "../ask";
+import { act, admitAdmin, choice, type Module } from "../ask";
 import { link, row } from "../cards";
 import { guild, harmless, memberOf, teamsHere } from "../home";
 import { earnedTeams, roleMenu } from "../menus";
@@ -9,13 +9,6 @@ import { plainName } from "../names";
 import { KEYS } from "../team-setup";
 import { noneAreTeams, settleTeams, setupCard } from "../team-rooms";
 import { plain } from "../text";
-
-/** Making roles and channels is for whoever runs the server: an administrator, or somebody with a role called Admin. */
-async function admitAdmin(i: Pick<BaseInteraction, "user" | "memberPermissions">) {
-  if (i.memberPermissions?.has(PermissionFlagsBits.Administrator)) return;
-  const { roles } = await memberOf(i.user.id);
-  if (!roles.cache.some((r) => plainName(r.name) === "admin")) throw new ApiError(403, "Only an admin of this server may do that. Security protocol. I wrote it.");
-}
 
 const names = (list: string[]) => list.map((n) => `**${plain(n)}**`).join(", ");
 

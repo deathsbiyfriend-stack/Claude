@@ -4,20 +4,19 @@ import type { Prisma } from "../../generated/prisma/client";
 import { ApiError } from "../api";
 import { pickStats } from "../attributes";
 import { db, type Tx } from "../db";
-import { getRanks } from "../economy";
+import { PERK_ENDED, priceFor, tierInfo } from "../boosters/perks";
+import { readSwitches, topTier } from "../boosters/state";
+import { getRanks, onSaleTo } from "../economy";
 import { visibleThreads } from "../forum";
 import { fontItem } from "../fonts";
 import { threadChanged } from "../notify";
 import { immunityLine, powersOf } from "../powers";
 import { isMod, type Viewer } from "../roles";
 import { getRank, type Rank } from "../stats";
-import { itemName, type Piece } from "./catalog";
-import { designSchema, LIMITS, notYours, readDesign, startingDesign, type Design } from "./design";
+import { itemName, piecesLent, type Piece } from "./catalog";
+import { asLent, designSchema, LIMITS, notYours, readDesign, startingDesign, type Design } from "./design";
 import { fontsNotYours } from "./post-look";
 import type { CardLookView, CardPicture, CardUse, CardView } from "./view";
-
-/** The main look, one for fights, and a few to pick from in a thread. */
-export const MOST_LOOKS = 6;
 
 /** What the shop sells for a look: pieces for the card, and fonts for the words in a post. */
 const LOOK_ITEMS = ["CARD", "FONT"] as const;
@@ -25,7 +24,7 @@ const LOOK_ITEMS = ["CARD", "FONT"] as const;
 const picturesOn = (d: Design) => [d.portrait.picture, d.banner.picture, d.post.picture.picture].filter((p) => p !== null);
 
 const cardInclude = {
-  user: { select: { username: true } },
+  user: { select: { username: true, boosterTier: true } },
   stats: true,
   membership: { select: { faction: { select: { name: true, slug: true, color: true } } } },
   cosmetics: { select: { type: true, item: { select: { design: true } } } },
@@ -43,7 +42,7 @@ function toView(row: Row, ranks: Rank[], viewer: Pick<Viewer, "id" | "role"> | n
   const rank = getRank(row.stats.total, ranks);
   const team = row.membership?.faction ?? null;
   const { immunity } = powersOf(row);
-  const design = look?.design ?? startingDesign(team?.color);
+  const design = asLent(look?.design ?? startingDesign(team?.color), row.user.boosterTier);
   // A picture that is still waiting is for its owner and the moderators. Everybody else gets the approved portrait.
   const privileged = row.userId === viewer?.id || isMod(viewer);
   const used = new Set(picturesOn(design));
@@ -62,6 +61,7 @@ function toView(row: Row, ranks: Rank[], viewer: Pick<Viewer, "id" | "role"> | n
     pictures: row.pictures.filter((p) => used.has(p.id) && (p.moderationStatus === "APPROVED" || (privileged && p.moderationStatus === "PENDING"))).map((p) => ({ ...toPicture(p), comment: null })),
     design,
     look: look && { id: look.id, name: look.name },
+    booster: row.user.boosterTier,
   };
 }
 
@@ -114,17 +114,24 @@ export async function showcase(id: string, viewer: Viewer | null): Promise<{ use
 const mine = { droppedAt: null } satisfies Prisma.CharacterWhereInput;
 const notFound = () => new ApiError(404, "That character does not exist.");
 
+/** Everything a player can put on a look: what they own, and what a booster has on loan. */
+async function has(tx: Tx | typeof db, viewer: Pick<Viewer, "id">): Promise<ReadonlySet<string>> {
+  const [held, user] = await Promise.all([tx.inventory.findMany({ where: { userId: viewer.id, item: { cosmeticType: { in: [...LOOK_ITEMS] } } }, select: { item: { select: { sku: true } } } }), tx.user.findUniqueOrThrow({ where: { id: viewer.id }, select: { boosterTier: true } })]);
+  return new Set([...held.map((h) => h.item.sku), ...piecesLent(user.boosterTier).map((p) => p.sku)]);
+}
+
 /** The studio for one character: every look, every picture, and what its player owns. */
 export async function studio(viewer: Viewer, id: string) {
-  const [row, ranks, stock, held] = await Promise.all([
+  const [row, ranks, stock, held, switches] = await Promise.all([
     db.character.findFirst({ where: { id, userId: viewer.id, ...mine }, include: cardInclude }),
     getRanks(),
-    db.shopItem.findMany({ where: { cosmeticType: { in: [...LOOK_ITEMS] } }, select: { id: true, sku: true, cost: true, available: true } }),
-    db.inventory.findMany({ where: { userId: viewer.id, item: { cosmeticType: { in: [...LOOK_ITEMS] } } }, select: { item: { select: { sku: true } } } }),
+    db.shopItem.findMany({ where: { cosmeticType: { in: [...LOOK_ITEMS] }, ...onSaleTo(viewer) }, select: { id: true, sku: true, cost: true, cosmeticType: true, available: true } }),
+    has(db, viewer),
+    readSwitches(),
   ]);
   const base = row && toView(row, ranks, viewer, null);
   if (!row || !base) return null;
-  return { view: base, looks: row.looks.map(toLook), pictures: row.pictures.map(toPicture), stock, owned: held.map((h) => h.item.sku), approved: row.approved };
+  return { view: base, looks: row.looks.map(toLook), pictures: row.pictures.map(toPicture), stock: stock.map(({ cosmeticType, ...s }) => ({ ...s, cost: priceFor({ cost: s.cost, cosmeticType }, viewer.boosterTier) })), owned: [...held], approved: row.approved, tier: viewer.boosterTier, topTier: topTier(switches) };
 }
 export type StudioData = NonNullable<Awaited<ReturnType<typeof studio>>>;
 
@@ -139,11 +146,12 @@ const howToGet = (p: Piece) => (p.trophy ? "only staff can give it" : p.rank !==
 
 /** Nobody can wear what they do not have, or put up a picture that is not theirs. */
 async function assertAllowed(tx: Tx, viewer: Viewer, row: { id: string; stats: { total: number } | null }, design: Design) {
-  const [held, ranks] = await Promise.all([tx.inventory.findMany({ where: { userId: viewer.id, item: { cosmeticType: { in: [...LOOK_ITEMS] } } }, select: { item: { select: { sku: true } } } }), getRanks(tx)]);
-  const owned = new Set(held.map((h) => h.item.sku));
+  const [owned, ranks] = await Promise.all([has(tx, viewer), getRanks(tx)]);
   const fonts = fontsNotYours(design.post, owned);
   if (fonts.length > 0) throw new ApiError(403, `You do not have the ${fonts.map(fontItem).join(" or the ")} yet. ${fonts.length > 1 ? "They are" : "It is"} in the shop.`);
   const missing = notYours(design, owned, getRank(row.stats?.total ?? 0, ranks).order);
+  const lapsed = missing.filter((p) => p.booster);
+  if (lapsed.length > 0) throw new ApiError(403, `${lapsed.map(itemName).join(" and ")}: ${PERK_ENDED}`, Object.fromEntries(lapsed.map((p) => [`design.${p.part}`, PERK_ENDED])));
   if (missing.length > 0) throw new ApiError(403, `You do not have ${missing.map((p) => `the ${itemName(p)} (${howToGet(p)})`).join(" or ")}.`, Object.fromEntries(missing.map((p) => [`design.${p.part}`, "This is not yours yet."])));
   const pictures = [...new Set(picturesOn(design))];
   if (pictures.length > 0 && (await tx.cardPicture.count({ where: { id: { in: pictures }, characterId: row.id, moderationStatus: { not: "DENIED" } } })) !== pictures.length)
@@ -159,7 +167,7 @@ export async function saveLook(viewer: Viewer, characterId: string, lookId: stri
     if (!row) throw notFound();
     const current = lookId ? row.looks.find((l) => l.id === lookId) : null;
     if (lookId && !current) throw new ApiError(404, "That look is gone. Somebody deleted it in another tab.");
-    if (!current && row.looks.length >= MOST_LOOKS) throw new ApiError(409, `${row.name} has ${MOST_LOOKS} looks, which is the most anybody can have. Delete one first.`);
+    if (!current && row.looks.length >= tierInfo(viewer.boosterTier).looks) throw new ApiError(409, `${row.name} has ${row.looks.length} looks, and you can have ${tierInfo(viewer.boosterTier).looks} for each character. Delete one first.`);
     if (row.looks.some((l) => l.id !== lookId && l.name.toLowerCase() === input.name.toLowerCase())) throw new ApiError(409, "Another look has that name already.", { name: "Another look has that name already." });
     await assertAllowed(tx, viewer, row, input.design);
 

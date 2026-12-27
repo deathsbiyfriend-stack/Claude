@@ -9,7 +9,8 @@ import { getRanks, MILESTONE_REPLIES, REWARDS } from "@/lib/economy";
 import { priceAtRank } from "@/lib/pricing";
 import { coinsForPost, WRITING_PAY } from "@/lib/writing-coins";
 import { DAMAGE, DAMAGE_KEYS, DRAWBACKS, EXTRA_KEYS, extraOf, WEAKNESS_KINDS, type WeaknessKind } from "@/lib/powers";
-import { MOST_LOOKS } from "@/lib/cards/cards";
+import { GRACE_DAYS, tierInfo, WELCOME_COINS } from "@/lib/boosters/perks";
+import { readSwitches } from "@/lib/boosters/state";
 import { TRUST } from "@/lib/cards/pictures";
 import { DRAFT_DAYS } from "@/lib/draft-sync";
 import { FONTS, PAID_FONTS } from "@/lib/fonts";
@@ -36,10 +37,11 @@ const CONTENTS = [
   ["fights", "Fights"],
   ["posting", "Posting and review"],
   ["coins", "Coins"],
+  ["boosting", "Boosting"],
 ];
 
 export default async function RulesPage() {
-  const [ranks, items] = await Promise.all([getRanks(), db.shopItem.findMany({ where: { type: { in: ["RANK_UP", "ATTRIBUTE_UP"] }, available: true }, select: { type: true, cost: true, value: true } })]);
+  const [ranks, switches, items] = await Promise.all([getRanks(), readSwitches(), db.shopItem.findMany({ where: { type: { in: ["RANK_UP", "ATTRIBUTE_UP"] }, available: true }, select: { type: true, cost: true, value: true } })]);
   const rankUps = items.find((i) => i.type === "RANK_UP");
   const training = items.find((i) => i.type === "ATTRIBUTE_UP");
   const cap = (ranks[0]?.maxTotal ?? 99) as number;
@@ -98,7 +100,7 @@ export default async function RulesPage() {
               in your settings.
             </p>
             <p>
-              A character can have up to {MOST_LOOKS} looks: a main one, one they change into for fights, and others to pick when you write in a thread.
+              A character can have up to {tierInfo(0).looks} looks: a main one, one they change into for fights, and others to pick when you write in a thread.
             </p>
             <p>
               A moderator checks each picture you upload before anyone else sees it. After {TRUST.posts} approved posts your pictures go up right away. If one is ever turned down, they are checked again until you have {TRUST.again} more approved posts. The words on a card follow the same rules as your posts.
@@ -326,6 +328,24 @@ export default async function RulesPage() {
                 customize page
               </Link>
               .
+            </p>
+          </Section>
+
+          <Section id="boosting" title="Boosting">
+            <p>
+              Whoever boosts our Discord server gets a thank-you here: gold pieces for their characters’ cards, room for more characters, {WELCOME_COINS.toLocaleString("en-US")} coins the first time and {tierInfo(1).stipend} or more every month. It works by itself once your{" "}
+              <Link className="inline-link" href="/settings#discord">
+                Discord account is connected
+              </Link>
+              .
+            </p>
+            <p>
+              None of it makes a character stronger, and no rule bends for it. Moderators read a booster’s sheet sooner, not more kindly. {switches.anyCoins ? "" : "Coins that came with a boost buy looks and places for characters, never ranks, training, resistances or healing. "}When a boost ends, its perks stay for {GRACE_DAYS} more days.
+            </p>
+            <p>
+              <Link className="inline-link" href="/boost">
+                Everything a boost brings, and what it never will
+              </Link>
             </p>
           </Section>
         </div>

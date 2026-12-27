@@ -10,6 +10,7 @@ import { categoryLabel } from "@/lib/codex-labels";
 import type { LogEntry, Queue } from "@/lib/moderation-queue";
 import { cn } from "@/lib/utils";
 import { Portrait } from "../avatar";
+import { BoosterMark } from "../boosters/mark";
 import { EmptyState } from "../page-header";
 import { Story } from "../story";
 import { TimeAgo } from "../time-ago";
@@ -20,7 +21,7 @@ import { ReviewForm, type ReviewAction } from "./review-form";
 import { SheetReview } from "./sheet-review";
 
 type Kind = "CHARACTER" | "POST" | "CODEX" | "CARD_PICTURE";
-type Item = { key: string; id: string; seen?: Date; title: string; by: string; ownerId: string | null; since: Date; image: string | null; body: ReactNode; released?: boolean; comment?: string | null };
+type Item = { key: string; id: string; seen?: Date; title: string; by: string; ownerId: string | null; since: Date; image: string | null; /** The tier of whoever sent it in, which only decides how soon it is read. */ booster?: number; body: ReactNode; released?: boolean; comment?: string | null };
 
 const DONE: Partial<Record<ReviewAction, string>> = { APPROVE: "Approved", DENY: "Sent back", RELEASE_COMMENT: "Comment is showing in the thread", HIDE_COMMENT: "Comment hidden from the thread" };
 
@@ -33,6 +34,7 @@ export function Desk({ queue, log, tab }: { queue: Queue; log: LogEntry[]; tab: 
     by: c.user.username,
     ownerId: c.userId,
     since: c.submittedAt,
+    booster: c.user.boosterTier,
     image: c.portraitUrl,
     body: <SheetReview character={c} />,
   }));
@@ -102,6 +104,7 @@ export function Desk({ queue, log, tab }: { queue: Queue; log: LogEntry[]; tab: 
     title: p.character.alias || p.character.name,
     by: p.character.user.username,
     ownerId: p.character.user.id,
+    booster: p.character.user.boosterTier,
     since: p.createdAt,
     image: p.file,
     body: (
@@ -208,7 +211,10 @@ function Triage({ kind, items, empty }: { kind: Kind; items: Item[]; empty: stri
               >
                 <Portrait src={i.image} name={i.title} className="w-11 shrink-0" sizes="44px" />
                 <span className="min-w-0">
-                  <span className="block truncate leading-tight font-bold">{i.title}</span>
+                  <span className="flex items-center gap-1.5 leading-tight font-bold">
+                    <span className="truncate">{i.title}</span>
+                    <BoosterMark tier={i.booster ?? 0} className="text-xs" />
+                  </span>
                   <span className="block truncate text-sm text-muted-foreground">{i.by}</span>
                   <TimeAgo date={i.since} className="block text-sm text-muted-foreground" />
                 </span>
@@ -264,6 +270,7 @@ const VERB: Record<string, string> = {
   CLEAN_CARD: "took something off the card of",
   GIVE_TROPHY: "gave a trophy to",
   TAKE_TROPHY: "took a trophy back from",
+  BOOSTER_ADJUST: "changed the booster perks of",
   REMOVE_WANTED: "took a wish off the wanted list for",
   REJECT: "rejected",
   SWAP_WEAKNESS: "approved new weaknesses for",

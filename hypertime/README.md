@@ -133,11 +133,25 @@ Skeets runs inside the website, so there is nothing extra to host. He stays off 
 - **New members.** He greets each one with a link to register and a button for choosing roles. `/welcome edit` changes the words, and `/welcome post` leaves a message that stays. For this he turns on Server Members Intent for himself. If Discord refuses, he works without greeting anybody, and the admin page says how to turn it on by hand.
 - **The Player role.** Everyone who connects with `/link` gets it, so staff can ping them all, and it goes away with `/unlink` or a ban. A role called Forum User works too. Skeets makes Player himself if the server has neither. Team roles still come with an approved character.
 - **A role and a channel for every team.** For each faction on the forum Skeets looks for a role and a channel that belong to it, whatever font or emoji their names have. He uses the ones he finds, lets the team’s role into its channel, and makes only what is missing. He never deletes, renames, recolors or moves anything. Once he knows a role or channel he goes by its id (in `discord_configs`), so staff can rename it. New channels go in a FACTIONS category: everyone reads, the team writes. He checks when he starts and when a faction changes, and tells the staff log what he did. For this he needs Manage Roles and Manage Channels. The rules are in `lib/skeets/team-setup.ts`.
+- **Who boosts the server.** Every half hour, and within seconds of a change, Skeets looks at who boosts (`lib/skeets/boosters.ts`). He gives each tier its role, makes one private room for boosters, thanks everybody on the first of the month and marks six months and a year. If he cannot reach Discord, nothing changes. If some channels are hidden from him he asks before he makes the room. `/boosters setup` makes everything now, or points him at a channel you already have.
 - **Private channels he cannot read.** Discord hides their names from bots. If any might be a team’s, Skeets makes the roles, names those channels in the staff log and waits for an answer before he makes more.
 - **Team commands.** `/faction pick`, `current` and `clear` are for everyone, and `/faction sync` matches the teams of somebody’s approved characters. Admins have `/faction setup`, with `dry-run` to only look, `reorder` to sort the channels, and `team` with a role or channel to say which is which.
 - **Roles people choose.** `/roles` covers teams, name colors, pings, connections and RP requests, time zones, gender and pronouns, age, messages and writing style, and `/roles post:True` leaves the menus in a channel with their pictures. The list is in `lib/skeets/menus.ts`. He makes each role the first time somebody picks it, without any permissions, and keeps the colors above the teams. A pick is one team. Teams that come from an approved character stay as well. There is deliberately no role for under 18, because it would tell strangers who the children are.
 
 To try him on your own computer, make a second application on Discord’s developer page and put its token in `.env`.
+
+## Boosters
+
+A player who connects Discord and boosts the server gets perks on the forum. `/boost` lists them, and `/patrons` lists the people. The rules live in `lib/boosters`, without a word about Discord in them:
+
+- `perks.ts` has the tiers, prices and numbers. The pages, Skeets and the tests all read them from there.
+- `count.ts` works out how many boosts each person has. **Discord never says.** It says who boosts, since when, and the total for the server. Skeets counts the messages Discord posts for each boost and checks them against the total. When somebody takes back one of several, or a message is missing, the numbers no longer fit and the Boosters tab of the admin page asks for a hand. For counting, Discord needs a system messages channel with boost messages turned on, and Skeets needs to be able to read it.
+- `standing.ts` decides who starts, moves, gets their last week or stops. The week begins only when Skeets has looked and seen no boost, never because he could not look.
+- `settle.ts` carries it out. It can run any number of times: the welcome is paid once per player and per Discord account, and the monthly coins once per month and account.
+
+**Borrowed, not given.** The gold card pieces are never put in anybody’s inventory. `piecesLent(tier)` in `lib/cards/catalog.ts` says what a tier may wear, and `asLent` in `lib/cards/design.ts` leaves out what they no longer may each time a card is drawn. The design itself is kept, so it comes back with the boost.
+
+**Nobody can buy strength with money.** Coins from a boost are counted separately (`users.boostCoins`) and pay first for looks and places. Rank-ups, training, resistances and healing need coins from writing. An admin can change that in the Boosters tab, where the two higher tiers are opened as well.
 
 ## Deploying
 

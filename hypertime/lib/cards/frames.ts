@@ -4,7 +4,7 @@ import type { FrameKey } from "./catalog";
  * The frames, drawn on a grid 100 wide and as tall as the picture. `outline` is both the edge that is
  * stroked and the shape the picture is cut to. `marks` go on top, and may reach outside it.
  */
-type Tone = "accent" | "second" | "glow" | "paper" | "black" | "white";
+type Tone = "accent" | "second" | "glow" | "paper" | "black" | "white" | "bronze" | "gold" | "pale";
 export type Mark = { d: string; fill?: Tone; stroke?: Tone; width?: number; opacity?: number; at?: string; under?: boolean };
 export type Frame = {
   /** Height on that grid. Left out by frames that take whatever shape the player picked. */
@@ -17,6 +17,8 @@ export type Frame = {
   reach?: [above: number, below: number];
   /** Frames that are all marks have no line of their own. */
   bare?: boolean;
+  /** Has a light travelling around it, over this much of the grid on every side. */
+  lit?: number;
 };
 
 const n = (v: number) => Math.round(v * 100) / 100;
@@ -63,7 +65,55 @@ const key = (y: number, flip: boolean): Mark[] => [
 const CORNER = "M-3 30C-4 12 4-4 30-3M2 24C2 13 9 5 22 2M-3 30c5 1 9-2 8-7s-7-4-6 0M30-3c1 5-2 9-7 8s-4-7 0-6M8 8c5-1 9 3 7 8M8 8c-1 5 3 9 8 7";
 const corners = (h: number, d: string, mark: Omit<Mark, "d">): Mark[] => ["", "translate(100 0) scale(-1 1)", `translate(0 ${h}) scale(1 -1)`, `translate(100 ${h}) scale(-1 -1)`].map((at) => ({ ...mark, d, at }));
 
+/** A rim of real gold: dark at the edges, bright in the middle. */
+const goldRim = (d: string, width: number): Mark[] => [
+  { d, stroke: "bronze", width },
+  { d, stroke: "gold", width: n(width * 0.72) },
+  { d, stroke: "pale", width: n(width * 0.2), opacity: 0.85 },
+];
+
+/** Confetti, always thrown the same way. It stays near the edge, so that nobody has any in their face. */
+function confetti(h: number): Mark[] {
+  let seed = 23;
+  const next = (most: number) => ((seed = (seed * 16807) % 2147483647) % 1000) / 1000 * most;
+  const tones: Tone[] = ["gold", "accent", "pale", "second", "white"];
+  return times(44, (i) => {
+    const along = (i / 44) * (200 + 2 * h) + next(5);
+    const depth = next(15) - 7;
+    const [x, y] = along < 100 ? [along, depth] : along < 100 + h ? [100 - depth, along - 100] : along < 200 + h ? [200 + h - along, h - depth] : [depth, 200 + 2 * h - along];
+    return { d: i % 3 === 0 ? circle(0, 0, 1.5) : i % 3 === 1 ? rect(-2.1, -0.9, 4.2, 1.8) : "M-2 1.4L0-1.9L2 1.4Z", fill: tones[i % tones.length], at: `translate(${n(x)} ${n(y)}) rotate(${Math.round(next(180))})` };
+  });
+}
+
 export const FRAMES: Record<FrameKey, Frame> = {
+  patron: {
+    reach: [4, 4],
+    scale: 0.93,
+    bare: true,
+    outline: (h) => rounded(h, 5),
+    marks: (h) => [
+      ...goldRim(bevel(-2.4, -2.4, 104.8, h + 4.8, 7), 7.4),
+      { d: bevel(-2.4, -2.4, 104.8, h + 4.8, 7), stroke: "accent", width: 1.7 },
+      ...["", "translate(100 0) scale(-1 1)", `translate(0 ${h}) scale(1 -1)`, `translate(100 ${h}) scale(-1 -1)`].flatMap((at): Mark[] => [
+        { d: "M-5 6L6-5L10-1L-1 10Z", fill: "bronze", at },
+        { d: "M-3.2 6L6-3.2L8.2-1L-1 8.2Z", fill: "pale", at },
+      ]),
+    ],
+  },
+  guardian: {
+    reach: [17, 5],
+    scale: 0.9,
+    bare: true,
+    lit: 7,
+    outline: (h) => rounded(h, 14),
+    marks: (h) => [
+      { d: "M50-15C71-15 83-11.5 83-7.5S71 0 50 0S17-3.5 17-7.5S29-15 50-15Z", stroke: "gold", width: 7, opacity: 0.28, under: true },
+      ...goldRim("M50-15C71-15 83-11.5 83-7.5S71 0 50 0S17-3.5 17-7.5S29-15 50-15Z", 3.4).map((m) => ({ ...m, under: true })),
+      ...goldRim(`M16-2H84Q102-2 102 16V${h - 16}Q102 ${h + 2} 84 ${h + 2}H16Q-2 ${h + 2} -2 ${h - 16}V16Q-2-2 16-2Z`, 5.6),
+      { d: `M16 4H84Q96 4 96 16V${h - 16}Q96 ${h - 4} 84 ${h - 4}H16Q4 ${h - 4} 4 ${h - 16}V16Q4 4 16 4Z`, stroke: "pale", width: 0.8, opacity: 0.7 },
+    ],
+  },
+  bash: { reach: [7, 7], scale: 0.9, bare: true, outline: (h) => rounded(h, 7), marks: (h) => [...goldRim(rounded(h, 7), 4.2), ...confetti(h)] },
   square: { outline: (h) => rect(0, 0, 100, h) },
   rounded: { outline: (h) => rounded(h, 11) },
   arch: { tall: 133, outline: (h) => `M0 ${h}V52C0 26 26 8 50 0C74 8 100 26 100 52V${h}Z`, marks: () => [{ d: "M6 54C7 32 29 14 50 7C71 14 93 32 94 54", stroke: "second", width: 1 }] },

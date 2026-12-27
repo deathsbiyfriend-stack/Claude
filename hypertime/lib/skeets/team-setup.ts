@@ -119,6 +119,8 @@ function rulesFor(g: Guild, category: CategoryChannel | undefined, writers: stri
 }
 
 const REQUIRED = [["Manage Channels", P.ManageChannels], ["Manage Roles", P.ManageRoles]] as const;
+/** For a room of its own: nobody sees it but these roles, whatever the category around it says. */
+export const privateRules = (g: Guild, readers: string[]) => rulesFor(g, undefined, readers).map((r) => (r.id === g.id ? { ...r, deny: r.deny | P.ViewChannel } : r));
 export const lacking = (g: Guild) => REQUIRED.filter(([, p]) => !g.members.me!.permissions.has(p)).map(([name]) => name);
 
 // ---- Doing it

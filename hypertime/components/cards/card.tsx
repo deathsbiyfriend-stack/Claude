@@ -7,6 +7,7 @@ import { namesOn, type CardLive, type CardView } from "@/lib/cards/view";
 import { STATUS } from "@/lib/powers";
 import { cn } from "@/lib/utils";
 import { AnimatedNumber } from "../animated-number";
+import { BoosterMark } from "../boosters/mark";
 import { EmblemGlyph } from "../cosmetics";
 import { useCalm } from "../providers/motion-provider";
 import { RankInsignia } from "../rank-badge";
@@ -60,6 +61,7 @@ export function Card({ view, design = view.design, variant = "full", live = null
       {!small && <span className="num hc-quiet">{view.total}</span>}
     </span>
   );
+  const mark = design.showBoost && <BoosterMark tier={view.booster} />;
   const team = design.showTeam && view.team && (
     <span className="hc-team">
       <span aria-hidden style={{ background: view.team.color }} />
@@ -96,6 +98,7 @@ export function Card({ view, design = view.design, variant = "full", live = null
               {plate}
               <p className="hc-line">
                 {rank}
+                {mark}
                 {design.title ? <span className="hc-title">{design.title}</span> : team}
               </p>
             </div>
@@ -119,6 +122,7 @@ export function Card({ view, design = view.design, variant = "full", live = null
               {design.title && <p className="hc-title">{design.title}</p>}
               <p className="hc-line">
                 {rank}
+                {mark}
                 {!small && team}
               </p>
               {!small && view.immune && (
@@ -150,7 +154,7 @@ function fitted(name: string, design: Design, variant: CardVariant) {
   const [room, most] = SPACE[variant];
   const longest = Math.max(...name.split(/\s+/).map((w) => w.length));
   const inset = ["ribbon", "slash", "metal", "tape"].includes(design.plate) ? 1.4 : design.plate === "none" ? 0 : 0.9;
-  return Math.round(Math.min(most, (room - inset) / (longest * LETTER[design.lettering] * (design.caps && design.lettering !== "future" ? 1.14 : 1))) * 100) / 100;
+  return Math.round(Math.min(most, (room - inset) / (longest * LETTER[design.plate === "patron" ? "monument" : design.lettering] * (design.caps && design.lettering !== "future" ? 1.14 : 1))) * 100) / 100;
 }
 
 const SHORT: Record<keyof StatBlock, string> = { strength: "STR", speed: "SPD", intelligence: "INT", durability: "DUR", energy: "NRG", combat: "CMB" };

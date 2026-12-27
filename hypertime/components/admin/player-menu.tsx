@@ -12,8 +12,9 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "../ui/dia
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../ui/dropdown-menu";
 import { Input } from "../ui/input";
 import { useViewer } from "../viewer-context";
+import { GiftDialog } from "./booster-panel";
 
-type Player = { id: string; username: string; role: "USER" | "MODERATOR" | "ADMIN"; banned: boolean; unconfirmed: boolean; trophies: string[] };
+type Player = { id: string; username: string; role: "USER" | "MODERATOR" | "ADMIN"; banned: boolean; unconfirmed: boolean; trophies: string[]; /** The booster tier staff lent them. */ gift: number };
 
 export function PlayerMenu({ player }: { player: Player }) {
   const viewer = useViewer();
@@ -21,8 +22,9 @@ export function PlayerMenu({ player }: { player: Player }) {
   const [banning, setBanning] = useState(false);
   const [link, setLink] = useState<{ url: string; hours: number } | null>(null);
   const [trophies, setTrophies] = useState(false);
+  const [gift, setGift] = useState(false);
   if (!viewer) return null;
-  // Everything but the trophies is off limits on yourself and on other admins.
+  // Everything but the presents is off limits on yourself and on other admins.
   const theirs = player.id !== viewer.id && player.role !== "ADMIN";
 
   const act = (work: () => Promise<void>) => void work().catch((e) => toast.error(errorMessage(e)));
@@ -36,6 +38,7 @@ export function PlayerMenu({ player }: { player: Player }) {
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-60">
           <DropdownMenuItem onSelect={() => setTrophies(true)}>Give or take trophies</DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => setGift(true)}>Lend booster perks</DropdownMenuItem>
           {theirs && <DropdownMenuItem
             onSelect={() =>
               act(async () => {
@@ -77,6 +80,7 @@ export function PlayerMenu({ player }: { player: Player }) {
         </DropdownMenuContent>
       </DropdownMenu>
       <BanDialog player={player} open={banning} onOpenChange={setBanning} />
+      <GiftDialog key={player.gift} player={player} open={gift} onOpenChange={setGift} />
       <Trophies player={player} open={trophies} onOpenChange={setTrophies} />
       <Dialog open={link !== null} onOpenChange={(open) => !open && setLink(null)}>
         <DialogContent>

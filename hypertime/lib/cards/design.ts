@@ -78,6 +78,8 @@ const shape = {
   crest: pick(CRESTS),
   showRank: z.boolean(),
   showTeam: z.boolean(),
+  /** The small mark that says its player boosts the Discord server. Only boosters have one to hide. */
+  showBoost: z.boolean().default(true),
   /** The box around what they say. */
   post: postSchema,
 };
@@ -88,7 +90,7 @@ export const DEFAULT_DESIGN: Design = {
   layout: "classic", accent: "#ffc629", accent2: "#2f6fe0", glow: "#5aa2ff", ink: "#eef2ff", paper: "#121d4b", paper2: "#0a1130", fill: "fade",
   portrait: PLAIN_SHOT, banner: PLAIN_SHOT, filter: "none", shape: "tall", frame: "square", line: "medium", aura: "none", auraStrength: "normal", hover: "lift",
   texture: "none", textureStrength: "normal", plate: "none", lettering: "masthead", effect: "plain", caps: false, align: "left", corners: "soft", edge: "none",
-  names: "alias", title: "", status: "", quote: "", song: "", stats: "bars", crest: "none", showRank: true, showTeam: true, post: DEFAULT_POST,
+  names: "alias", title: "", status: "", quote: "", song: "", stats: "bars", crest: "none", showRank: true, showTeam: true, showBoost: true, post: DEFAULT_POST,
 };
 
 /** What a card looks like before anybody has designed it. Their team's colour shows through. */
@@ -107,13 +109,26 @@ export const wearing = (d: Design): Piece[] => {
 /** Those among them this player does not have. */
 export const notYours = (d: Design, owned: ReadonlySet<string>, rankOrder: number) => wearing(d).filter((p) => !mayWear(p, owned, rankOrder));
 
-/** The same design without anything this player does not have. Each piece goes back to what was there before, or to the free one. */
+/** How it looks to everybody else. What was only on loan is off once the loan is over, and back on when it starts again, because the look itself is left alone. */
+export const asLent = (d: Design, tier: number): Design => {
+  const over = PART_KEYS.filter((part) => (pieceOf(part, d[part])?.booster ?? 0) > tier);
+  return over.length === 0 ? d : { ...d, ...Object.fromEntries(over.map((part) => [part, keysOf(part)[0]])) };
+};
+
+/** Pieces of a saved look that were only on loan, and the loan is over. */
+export const lapsedOn = (d: Design, before: Design, owned: ReadonlySet<string>) => PART_KEYS.flatMap((part) => pieceOf(part, d[part]) ?? []).filter((p) => p.booster && !owned.has(p.sku) && before[p.part] === p.key);
+
+/**
+ * The same design without anything this player does not have. Each piece goes back to what was there before, or to the free one.
+ * A piece whose loan is over stays, and is turned down when they save. They choose what to wear next, nobody swaps it for them.
+ */
 export function withoutBorrowed(d: Design, before: Design, owned: ReadonlySet<string>, rankOrder: number): Design {
+  const over = new Set(lapsedOn(d, before, owned).map((p) => p.part));
   const piece = (part: Part, now: string, then: string) => [now, then].find((key) => mayWear(pieceOf(part, key)!, owned, rankOrder)) ?? keysOf(part)[0];
   const font = (now: FontKey, then: FontKey, free: FontKey) => [now, then].find((key) => mayUse(fontOf(key)!, owned)) ?? free;
   return {
     ...d,
-    ...Object.fromEntries(PART_KEYS.map((part) => [part, piece(part, d[part], before[part])])),
+    ...Object.fromEntries(PART_KEYS.map((part) => [part, over.has(part) ? d[part] : piece(part, d[part], before[part])])),
     post: { ...d.post, texture: piece("texture", d.post.texture, before.post.texture) as TextureKey, font: font(d.post.font, before.post.font, DEFAULT_POST.font), headFont: font(d.post.headFont, before.post.headFont, DEFAULT_POST.headFont) },
   };
 }

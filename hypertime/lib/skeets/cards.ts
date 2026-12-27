@@ -4,6 +4,7 @@ import type { CharacterSheet } from "../characters";
 import { abilityEffect } from "../ability-text";
 import { toAttributeKey } from "../attributes";
 import type { CombatLog, TurnEvent } from "../combat-engine";
+import { tierName } from "../boosters/perks";
 import { immunityName } from "../immunity";
 import { DAMAGE, extraOf, immunityLine, powersOf, readMake, readStatuses, resistanceLine, STATUS, weaknessLine } from "../powers";
 import type { Queue } from "../moderation-queue";
@@ -75,13 +76,16 @@ const waiting = (at: Date) => `<t:${Math.floor(at.getTime() / 1000)}:R>`;
 export const reviewButtons = (type: "CHARACTER" | "POST" | "CODEX" | "IMMUNITY" | "CARD_PICTURE", id: string, seen: Date, href: string) =>
   row(button(`rv:approve:${type}:${id}:${seen.getTime()}`, "Approve", ButtonStyle.Success), button(`rv:deny:${type}:${id}:${seen.getTime()}`, "Deny", ButtonStyle.Danger), link(href, "Open on the website"));
 
+/** Boosters are read sooner, so their cards say so. */
+const fromBooster = (tier: number, what: string) => (tier > 0 ? `§ Booster ${tierName(tier)}. ${what}` : what);
+
 export type Rivals = { holder: string | null; others: number };
 
 export function characterReview(c: Queue["characters"][number], rivals: Rivals) {
   const text = toDiscord(c.backstory, siteUrl());
   const e = embed(plain(calledBy(c)), COLOR.blue)
     .setURL(at(`/characters/${c.id}`))
-    .setAuthor({ name: c.reviewedSheet ? "Character, edited and sent in again" : "New character" })
+    .setAuthor({ name: fromBooster(c.user.boosterTier, c.reviewedSheet ? "Character, edited and sent in again" : "New character") })
     .setDescription(`${c.alias ? `${plain(c.name)}. ` : ""}${c.kind === "CANON" ? "Canon" : "Original"}${c.species ? `, ${plain(c.species)}` : ""}. Sent in by **${plain(c.user.username)}** ${waiting(c.submittedAt)}.\n\n${clip(text, LONG)}${cutShort(text)}`);
   if (c.stats) e.addFields({ name: `${c.stats.total} points, ${c.stats.rank}`, value: statBars(c.stats) });
   if (c.abilities.length) e.addFields({ name: "Abilities", value: clip(abilityList(c.abilities), 1024) });
@@ -117,7 +121,7 @@ export function codexReview(c: Queue["codex"][number]) {
 export function pictureReview(p: Queue["pictures"][number]) {
   const e = embed(plain(calledBy(p.character)), COLOR.blue)
     .setURL(at(`/characters/${p.character.id}`))
-    .setAuthor({ name: "Picture for a character card" })
+    .setAuthor({ name: fromBooster(p.character.user.boosterTier, "Picture for a character card") })
     .setDescription(`From **${plain(p.character.user.username)}** ${waiting(p.createdAt)}.\n\n${p.alt ? `They describe it as: ${plain(p.alt)}` : "They did not describe it."}`)
     .setImage(at(p.file));
   return { embeds: [e], components: [reviewButtons("CARD_PICTURE", p.id, p.createdAt, "/moderation?tab=pictures")] };

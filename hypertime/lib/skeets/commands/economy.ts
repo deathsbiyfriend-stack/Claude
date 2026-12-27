@@ -1,9 +1,12 @@
 import { ButtonStyle, SlashCommandBuilder, StringSelectMenuBuilder, type StringSelectMenuInteraction } from "discord.js";
 import { ApiError } from "../../api";
 import { ATTRIBUTE_LIST, ATTRIBUTES, type AttributeKey } from "../../attributes";
+import { isStrength, priceFor } from "../../boosters/perks";
+import { forStrength } from "../../boosters/purse";
+import { itemName, piecesLent } from "../../cards/catalog";
 import { equipCosmetic } from "../../characters";
 import { db } from "../../db";
-import { buyItem, getRanks, REWARDS } from "../../economy";
+import { buyItem, getRanks, onSaleTo, REWARDS } from "../../economy";
 import { priceAtRank, risesWithRank } from "../../pricing";
 import type { Viewer } from "../../roles";
 import { getRank, trainingProblem } from "../../stats";
@@ -15,29 +18,29 @@ import { attributeNamed, clip, count, plain, stack } from "../text";
 const SHELF = 12;
 const coins = (n: number) => count(n, "coin");
 /** What the shelf says. Some prices depend on the rank of whoever it is for. */
-const price = (i: { type: string; cost: number }) => `${risesWithRank(i.type) ? "from " : ""}${coins(i.cost)}`;
+const price = (i: { type: string; cost: number; cosmeticType: string | null }, viewer: Viewer | null) => `${risesWithRank(i.type) ? "from " : ""}${coins(priceFor(i, viewer?.boosterTier ?? 0))}`;
 
 async function shopPage(page: number, viewer: Viewer | null): Promise<Card> {
   // Decorations and fonts only make sense when you can see them, so those stay on the website.
-  const stock = await db.shopItem.findMany({ where: { available: true, OR: [{ cosmeticType: null }, { cosmeticType: { notIn: ["CARD", "FONT"] } }] }, orderBy: [{ type: "asc" }, { cosmeticType: "asc" }, { cost: "asc" }], select: { id: true, name: true, description: true, cost: true, type: true } });
+  const stock = await db.shopItem.findMany({ where: { available: true, ...onSaleTo(viewer), OR: [{ cosmeticType: null }, { cosmeticType: { notIn: ["CARD", "FONT"] } }] }, orderBy: [{ type: "asc" }, { cosmeticType: "asc" }, { cost: "asc" }], select: { id: true, name: true, description: true, cost: true, type: true, cosmeticType: true } });
   if (stock.length === 0) return { embeds: [embed("The shop is empty").setDescription("Even the 25th century has supply problems.")] };
   const { at: now, pages, items } = pageOf(stock, page, SHELF);
   const e = embed("The shop")
     .setURL(at("/shop"))
-    .setDescription(stack(items.map((i) => `**${plain(i.name)}**, ${price(i)}\n${clip(plain(i.description), 200)}`)));
+    .setDescription(stack(items.map((i) => `**${plain(i.name)}**, ${price(i, viewer)}\n${clip(plain(i.description), 200)}`)));
   if (viewer) e.setFooter({ text: `You have ${coins(viewer.coins)}` });
-  const menu = new StringSelectMenuBuilder().setCustomId("shop:look").setPlaceholder("Buy something").addOptions(items.map((i) => ({ label: clip(i.name, 100), description: price(i), value: i.id })));
+  const menu = new StringSelectMenuBuilder().setCustomId("shop:look").setPlaceholder("Buy something").addOptions(items.map((i) => ({ label: clip(i.name, 100), description: price(i, viewer), value: i.id })));
   return { embeds: [e], components: [row(menu), ...turner("shop", now, pages), row(link("/shop#cards", "See card decorations and fonts"))] };
 }
 
 /** Asks before any coins are spent. Everything needed to finish is in the button. */
 async function confirm(viewer: Viewer, itemId: string, characterText: string | null, attribute: AttributeKey | null): Promise<Card | string> {
-  const item = await db.shopItem.findFirst({ where: { id: itemId, available: true } });
+  const item = await db.shopItem.findFirst({ where: { id: itemId, available: true, ...onSaleTo(viewer) } });
   if (!item) throw new ApiError(404, "That is not for sale. Pick an item from the list as you type.");
   if (item.type === "RESISTANCE" || item.type === "RANK_UP") return { content: "", embeds: [embed(plain(item.name)).setDescription(`${plain(item.description)}\n\nThe price follows the character’s rank, and starts at **${coins(item.cost)}**. Choose who it is for on the website.`)], components: [row(link(item.type === "RANK_UP" ? "/shop#rank-up" : "/shop#power", "Choose on the website"))] };
   let target = "";
   let who = "-";
-  let cost = item.cost;
+  let cost = priceFor(item, viewer.boosterTier);
   if (item.type === "ATTRIBUTE_UP") {
     if (!attribute) return `**${plain(item.name)}** raises one attribute. Run \`/shop\` again with the item, the character and the attribute filled in, and I will take it from there.`;
     const character = await findCharacter(viewer, characterText, "ready");
@@ -48,8 +51,10 @@ async function confirm(viewer: Viewer, itemId: string, characterText: string | n
     cost = priceAtRank(item.cost, getRank(total, ranks).order);
     target = `\n\nThis adds **${item.value}** to **${plain(calledBy(character))}’s ${ATTRIBUTES[attribute].label}**.`;
   }
-  const left = viewer.coins - cost;
-  const e = embed(`Buy ${plain(item.name)}?`).setDescription(`${plain(item.description)}${target}\n\nIt costs **${coins(cost)}**. ${left >= 0 ? `You would have ${left.toLocaleString("en")} left.` : `You have ${viewer.coins.toLocaleString("en")}, so you are ${coins(-left)} short.`}`);
+  const purse = isStrength(item.type) ? await forStrength(viewer) : viewer.coins;
+  const left = purse - cost;
+  const boosted = viewer.coins - purse;
+  const e = embed(`Buy ${plain(item.name)}?`).setDescription(`${plain(item.description)}${target}\n\nIt costs **${coins(cost)}**. ${left >= 0 ? `You would have ${(left + boosted).toLocaleString("en")} left.` : `You have ${viewer.coins.toLocaleString("en")}${boosted > 0 ? `, but ${boosted.toLocaleString("en")} of them came with your boost and cannot make a character stronger` : ""}, so you are ${coins(-left)} short.`}`);
   return { content: "", embeds: [e], components: [row(button(`shop:buy:${item.id}:${who}:${attribute ?? "-"}`, "Confirm", ButtonStyle.Success, left < 0), button("shop:no", "Cancel"))] };
 }
 
@@ -83,7 +88,7 @@ export const economy: Module = {
       complete: async (i, viewer) => {
         const now = i.options.getFocused(true);
         if (now.name === "character") return viewer ? characterChoices(viewer, now.value, "ready") : [];
-        return (await db.shopItem.findMany({ where: { available: true, name: { contains: now.value, mode: "insensitive" } }, orderBy: { cost: "asc" }, take: 25 })).map((s) => choice(`${s.name}, ${price(s)}`, s.id));
+        return (await db.shopItem.findMany({ where: { available: true, ...onSaleTo(viewer), name: { contains: now.value, mode: "insensitive" } }, orderBy: { cost: "asc" }, take: 25 })).map((s) => choice(`${s.name}, ${price(s, viewer)}`, s.id));
       },
       actions: {
         "": act({
@@ -91,7 +96,7 @@ export const economy: Module = {
           run: async (i, viewer) => {
             const typed = i.options.getString("item");
             if (!typed) return shopPage(1, viewer);
-            const item = await db.shopItem.findFirst({ where: { available: true, OR: [{ name: { equals: typed, mode: "insensitive" } }, ...(/^[0-9a-f-]{36}$/i.test(typed) ? [{ id: typed }] : [])] }, select: { id: true } });
+            const item = await db.shopItem.findFirst({ where: { available: true, ...onSaleTo(viewer), OR: [{ name: { equals: typed, mode: "insensitive" } }, ...(/^[0-9a-f-]{36}$/i.test(typed) ? [{ id: typed }] : [])] }, select: { id: true } });
             if (!item) throw new ApiError(404, `We do not stock “${clip(typed, 60)}”. Pick an item from the list as you type.`);
             return confirm(viewer, item.id, i.options.getString("character"), attributeNamed(i.options.getString("attribute") ?? ""));
           },
@@ -105,13 +110,14 @@ export const economy: Module = {
           who: "linked",
           run: async (_, viewer) => {
             const [held, worn] = await Promise.all([db.inventory.findMany({ where: { userId: viewer.id, quantity: { gt: 0 } }, include: { item: true }, orderBy: [{ item: { type: "asc" } }, { item: { name: "asc" } }] }), db.characterCosmetic.findMany({ where: { character: { userId: viewer.id, droppedAt: null } }, select: { itemId: true, character: { select: { name: true, alias: true } } } })]);
-            if (held.length === 0) return "You own nothing yet. Minimalism suits you. `/shop` has the alternative.";
+            const lent = piecesLent(viewer.boosterTier).map((p) => `**${plain(itemName(p))}** (card decoration), lent to you while you boost`);
+            if (held.length + lent.length === 0) return "You own nothing yet. Minimalism suits you. `/shop` has the alternative.";
             const lines = held.map((h) => {
               const on = worn.filter((w) => w.itemId === h.itemId).map((w) => plain(calledBy(w.character)));
               const about = h.item.cosmeticType ? SLOT[h.item.cosmeticType] : h.quantity > 1 ? `× ${h.quantity}` : "";
               return `**${plain(h.item.name)}**${about ? ` ${h.item.cosmeticType ? `(${about})` : about}` : ""}${on.length ? `, worn by ${on.join(" and ")}` : h.equipped ? ", on your profile" : ""}`;
             });
-            return { embeds: [embed("Your inventory").setDescription(stack(lines)).setFooter({ text: `You have ${coins(viewer.coins)}` })], components: [row(link("/shop", "Open the shop"))] };
+            return { embeds: [embed("Your inventory").setDescription(stack([...lines, ...lent])).setFooter({ text: `You have ${coins(viewer.coins)}` })], components: [row(link("/shop", "Open the shop"))] };
           },
         }),
       },

@@ -98,6 +98,17 @@ model User {
   // Goes up when the password changes, which ends every session started before.
   sessionVersion   Int       @default(0)
   emailConfirmedAt DateTime?
+  // Which booster perks they have now, from 0 to 3. Everything lent follows this number, so nothing has to be taken back. See lib/boosters.
+  boosterTier      Int       @default(0)
+  boosterSince     DateTime?
+  // Set while a boost has ended and the perks have not: the day they do.
+  boosterEndsAt    DateTime?
+  boosterReminded  Boolean   @default(false)
+  // A tier an admin gave without a boost, and until when. No date means until an admin takes it back.
+  boosterGift      Int       @default(0)
+  boosterGiftUntil DateTime?
+  // How many of their coins came with a boost. Those buy anything that does not make a character stronger.
+  boostCoins       Int       @default(0)
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt
 
@@ -118,6 +129,7 @@ model User {
   wanted             WantedCharacter[]
   immunitiesGranted  Immunity[]         @relation("immunitiesGranted")
   immunitiesReviewed Immunity[]         @relation("immunitiesReviewed")
+  stipends           BoosterStipend[]
 
   @@map("users")
 }
@@ -587,6 +599,8 @@ model ShopItem {
   // How a cosmetic draws: colours for an outfit, glyph name for an emblem or weapon, art for a banner.
   design       Json          @default("{}")
   available    Boolean       @default(true)
+  // Until then only boosters can see it and buy it.
+  earlyUntil   DateTime?
 
   inventory Inventory[]
   equipped  CharacterCosmetic[]
@@ -720,6 +734,40 @@ model DiscordLink {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@map("discord_links")
+}
+
+/// Everybody who boosts the Discord server, connected to the forum or not. Discord only says who and since when,
+/// so the number of boosts is Skeets' own count: see lib/boosters/count.ts.
+model Booster {
+  id        String    @id @default(uuid(7)) @db.Uuid
+  discordId String    @unique
+  name      String
+  since     DateTime?
+  // 0 once they have stopped. The row stays, so that the welcome coins are paid once.
+  boosts    Int       @default(0)
+  welcomed  Boolean   @default(false)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  @@map("boosters")
+}
+
+/// What a booster was paid for one month. One row for each month, however often it is looked at.
+model BoosterStipend {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  userId    String   @db.Uuid
+  discordId String
+  // "2027-01"
+  period    String
+  tier      Int
+  coins     Int
+  paidAt    DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, period])
+  @@unique([discordId, period])
+  @@map("booster_stipends")
 }
 
 /// Codes from /link. Only a hash is stored, and each Discord account has one at a time.

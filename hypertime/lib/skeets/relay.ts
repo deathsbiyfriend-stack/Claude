@@ -5,15 +5,17 @@ import { listBoards } from "../boards";
 import type { CombatLog } from "../combat-engine";
 import { db } from "../db";
 import { registry } from "../immunity";
-import { getModerationLog, getQueue } from "../moderation-queue";
+import { boosterItems, getModerationLog, getQueue, LATE_HOURS } from "../moderation-queue";
 import { notify } from "../notify";
 import { takeToken } from "../rate-limit";
 import type { Sheet } from "../sheet-diff";
 import { siteUrl } from "../site-url";
 import { wantedList } from "../wanted";
 import { at, calledBy, characterReview, codexReview, COLOR, cornerField, embed, immunityReview, pictureReview, immunityWords, link, postReview, row, button, threadCard, turnLine, wantedCard, withPicture, type FeedThread } from "./cards";
-import { channelFor, edit, FORUM_ROLES, forumRole, getClient, getSettings, guild, harmless, memberOf, ping, PINGS, saveSettings, teamsHere } from "./home";
+import { boosterPlaces, boosterPosts, boosters, lookSoon, tierRoles } from "./boosters";
+import { channelFor, edit, FORUM_ROLES, forumRole, getSettings, guild, harmless, memberOf, ping, PINGS, saveSettings, teamsHere } from "./home";
 import { makeForumRole } from "./menus";
+import { dm, remember, rowsFor, type State } from "./notes";
 import { teamRooms } from "./team-rooms";
 import { clip, count, plain, stack, toDiscord } from "./text";
 import { voice } from "./voice";
@@ -31,14 +33,6 @@ const DAY = 24 * HOUR;
 const since = () => new Date(Math.max(Date.now() - 2 * DAY, new Date(getSettings().since!).getTime()));
 
 const SILENT = { parse: [] };
-type State = Record<string, Prisma.InputJsonValue | null>;
-
-const remember = (key: string, data: { channelId?: string | null; messageId?: string | null; open?: boolean; state?: State } = {}) => {
-  const row = { channelId: data.channelId, messageId: data.messageId, open: data.open ?? false, state: (data.state ?? {}) as Prisma.InputJsonObject };
-  return db.discordPost.upsert({ where: { key }, create: { key, ...row }, update: row });
-};
-const rowsFor = async (keys: string[]) => new Map((await db.discordPost.findMany({ where: { key: { in: keys } } })).map((r) => [r.key, r]));
-
 /** Takes down a message Skeets sent earlier, if it is still there. */
 async function unpost(post: { channelId: string | null; messageId: string | null }) {
   const channel = post.channelId && (guild()?.channels.cache.get(post.channelId) as GuildTextBasedChannel | undefined);
@@ -399,14 +393,15 @@ async function closeReview(post: { key: string; channelId: string | null; messag
   await db.discordPost.update({ where: { key: post.key }, data: { open: false, state: {} } });
 }
 
-/** One ping for each thing that has waited two days, and never a second one for the same thing. */
+/** One ping for each thing that has waited two days, or one day if a booster sent it in, and never a second one for the same thing. */
 async function overdue() {
   const { channel } = channelFor("review");
   if (!channel) return;
   const late = { moderationStatus: "PENDING" as const };
   const before = new Date(Date.now() - 2 * DAY);
-  const [posts, characters] = await Promise.all([db.post.findMany({ where: { ...late, updatedAt: { lt: before } }, select: { id: true } }), db.character.findMany({ where: { ...late, submittedAt: { lt: before } }, select: { id: true } })]);
-  const ids = [...posts.map((p) => reviewKey("POST", p.id)), ...characters.map((c) => reviewKey("CHARACTER", c.id))];
+  const [posts, characters, theirs] = await Promise.all([db.post.findMany({ where: { ...late, updatedAt: { lt: before } }, select: { id: true } }), db.character.findMany({ where: { ...late, submittedAt: { lt: before } }, select: { id: true } }), boosterItems()]);
+  const boosted = new Set(theirs.late.map((i) => reviewKey(i.type, i.id)));
+  const ids = [...new Set([...posts.map((p) => reviewKey("POST", p.id)), ...characters.map((c) => reviewKey("CHARACTER", c.id)), ...boosted])];
   const row = (await rowsFor(["overdue"])).get("overdue");
   const told = new Set(((row?.state as { ids?: string[] })?.ids ?? []) as string[]);
   const fresh = ids.filter((id) => !told.has(id));
@@ -415,8 +410,10 @@ async function overdue() {
   if (fresh.length === 0) return;
   const cards = [...(await rowsFor(fresh)).values()].filter((c) => c.messageId).slice(0, 10);
   const call = ping("moderator");
+  const first = fresh.filter((id) => boosted.has(id)).length;
+  const words = [fresh.length > first && `${count(fresh.length - first, "submission has", "submissions have")} waited more than two days.`, first > 0 && `Booster items older than ${LATE_HOURS}h: ${boosted.size}.`].filter(Boolean).join(" ");
   await channel.send({
-    content: `${call.text}${count(fresh.length, "submission has", "submissions have")} waited more than two days. ${voice.dm.QUEUE()}${cards.length ? `\n${cards.map((c) => `https://discord.com/channels/${guild()!.id}/${c.channelId}/${c.messageId}`).join("\n")}` : ""}`,
+    content: `${call.text}${words} ${voice.dm.QUEUE()}${cards.length ? `\n${cards.map((c) => `https://discord.com/channels/${guild()!.id}/${c.channelId}/${c.messageId}`).join("\n")}` : ""}`,
     allowedMentions: call.allowedMentions,
   });
 }
@@ -426,7 +423,7 @@ async function overdue() {
 const DID: Record<string, string> = {
   APPROVE: "approved", DENY: "sent back", RELEASE_COMMENT: "showed the comment on", HIDE_COMMENT: "hid the comment on", LOCK: "locked", UNLOCK: "unlocked", PIN: "pinned", UNPIN: "unpinned",
   END_FIGHT: "called off the fight in", BAN: "banned", UNBAN: "lifted the ban on", RESET_LINK: "made a password link for", SET_STATS: "set the attributes of", UNRANK: "took the ranking place of", RANK: "gave a ranking place back to", REMOVE_BANNER: "removed the banner of", REJECT: "took back the approval of", REMOVE_WANTED: "took a wish off the wanted list for",
-  DISCORD_CONFIG_SET: "chose the Discord", SWAP_WEAKNESS: "approved new weaknesses for", GRANT_IMMUNITY: "gave a first yes to an immunity for", CONFIRM_IMMUNITY: "confirmed an immunity for", DENY_IMMUNITY: "turned down an immunity for", END_IMMUNITY: "ended the immunity of",
+  DISCORD_CONFIG_SET: "chose the Discord", SWAP_WEAKNESS: "approved new weaknesses for", GRANT_IMMUNITY: "gave a first yes to an immunity for", CONFIRM_IMMUNITY: "confirmed an immunity for", DENY_IMMUNITY: "turned down an immunity for", END_IMMUNITY: "ended the immunity of", BOOSTER_ADJUST: "changed the booster perks of",
 };
 
 async function log() {
@@ -455,7 +452,7 @@ export async function logFault(where: string, error: unknown) {
 
 // ---- Players: direct messages and roles
 
-const MAIN = ["MODERATION", "COMBAT", "THREAD", "WANTED"];
+const MAIN = ["MODERATION", "COMBAT", "THREAD", "WANTED", "BOOSTER"];
 
 async function messages() {
   const links = await db.discordLink.findMany({ where: { alerts: { not: "OFF" }, user: { bans: { none: activeBan() } } }, include: { user: { select: { sessionVersion: true } } } });
@@ -476,15 +473,12 @@ async function messages() {
   }
 }
 
-/** They may have closed their messages to this server. That is fine: everything Skeets says here is on the website too. */
-const dm = (discordId: string, card: MessageCreateOptions) =>
-  getClient().users.send(discordId, card).catch((error) => {
-    if (!(error instanceof DiscordAPIError)) throw error;
-  });
-
 /** A first message to whoever has just connected, so they know it worked and where alerts will arrive. */
 async function hellos() {
-  for (const note of await db.discordPost.findMany({ where: { key: { startsWith: "hello:" } }, take: 20 })) {
+  const notes = await db.discordPost.findMany({ where: { key: { startsWith: "hello:" } }, take: 20 });
+  // They may have been boosting all along.
+  if (notes.length > 0) lookSoon(0);
+  for (const note of notes) {
     await db.discordPost.deleteMany({ where: { key: note.key } });
     const to = await db.discordLink.findUnique({ where: { discordId: note.key.slice(6) }, select: { discordId: true, user: { select: { username: true } } } });
     const role = forumRole(guild()!);
@@ -497,21 +491,26 @@ const retry = new Map<string, number>(); // discordId -> when to look for them a
 async function roles() {
   const g = guild()!;
   const links = await db.discordLink.findMany({
-    include: { user: { select: { bans: { where: activeBan(), take: 1, select: { id: true } }, characters: { where: { approved: true }, select: { membership: { select: { faction: { select: { slug: true } } } } } } } } },
+    include: { user: { select: { boosterTier: true, bans: { where: activeBan(), take: 1, select: { id: true } }, characters: { where: { approved: true }, select: { membership: { select: { faction: { select: { slug: true } } } } } } } } },
   });
   const canGive = links.length > 0 && g.members.me!.permissions.has("ManageRoles");
   const everyone = canGive ? await makeForumRole(g).catch((error) => void console.error("Skeets could not make the Player role:", error.message)) : null;
   const teamRoles = new Map(canGive ? (await teamsHere(g)).map((t) => [t.slug, t.role]) : []);
+  const golden = await tierRoles(g);
   for (const l of links) {
-    const { characters, bans } = l.user;
+    const { characters, bans, boosterTier } = l.user;
     const teams = characters.flatMap((c) => teamRoles.get(c.membership?.faction.slug ?? "") ?? []);
     // Being connected is enough for the first one. The teams come with an approved character.
-    const wanted = new Set((bans.length > 0 ? [] : [...(everyone ? [everyone] : []), ...teams]).filter((r) => harmless(r) && r.editable).map((r) => r.id));
+    const wanted = new Set((bans.length > 0 ? [] : [...(everyone ? [everyone] : []), ...(golden.get(boosterTier) ?? []), ...teams]).filter((r) => harmless(r) && r.editable).map((r) => r.id));
     const given = (Array.isArray(l.given) ? l.given : []) as string[];
     if (given.length === wanted.size && given.every((id) => wanted.has(id))) continue;
     if ((retry.get(l.discordId) ?? 0) > Date.now()) continue;
     await changeRoles(l.discordId, [...wanted].filter((id) => !given.includes(id)), given.filter((id) => !wanted.has(id)))
-      .then(() => db.discordLink.updateMany({ where: { userId: l.userId }, data: { given: [...wanted] } }))
+      .then(async () => {
+        const { count } = await db.discordLink.updateMany({ where: { userId: l.userId, discordId: l.discordId }, data: { given: [...wanted] } });
+        // They disconnected while this was on its way, so nobody else knows that these have to come off again.
+        if (count === 0) await db.discordPost.upsert({ where: { key: `strip:${l.discordId}` }, create: { key: `strip:${l.discordId}`, state: { roles: [...wanted] } }, update: { state: { roles: [...new Set([...given, ...wanted])] }, open: true } });
+      })
       .catch((error) => {
         // Not in the server, or a role was moved above Skeets. Try again later, not every minute.
         retry.set(l.discordId, Date.now() + 15 * 60_000);
@@ -520,7 +519,8 @@ async function roles() {
   }
   for (const note of await db.discordPost.findMany({ where: { key: { startsWith: "strip:" } } })) {
     const discordId = note.key.slice(6);
-    const kept = links.find((l) => l.discordId === discordId)?.given;
+    // Asked again, because the list above can be older than the note.
+    const kept = (await db.discordLink.findUnique({ where: { discordId }, select: { given: true } }))?.given;
     const ids = ((note.state as { roles?: string[] }).roles ?? []).filter((id) => !(Array.isArray(kept) && kept.includes(id)));
     await changeRoles(discordId, [], ids).catch((error) => void (error instanceof DiscordAPIError || console.error(error)));
     await db.discordPost.deleteMany({ where: { key: note.key } });
@@ -554,7 +554,7 @@ async function comingUp() {
 
 async function tidy() {
   await db.discordCode.deleteMany({ where: { expiresAt: { lt: new Date() } } });
-  await db.discordPost.deleteMany({ where: { open: false, updatedAt: { lt: new Date(Date.now() - 60 * DAY) }, OR: ["review:", "quiet:", "event:", "news:", "freed:", "fight:", "greet:"].map((p) => ({ key: { startsWith: p } })) } });
+  await db.discordPost.deleteMany({ where: { open: false, updatedAt: { lt: new Date(Date.now() - 60 * DAY) }, OR: ["review:", "quiet:", "event:", "news:", "freed:", "fight:", "greet:", "boost:"].map((p) => ({ key: { startsWith: p } })) } });
 }
 
 // ---- Running it all
@@ -580,7 +580,7 @@ export const health = { lastSweep: 0 };
 export async function sweep() {
   if (!guild() || !getSettings().since) return;
   if (!(await holdLease())) return void setTimeout(() => wake(0), 10_000).unref();
-  const jobs = { news, claims, wanted, immunities, feed, fights, review, overdue, log, hellos, messages, teamRooms, roles, comingUp } as Record<string, () => Promise<void>>;
+  const jobs = { news, claims, wanted, immunities, feed, fights, review, overdue, log, hellos, boosters, messages, teamRooms, boosterPlaces, roles, boosterPosts, comingUp } as Record<string, () => Promise<void>>;
   if (Date.now() > hourly) {
     hourly = Date.now() + HOUR;
     Object.assign(jobs, { quietThreads, tidy });

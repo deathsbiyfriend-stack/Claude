@@ -1,7 +1,7 @@
 import type { GuildTextBasedChannel } from "discord.js";
 import { db } from "../db";
 import { button, COLOR, embed, row, type Card } from "./cards";
-import { channelFor, edit, getSettings, guild, PLACES, savedIds, saveSettings, shutOut } from "./home";
+import { channelFor, edit, getSettings, guild, PLACES, savedIds, saveId, saveSettings, shutOut } from "./home";
 import { inTurn, MENU_KEYS, rolePanels } from "./menus";
 import { ensureFactionSetup, hiddenRooms, KEYS, lacking, teamRole, type Item, type Picker, type SetupOptions, type SetupReport } from "./team-setup";
 import { clip, count, plain, stack } from "./text";
@@ -28,10 +28,7 @@ export const settleTeams = (opts: SetupOptions = {}): Promise<SetupReport> =>
   inTurn(async () => {
     const g = guild()!;
     const [teams, ids] = await Promise.all([teamList(), savedIds(g)]);
-    const keep = (key: string, kind: string, discordId: string) => {
-      const what = { kind, discordId, lastCheckedAt: new Date() };
-      return db.discordConfig.upsert({ where: { guildId_key: { guildId: g.id, key } }, create: { guildId: g.id, key, ...what }, update: what });
-    };
+    const keep = (key: string, kind: string, discordId: string) => saveId(g, key, kind, discordId);
     return ensureFactionSetup(g, teams, { ids, keep }, picker(), { known: getSettings().teams.known, ...opts });
   });
 

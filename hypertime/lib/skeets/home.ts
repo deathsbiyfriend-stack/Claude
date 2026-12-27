@@ -1,5 +1,6 @@
 import { ChannelType, DiscordAPIError, PermissionFlagsBits as P, PermissionsBitField, RESTJSONErrorCodes as Code, type Client, type Guild, type GuildTextBasedChannel, type Role } from "discord.js";
 import { db } from "../db";
+import { boostChecks, tierRoles } from "./boosters";
 import type { Card } from "./cards";
 import type { Check, Report } from "./handle";
 import { plainName } from "./names";
@@ -84,6 +85,10 @@ export const forumRole = (g: Guild) => FORUM_ROLES.map((name) => roleNamed(g, na
 export type TeamWithRole = Team & { role: Role | null };
 /** What Skeets has written down about this server: which role, channel or message is which. */
 export const savedIds = async (g: Guild) => new Map((await db.discordConfig.findMany({ where: { guildId: g.id }, select: { key: true, discordId: true } })).map((c) => [c.key, c.discordId]));
+export const saveId = (g: Guild, key: string, kind: string, discordId: string) => {
+  const what = { kind, discordId, lastCheckedAt: new Date() };
+  return db.discordConfig.upsert({ where: { guildId_key: { guildId: g.id, key } }, create: { guildId: g.id, key, ...what }, update: what });
+};
 /** Every team on the forum with its role here, whatever staff have renamed that role to. */
 export async function teamsHere(g: Guild): Promise<TeamWithRole[]> {
   const [teams, ids] = await Promise.all([db.faction.findMany({ orderBy: { name: "asc" }, select: { slug: true, name: true, color: true, motto: true } }), savedIds(g)]);
@@ -163,7 +168,7 @@ export const sight = { arrivals: false };
 export async function report(): Promise<Report> {
   const online = Boolean(client?.isReady());
   const g = guild();
-  if (!g) return { online, fault: null, server: null, invite: inviteUrl(), checks: [] };
+  if (!g) return { online, fault: null, server: null, invite: inviteUrl(), arrivals: false, checks: [] };
   const checks: Check[] = (Object.keys(USES) as Use[]).flatMap((use) => {
     const { found, problem } = channelFor(use);
     if ("optional" in USES[use] && !found) return [];
@@ -191,12 +196,14 @@ export async function report(): Promise<Report> {
         ? `${noRole.join(", ")} ${noRole.length > 1 ? "have" : "has"} no role yet. Use \`/faction setup\` to make ${noRole.length > 1 ? "them" : "it"}.`
         : undefined;
   if (teams.length > 0) checks.push({ ok: !teamFix, label: "Team roles and channels", ...(teamFix && { fix: teamFix }) });
-  checks.push({ ok: sight.arrivals, label: "Seeing who joins", ...(!sight.arrivals && { fix: "On the bot’s page at discord.com/developers, open Bot, turn on Server Members Intent and save. Then restart the website." }) });
+  const golden = [...(await tierRoles(g)).values()].flat();
+  checks.push(...boostChecks(g, wrongWith, golden));
+  checks.push({ ok: sight.arrivals, label: "Seeing who joins and who boosts", ...(!sight.arrivals && { fix: "On the bot’s page at discord.com/developers, open Bot, turn on Server Members Intent and save. Then restart the website." }) });
   if (!g.members.me!.permissions.has(P.ManageRoles)) checks.push({ ok: false, label: "Making and handing out roles", fix: "Give the Skeets role the Manage Roles permission." });
   // Discord greets people as well unless it is told not to, and always in the same channel.
   const { channel: hello } = channelFor("welcome");
   if (sight.arrivals && hello && g.systemChannelId === hello.id && !g.systemChannelFlags.has("SuppressJoinNotifications"))
     checks.push({ ok: false, label: "One greeting for each new member", fix: "Discord posts its own as well. In Server Settings, Engagement, turn off the random welcome message." });
   if (!roleNamed(g, "moderator")) checks.push({ ok: false, label: "The Moderator role", fix: "Skeets pings it when something has waited two days." });
-  return { online, fault: null, server: g.name, invite: null, checks };
+  return { online, fault: null, server: g.name, invite: null, arrivals: sight.arrivals, checks };
 }

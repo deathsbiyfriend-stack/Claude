@@ -7,17 +7,18 @@ import { CanonSlots } from "./canon-slots";
 type Kind = "CANON" | "ORIGINAL";
 
 /** Why this kind of character cannot be sent in right now, or null if it can. The server checks again. */
-export function whyNot(kind: Kind | undefined, { canon, slots, freeOriginals, tokens }: Allowance): string | null {
+export function whyNot(kind: Kind | undefined, { canon, slots, freeOriginals, tokens, lent }: Allowance): string | null {
   if (!kind) return "Choose canon or original first.";
-  if (kind === "ORIGINAL") return freeOriginals > 0 || tokens > 0 ? null : "Your free original is taken, so another one needs an OC token.";
-  if (canon < slots) return null;
+  if (kind === "ORIGINAL") return freeOriginals > 0 || lent > 0 || tokens > 0 ? null : "Your free original is taken, so another one needs an OC token.";
+  if (canon < slots || lent > 0) return null;
   return slots < RULES.canonMax ? `All ${slots} of your canon slots are taken.` : `You already have ${slots} canon characters, which is the most anyone can have.`;
 }
 
 export function KindPicker({ value, onChange, allowed, blocked, current, error }: { value: Kind | undefined; onChange: (kind: Kind) => void; allowed: Allowance; blocked: string | null; current?: Kind; error?: string }) {
+  const boost = `${allowed.lent} booster ${allowed.lent === 1 ? "place" : "places"}`;
   const options: { kind: Kind; title: string; about: string; left: string }[] = [
-    { kind: "CANON", title: "Canon", about: "Someone from DC, such as Batman or Lucifer Morningstar.", left: `${Math.max(0, allowed.slots - allowed.canon)} of your ${allowed.slots} slots open` },
-    { kind: "ORIGINAL", title: "Original", about: "Someone you made up. Have as many as you like.", left: allowed.freeOriginals > 0 ? "Your free one is open" : `Uses 1 OC token. You have ${allowed.tokens}` },
+    { kind: "CANON", title: "Canon", about: "Someone from DC, such as Batman or Lucifer Morningstar.", left: `${Math.max(0, allowed.slots - allowed.canon)} of your ${allowed.slots} slots open${allowed.lent > 0 ? `, and ${boost}` : ""}` },
+    { kind: "ORIGINAL", title: "Original", about: "Someone you made up. Have as many as you like.", left: allowed.freeOriginals > 0 ? "Your free one is open" : allowed.lent > 0 ? `Uses 1 of your ${boost}` : `Uses 1 OC token. You have ${allowed.tokens}` },
   ];
   return (
     <fieldset aria-describedby={error ? "kind-error" : undefined}>

@@ -7,10 +7,10 @@ import type { CardPicture, CardView } from "@/lib/cards/view";
 import { BLUR } from "../avatar";
 import { Figure } from "../cosmetics";
 
-const TONE: Record<string, string> = { accent: "var(--c-accent)", second: "var(--c-second)", glow: "var(--c-glow)", paper: "var(--c-paper)", black: "#0b0c10", white: "#fff" };
+const TONE: Record<string, string> = { accent: "var(--c-accent)", second: "var(--c-second)", glow: "var(--c-glow)", paper: "var(--c-paper)", black: "#0b0c10", white: "#fff", bronze: "#8a5a10", gold: "#eab13a", pale: "#ffeeb5" };
 const WIDTH: Record<Design["line"], number> = { none: 0, thin: 1.4, medium: 2.8, thick: 5 };
 /** Auras that live behind the picture need it to leave them some room. */
-const ROOM: Partial<Record<Design["aura"], number>> = { sigil: 0.84, cosmic: 0.88, sun: 0.86, divine: 0.94 };
+const ROOM: Partial<Record<Design["aura"], number>> = { sigil: 0.84, cosmic: 0.88, sun: 0.86, divine: 0.94, aurora: 0.92 };
 
 function Lines({ marks, h }: { marks: Mark[]; h: number }) {
   if (marks.length === 0) return null;
@@ -22,6 +22,13 @@ function Lines({ marks, h }: { marks: Mark[]; h: number }) {
     </svg>
   );
 }
+
+/** The ring between the picture and the edge of its light, on a grid that reaches `out` further on every side. */
+const rimOf = (outline: string, h: number, out: number): CSSProperties => {
+  const [w, tall] = [100 + 2 * out, h + 2 * out];
+  const url = `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' viewBox='${-out} ${-out} ${w} ${tall}' preserveAspectRatio='none'><path d='${outline}' fill='none' stroke='#000' stroke-width='${out}'/></svg>`)}")`;
+  return { inset: `${(-out / h) * 100}% ${-out}%`, maskImage: url, WebkitMaskImage: url };
+};
 
 const cutTo = (path: string, h: number): CSSProperties => {
   const url = `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 ${h}' preserveAspectRatio='none'><path d='${path}'/></svg>`)}")`;
@@ -80,6 +87,7 @@ export function CardPortrait({ view, design, px, preload }: { view: CardView; de
         {picture?.status === "PENDING" && <span className="hc-review">Under review</span>}
       </span>
       <Lines h={h} marks={[...(frame.bare || design.line === "none" ? [] : [{ d: outline, stroke: "accent" as const, width: WIDTH[design.line] }]), ...marks.filter((m) => !m.under)]} />
+      {frame.lit && <span className="hc-rim" style={rimOf(outline, h, frame.lit)} aria-hidden />}
       {design.aura !== "none" && <span className="hc-air" aria-hidden />}
     </span>
   );

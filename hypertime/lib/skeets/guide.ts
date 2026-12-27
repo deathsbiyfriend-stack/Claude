@@ -1,6 +1,8 @@
 import { ButtonStyle, ChannelType } from "discord.js";
 import { getRanks, MILESTONE_REPLIES, REWARDS } from "../economy";
 import { coinsForPost, WRITING_PAY } from "../writing-coins";
+import { GRACE_DAYS, tierInfo, WELCOME_COINS } from "../boosters/perks";
+import { readSwitches, topTier } from "../boosters/state";
 import { DAMAGE } from "../powers";
 import { RULES } from "../rules";
 import { siteUrl } from "../site-url";
@@ -108,6 +110,29 @@ Once you agree, start the thread on ${page("/boards", "the website")}. If it goe
 Spend them in \`/shop\`: rank your character up, train them, or make them look good. Each rank costs more than the last.`,
     links: [["/rules#fights", "How the numbers work"], ["/shop", "Open the shop"]],
   },
+  boosting: {
+    label: "Boosting",
+    emoji: "💎",
+    words: async () => {
+      const top = topTier(await readSwitches());
+      return `Boosting this server pays for the nice things in it, and the forum says thank you. None of it makes a character stronger.
+
+1. Type \`/link\` first, so I know which player you are.
+2. Press the server's name at the top, then **Server Boost**.
+3. I notice within a few minutes and turn everything on.
+
+**You get:**
+- Gold pieces for your characters' cards, and a gold § next to their rank.
+- ${WELCOME_COINS.toLocaleString("en-US")} coins with your first boost, and ${tierInfo(1).stipend} on the first of every month.
+- Room for one more character, and one more look for each of them.
+- Card decorations at half price.
+- Your sheets and pictures are read first. The rules stay the same.
+- A role, a color and a private channel here.
+${top > 1 ? `\nTwo boosts and three boosts bring more of everything. ${page("/boost", "The whole list")} has the details.` : ""}
+If you stop, everything stays for ${GRACE_DAYS} more days. \`/boosters me\` shows where you stand.`;
+    },
+    links: [["/boost", "Everything you get"], ["/patrons", "Who boosts"]],
+  },
   skeets: {
     label: "Using Skeets",
     emoji: "🤖",
@@ -131,7 +156,7 @@ export const isTopic = (key: string | undefined): key is TopicKey => Boolean(key
 /** In a channel each button answers whoever pressed it. In a private answer it turns the page. */
 const topicButtons = (how: "tell" | "show", open?: TopicKey) => {
   const buttons = TOPIC_KEYS.map((key) => button(`guide:${how}:${key}`, TOPICS[key].label, key === open ? ButtonStyle.Primary : ButtonStyle.Secondary, key === open).setEmoji(TOPICS[key].emoji));
-  return buttons.length > 5 ? [row(...buttons.slice(0, 3)), row(...buttons.slice(3))] : [row(...buttons)];
+  return buttons.length > 5 ? [row(...buttons.slice(0, 4)), row(...buttons.slice(4))] : [row(...buttons)];
 };
 
 export const guideCard = (): Card => ({

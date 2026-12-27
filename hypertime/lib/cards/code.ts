@@ -5,7 +5,7 @@ import { DEFAULT_POST, type PostLook } from "./post-look";
  * A look as a short line of text that people can send each other. It carries colours, pieces and lettering,
  * and leaves out what belongs to one character: their pictures, words and song.
  */
-const PERSONAL = ["portrait", "banner", "title", "status", "quote", "song"] as const satisfies (keyof Design)[];
+const PERSONAL = ["portrait", "banner", "title", "status", "quote", "song", "showBoost"] as const satisfies (keyof Design)[];
 const START = "hyper:";
 
 /** Only what is different from how everything starts, to keep it short. */

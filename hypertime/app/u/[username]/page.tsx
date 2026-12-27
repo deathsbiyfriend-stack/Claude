@@ -3,6 +3,8 @@ import Image from "next/image";
 import { notFound } from "next/navigation";
 import { cache } from "react";
 import { Portrait } from "@/components/avatar";
+import { PatronRibbon } from "@/components/boosters/ribbon";
+import { BoosterMark } from "@/components/boosters/mark";
 import { Coin } from "@/components/coins";
 import { CosmeticPreview, toLoadout } from "@/components/cosmetics";
 import Link from "@/components/link";
@@ -18,6 +20,7 @@ import { BannerButton } from "@/components/shop/banner-button";
 import { StatStrip } from "@/components/stat-panels";
 import { TimeAgo } from "@/components/time-ago";
 import { Button } from "@/components/ui/button";
+import { itemName, piecesLent } from "@/lib/cards/catalog";
 import { banLength, whyNotBan } from "@/lib/ban-rules";
 import { getProfile } from "@/lib/profile";
 import { isScene } from "@/lib/scenes";
@@ -31,6 +34,8 @@ export async function generateMetadata({ params }: PageProps<"/u/[username]">): 
   return user ? { title: user.username } : {};
 }
 
+/** "one, two and three" */
+const joined = (names: string[]) => new Intl.ListFormat("en-GB", { type: "conjunction" }).format(names);
 const ROLE = { USER: null, MODERATOR: "Moderator", ADMIN: "Admin" };
 
 export default async function ProfilePage({ params }: PageProps<"/u/[username]">) {
@@ -40,7 +45,7 @@ export default async function ProfilePage({ params }: PageProps<"/u/[username]">
   const canBan = viewer !== null && whyNotBan(viewer, user) === null;
   const past = user.pastBans > 0 && `Banned ${user.pastBans === 1 ? "once" : `${user.pastBans} times`} before.`;
   const scale = sharedScale(user.characters.map((c) => c.stats));
-  const joined = new Intl.DateTimeFormat("en", { month: "long", year: "numeric" }).format(user.createdAt);
+  const since = new Intl.DateTimeFormat("en", { month: "long", year: "numeric" }).format(user.createdAt);
 
   return (
     <div className="@container relative isolate min-h-[calc(100dvh-4rem)] bg-background" {...accentProps(user.style.accent)}>
@@ -53,7 +58,7 @@ export default async function ProfilePage({ params }: PageProps<"/u/[username]">
           below={
             <p className="mt-2 text-muted-foreground">
               {ROLE[user.role] && <span className="font-bold text-gold-ink">{ROLE[user.role]}. </span>}
-              Joined {joined}
+              Joined {since}
             </p>
           }
         >
@@ -103,7 +108,12 @@ export default async function ProfilePage({ params }: PageProps<"/u/[username]">
 
         <div className="mt-10 grid grid-cols-1 gap-x-14 gap-y-12 lg:grid-cols-[minmax(0,1fr)_21rem]">
           <div className="min-w-0 space-y-12">
-            {user.bio && <p className="max-w-[62ch] font-prose text-lg leading-relaxed whitespace-pre-line">{user.bio}</p>}
+            {(user.bio || user.boosterTier > 0) && (
+              <div className="space-y-6">
+                {user.bio && <p className="max-w-[62ch] font-prose text-lg leading-relaxed whitespace-pre-line">{user.bio}</p>}
+                <PatronRibbon tier={user.boosterTier} since={user.boosterSince} />
+              </div>
+            )}
             <section>
               <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
                 <h2 className="text-3xl">Characters</h2>
@@ -183,6 +193,17 @@ export default async function ProfilePage({ params }: PageProps<"/u/[username]">
               <>
                 <section>
                   <h2 className="mb-3 text-3xl">Inventory</h2>
+                  {user.boosterTier > 0 && (
+                    <p className="mb-3 flex items-start gap-2.5">
+                      <BoosterMark tier={user.boosterTier} className="mt-0.5" />
+                      <span className="min-w-0">
+                        {joined(piecesLent(user.boosterTier).map(itemName))} are lent to you while you boost.{" "}
+                        <Link className="inline-link" href="/boost">
+                          Your perks
+                        </Link>
+                      </span>
+                    </p>
+                  )}
                   {user.inventory.length === 0 ? (
                     <p className="text-muted-foreground">
                       Empty. The{" "}

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Form from "next/form";
 import { notFound } from "next/navigation";
 import { Announcements, Players, RankTable, StockList } from "@/components/admin/admin-panels";
+import { BoosterPanel } from "@/components/admin/booster-panel";
 import { DiscordPanel } from "@/components/admin/discord-panel";
 import { EmailPanel } from "@/components/admin/email-panel";
 import { BoardEditor, FactionEditor } from "@/components/admin/places";
@@ -10,6 +11,7 @@ import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { activeBan, banLength } from "@/lib/ban-rules";
+import { boosterDesk } from "@/lib/boosters/overview";
 import { boardOverview } from "@/lib/home";
 import { TROPHIES } from "@/lib/cards/catalog";
 import { db } from "@/lib/db";
@@ -32,6 +34,7 @@ const TABS = [
   ["shop", "Shop"],
   ["email", "Email"],
   ["discord", "Discord"],
+  ["boosters", "Boosters"],
 ] as const;
 type Tab = (typeof TABS)[number][0];
 
@@ -65,11 +68,12 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
       {tab === "players" && <PlayersTab q={q} banned={params.banned === "1"} />}
       {tab === "email" && <EmailPanel from={emailEnabled() ? process.env.EMAIL_FROM! : null} to={viewer.email} />}
       {tab === "discord" && <DiscordPanel report={(await getSkeets()?.report()) ?? null} />}
+      {tab === "boosters" && <BoosterPanel desk={await boosterDesk()} />}
       {tab === "announcements" && <Announcements items={await db.announcement.findMany({ orderBy: [{ pinned: "desc" }, { publishedAt: "desc" }], select: { id: true, title: true, content: true, pinned: true, publishedAt: true } })} />}
       {tab === "ranks" && <RankTable ranks={await getRanks()} />}
       {tab === "shop" && (
         <StockList
-          items={(await db.shopItem.findMany({ orderBy: [{ type: "asc" }, { cosmeticType: "asc" }, { cost: "asc" }] })).filter((i) => !(i.design as { trophy?: boolean } | null)?.trophy).map((i) => ({ id: i.id, name: i.name, cost: i.cost, available: i.available, rises: risesWithRank(i.type), kind: i.type === "COSMETIC" ? COSMETIC[i.cosmeticType!] : KIND[i.type] }))}
+          items={(await db.shopItem.findMany({ orderBy: [{ type: "asc" }, { cosmeticType: "asc" }, { cost: "asc" }] })).filter((i) => !(i.design as { trophy?: boolean } | null)?.trophy).map((i) => ({ id: i.id, name: i.name, cost: i.cost, available: i.available, rises: risesWithRank(i.type), early: i.cosmeticType === "CARD" ? { until: i.earlyUntil && i.earlyUntil > new Date() ? i.earlyUntil : null } : undefined, kind: i.type === "COSMETIC" ? COSMETIC[i.cosmeticType!] : KIND[i.type] }))}
         />
       )}
       {tab === "boards" && <BoardEditor boards={await boardOverview(viewer)} />}
@@ -90,7 +94,7 @@ async function PlayersTab({ q, banned }: { q: string; banned: boolean }) {
     ...(banned && { bans: { some: activeBan() } }),
   };
   const [users, total] = await Promise.all([
-    db.user.findMany({ where, orderBy: { createdAt: "desc" }, take: PAGE, select: { id: true, username: true, email: true, role: true, coins: true, avatarUrl: true, createdAt: true, emailConfirmedAt: true, bans: { where: activeBan(), take: 1, select: { until: true, reason: true } }, _count: { select: { characters: true } }, inventory: { where: { item: { sku: { in: TROPHIES.map((t) => t.sku) } } }, select: { item: { select: { sku: true } } } } } }),
+    db.user.findMany({ where, orderBy: { createdAt: "desc" }, take: PAGE, select: { id: true, username: true, email: true, role: true, coins: true, boosterTier: true, boosterGift: true, avatarUrl: true, createdAt: true, emailConfirmedAt: true, bans: { where: activeBan(), take: 1, select: { until: true, reason: true } }, _count: { select: { characters: true } }, inventory: { where: { item: { sku: { in: TROPHIES.map((t) => t.sku) } } }, select: { item: { select: { sku: true } } } } } }),
     db.user.count({ where }),
   ]);
   return (

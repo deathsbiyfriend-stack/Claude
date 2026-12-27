@@ -19,6 +19,7 @@ export const PATCH = route<RouteContext<"/api/admin/users/[id]">>(async (req, { 
   if (grant) {
     const { count } = await db.user.updateMany({ where: { id, coins: { gte: -grant } }, data: { coins: { increment: grant } } });
     if (count === 0) throw new ApiError(409, "That would take their balance below zero.");
+    await db.$executeRaw`UPDATE users SET "boostCoins" = LEAST("boostCoins", coins) WHERE id = ${id}::uuid`;
     await db.coinTransaction.create({ data: { userId: id, amount: grant, reason: `Adjusted by ${viewer.username}` } });
     await notify(id, { type: "COINS", title: grant > 0 ? `You were given ${grant} coins` : `${-grant} coins were removed`, body: `By ${viewer.username}.`, href: "/shop" });
   }

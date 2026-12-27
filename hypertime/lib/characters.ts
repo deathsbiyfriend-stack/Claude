@@ -1,5 +1,6 @@
 import { ApiError } from "./api";
 import { ABILITY_TYPES, type AbilityKind } from "./ability-text";
+import { tierInfo } from "./boosters/perks";
 import { pickStats, type StatBlock } from "./attributes";
 import { toAbilitySpecs } from "./combat";
 import { db, type Tx } from "./db";
@@ -179,15 +180,19 @@ const holdsSlot = { droppedAt: null, OR: [{ claimedAs: { not: null } }, { modera
 
 /** How many canon characters this player may have, how many they do, and what they have left for original ones. */
 export async function allowance(tx: Tx | typeof db, userId: string, exceptId?: string) {
-  const [holders, originals, held] = await Promise.all([
+  const [holders, originals, held, { boosterTier }] = await Promise.all([
     tx.character.findMany({ where: { userId, kind: "CANON", id: { not: exceptId }, ...holdsSlot }, orderBy: { createdAt: "asc" }, select: { name: true, alias: true } }),
     // One sent back for changes keeps the free place, the same way a paid one keeps its token.
     tx.character.count({ where: { userId, kind: "ORIGINAL", tokenSpent: false, droppedAt: null, id: { not: exceptId } } }),
     tx.inventory.findMany({ where: { userId, item: { type: { in: ["CANON_SLOT", "OC_TOKEN"] } } }, select: { quantity: true, item: { select: { type: true } } } }),
+    tx.user.findUniqueOrThrow({ where: { id: userId }, select: { boosterTier: true } }),
   ]);
   const count = (type: string) => held.filter((h) => h.item.type === type).reduce((sum, h) => sum + h.quantity, 0);
   const bought = Math.min(RULES.canonMax - RULES.canonFree, count("CANON_SLOT"));
-  return { canon: holders.length, names: holders.map((c) => c.alias || c.name), bought, slots: RULES.canonFree + bought, freeOriginals: Math.max(0, RULES.originalFree - originals), tokens: count("OC_TOKEN") };
+  const slots = RULES.canonFree + bought;
+  // Places that come with a boost are for either kind. Whoever has no place of their own is in one of them.
+  const inLent = Math.max(0, holders.length - slots) + Math.max(0, originals - RULES.originalFree);
+  return { canon: holders.length, names: holders.map((c) => c.alias || c.name), bought, slots, lent: Math.max(0, tierInfo(boosterTier).places - inLent), freeOriginals: Math.max(0, RULES.originalFree - originals), tokens: count("OC_TOKEN") };
 }
 export type Allowance = Awaited<ReturnType<typeof allowance>>;
 
@@ -195,13 +200,13 @@ export type Allowance = Awaited<ReturnType<typeof allowance>>;
 async function claimKind(tx: Tx, userId: string, kind: CharacterKind, exceptId?: string): Promise<boolean> {
   // One at a time per player, so two tabs cannot share the last slot.
   await tx.$queryRaw`SELECT 1 FROM users WHERE id = ${userId}::uuid FOR UPDATE`;
-  const { canon, slots, freeOriginals } = await allowance(tx, userId, exceptId);
+  const { canon, slots, freeOriginals, lent } = await allowance(tx, userId, exceptId);
   if (kind === "CANON") {
-    if (canon < slots) return false;
+    if (canon < slots || lent > 0) return false;
     const more = slots < RULES.canonMax ? "Buy another slot in the shop, or make an original character." : "That is the most anyone can have. You can still make original characters.";
     throw new ApiError(409, `You have room for ${slots} canon characters and you already have ${canon}. ${more}`);
   }
-  if (freeOriginals > 0) return false;
+  if (freeOriginals > 0 || lent > 0) return false;
   const { count } = await tx.inventory.updateMany({ where: { userId, quantity: { gte: 1 }, item: { type: "OC_TOKEN" } }, data: { quantity: { decrement: 1 } } });
   if (count === 0) throw new ApiError(409, "Your free original character is taken, and another one costs an OC token. You can buy one in the shop.");
   return true;

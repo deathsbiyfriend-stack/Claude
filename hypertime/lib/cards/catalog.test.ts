@@ -3,7 +3,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { DEFAULT_RANKS } from "../stats";
 import { unlocksAt, unlocksBetween } from "../unlocks";
-import { isFree, itemName, mayWear, pieceOf, PIECES, piecesOf, PART_KEYS, STOCKED, TROPHIES } from "./catalog";
+import { isFree, itemName, mayWear, pieceOf, PIECES, piecesLent, piecesOf, PART_KEYS, STOCKED, TROPHIES } from "./catalog";
 import { CARD_STOCK } from "./stock";
 
 const nothing = new Set<string>();
@@ -13,7 +13,7 @@ describe("the decorations", () => {
     for (const part of PART_KEYS) expect(piecesOf(part).filter(isFree).length, part).toBeGreaterThan(0);
   });
   it("has one way to get each piece", () => {
-    for (const p of PIECES) expect([p.price !== undefined, p.rank !== undefined, Boolean(p.trophy)].filter(Boolean).length, p.sku).toBeLessThanOrEqual(1);
+    for (const p of PIECES) expect([p.price !== undefined, p.rank !== undefined, Boolean(p.trophy), p.booster !== undefined].filter(Boolean).length, p.sku).toBeLessThanOrEqual(1);
     expect(new Set(PIECES.map((p) => p.sku)).size).toBe(PIECES.length);
     expect(new Set(CARD_STOCK.map((s) => s.name)).size).toBe(CARD_STOCK.length);
   });
@@ -27,6 +27,18 @@ describe("the decorations", () => {
     expect([1, 2, 7].map((rank) => mayWear(laurel, nothing, rank))).toEqual([false, true, true]);
     expect(mayWear(trophy, nothing, 7)).toBe(false);
   });
+  it("lends boosters their pieces, and sells them to nobody", () => {
+    expect([0, 1, 2, 3].map((tier) => piecesLent(tier).map(itemName))).toEqual([
+      [],
+      ["Patron’s Gold frame", "Gilded Motes", "Golden Shimmer"],
+      ["Patron’s Gold frame", "Gilded Motes", "Guardian Aurora", "Golden Shimmer", "Patron’s Script nameplate"],
+      ["Patron’s Gold frame", "Guardian’s Halo frame", "Gilded Motes", "Guardian Aurora", "Golden Shimmer", "Patron’s Script nameplate"],
+    ]);
+    const gold = pieceOf("frame", "patron")!;
+    expect(mayWear(gold, nothing, 7)).toBe(false);
+    expect(mayWear(gold, new Set(piecesLent(1).map((p) => p.sku)), 1)).toBe(true);
+    expect(STOCKED.some((p) => p.booster)).toBe(false);
+  });
   it("never puts a trophy on sale", () => {
     for (const t of TROPHIES) expect(CARD_STOCK.find((s) => s.sku === t.sku)).toMatchObject({ available: false, cost: 0, design: { trophy: true } });
   });
@@ -34,7 +46,7 @@ describe("the decorations", () => {
 
 /** A forum that is already running gets its stock from the migration, and a new one from the seed. */
 describe("the migration that stocks the shop", () => {
-  const sql = readFileSync(path.join(import.meta.dirname, "../../prisma/migrations/20261229100200_card_stock/migration.sql"), "utf8");
+  const sql = ["20261229100200_card_stock", "20270106100000_boosters"].map((name) => readFileSync(path.join(import.meta.dirname, `../../prisma/migrations/${name}/migration.sql`), "utf8")).join("\n");
   const quoted = (text: string) => `'${text.replaceAll("'", "''")}'`;
   it("adds exactly what the catalog lists", () => {
     const rows = sql.split("\n").filter((line) => line.includes("gen_random_uuid()"));

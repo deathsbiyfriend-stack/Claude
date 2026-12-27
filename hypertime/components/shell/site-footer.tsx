@@ -38,6 +38,16 @@ export function SiteFooter() {
             </Link>
           </li>
           <li>
+            <Link className="inline-link" href="/patrons">
+              Patrons
+            </Link>
+          </li>
+          <li>
+            <Link className="inline-link" href="/boost">
+              Boost our server
+            </Link>
+          </li>
+          <li>
             <Link className="inline-link" href="/rules">
               How play works
             </Link>

@@ -1,25 +1,28 @@
 "use client";
 import { Check, Lock } from "lucide-react";
 import { useState } from "react";
-import { PARTS, PART_KEYS, piecesAtRank, pieceOf, type Part } from "@/lib/cards/catalog";
+import { tierName } from "@/lib/boosters/perks";
+import { PARTS, PART_KEYS, piecesAtRank, piecesLent, pieceOf, type Part } from "@/lib/cards/catalog";
 import type { Design } from "@/lib/cards/design";
 import type { CardView } from "@/lib/cards/view";
 import { cn } from "@/lib/utils";
+import { BoosterMark } from "../boosters/mark";
 import { useRanks } from "../ranks-context";
 import { BuyButton } from "../shop/buy-button";
 import { Button } from "../ui/button";
 import Link from "../link";
 import { PieceSample } from "./sample";
 
-export type OnSale = { id: string; name: string; cost: number; part: Part; key: string; owned: boolean };
+export type OnSale = { id: string; name: string; cost: number; part: Part; key: string; owned: boolean; /** What everybody else pays, when that is more. */ full?: number; /** The day it opens to everybody, for a piece that boosters get first. */ early?: string };
 
-/** The decorations in the shop, shown on one of your own characters. Everything a rank brings is listed too, so nobody buys towards it. */
-export function CardWindow({ items, view, design, coins, studio }: { items: OnSale[]; view: CardView; design: Design; coins: number | null; /** Where this character's card is designed. */ studio: string | null }) {
+/** The decorations in the shop, shown on one of your own characters. Everything a rank or a boost brings is listed too, so nobody buys towards it. */
+export function CardWindow({ items, view, design, coins, studio, boosting }: { items: OnSale[]; view: CardView; design: Design; coins: number | null; /** Where this character's card is designed. */ studio: string | null; boosting: { tier: number; topTier: number } }) {
   const ranks = useRanks();
   const [part, setPart] = useState<Part>("frame");
   const [playing, setPlaying] = useState<string | null>(null);
   const play = (key: string) => setPlaying((now) => (now === key ? null : key));
   const earned = ranks.flatMap((r) => piecesAtRank(r.order).filter((p) => p.part === part).map((piece) => ({ piece, rank: r.rankName, have: view.rank.order >= r.order })));
+  const lent = piecesLent(boosting.topTier).filter((p) => p.part === part);
   return (
     <div>
       <div role="group" aria-label="Kinds of decoration" className="mb-5 flex flex-wrap gap-2">
@@ -39,7 +42,8 @@ export function CardWindow({ items, view, design, coins, studio }: { items: OnSa
               <li key={i.id} className="flex min-w-0 flex-col">
                 <Window part={i.part} piece={i.key} name={piece.name} view={view} design={design} on={playing === i.key} onPlay={play} />
                 <h3 className="mt-2 text-lg leading-tight">{piece.name}</h3>
-                <p className="mb-3 flex-1 text-sm text-muted-foreground">{piece.about}</p>
+                <p className="flex-1 text-sm text-muted-foreground">{piece.about}</p>
+                <p className="mb-3 text-sm font-semibold text-gold-ink empty:mb-1">{[i.early && `Boosters first, until ${i.early}`, !i.owned && i.full && `Half of ${i.full}`].filter(Boolean).join(". ")}</p>
                 {i.owned ? (
                   <p className="flex h-10 items-center gap-1.5 font-bold">
                     <Check className="size-5 text-good" aria-hidden /> Yours
@@ -59,6 +63,19 @@ export function CardWindow({ items, view, design, coins, studio }: { items: OnSa
             <p className="mb-3 flex-1 text-sm text-muted-foreground">{piece.about}</p>
             <p className={cn("flex min-h-10 items-center gap-1.5 leading-tight font-bold", !have && "text-muted-foreground")}>
               {have ? <Check className="size-5 shrink-0 text-good" aria-hidden /> : <Lock className="size-4 shrink-0" aria-hidden />} Comes with {rank}
+            </p>
+          </li>
+        ))}
+        {lent.map((piece) => (
+          <li key={piece.sku} className="flex min-w-0 flex-col">
+            <Window part={part} piece={piece.key} name={piece.name} view={view} design={design} on={playing === piece.key} onPlay={play} />
+            <h3 className="mt-2 text-lg leading-tight">{piece.name}</h3>
+            <p className="mb-3 flex-1 text-sm text-muted-foreground">{piece.about}</p>
+            <p className={cn("flex min-h-10 items-center gap-1.5 leading-tight font-bold", boosting.tier < piece.booster! && "text-muted-foreground")}>
+              {boosting.tier >= piece.booster! ? <Check className="size-5 shrink-0 text-good" aria-hidden /> : <BoosterMark tier={piece.booster!} />}
+              <Link href="/boost" className="inline-link">
+                Lent to a Booster {tierName(piece.booster!)}
+              </Link>
             </p>
           </li>
         ))}

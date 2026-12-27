@@ -4,10 +4,11 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import Link from "@/components/link";
-import { itemName, pieceOf, type Part, type Piece } from "@/lib/cards/catalog";
+import { PERK_ENDED, tierName } from "@/lib/boosters/perks";
+import { itemName, keysOf, pieceOf, type Part, type Piece } from "@/lib/cards/catalog";
 import type { StudioData } from "@/lib/cards/cards";
 import { fromCode, toCode } from "@/lib/cards/code";
-import { ALIGNS, cardVars, COLORS, CORNERS, CRESTS, DEFAULT_DESIGN, EDGES, EFFECTS, FILLS, FILTERS, isLegible, LAYOUTS, legibility, LETTERINGS, LIMITS, LINES, madeLegible, NAMES, notYours, startingDesign, STATS, STRENGTHS, withoutBorrowed, type ColorKey, type Design } from "@/lib/cards/design";
+import { ALIGNS, cardVars, COLORS, CORNERS, CRESTS, DEFAULT_DESIGN, EDGES, EFFECTS, FILLS, FILTERS, isLegible, lapsedOn, LAYOUTS, legibility, LETTERINGS, LIMITS, LINES, madeLegible, NAMES, notYours, startingDesign, STATS, STRENGTHS, withoutBorrowed, type ColorKey, type Design } from "@/lib/cards/design";
 import { FRAMES } from "@/lib/cards/frames";
 import { paletteFrom, shuffled, shuffledPost } from "@/lib/cards/mix";
 import { PALETTES, STARTERS } from "@/lib/cards/palettes";
@@ -64,6 +65,8 @@ export function CardStudio({ data, coins, most, start = "card" }: { data: Studio
   const owned = useMemo(() => new Set([...data.owned, ...bought]), [data.owned, bought]);
   const prices = useMemo(() => Object.fromEntries(data.stock.filter((s) => s.available).map((s) => [s.sku, s.cost])), [data.stock]);
   const missing = notYours(design, owned, view.rank.order);
+  const before = data.looks.find((l) => l.id === draft.id)?.design ?? DEFAULT_DESIGN;
+  const ended = new Set(lapsedOn(design, before, owned).map((p) => p.sku));
   const fonts = fontsNotYours(design.post, owned);
   const unsaved = drafts.some((d) => stamp(d) !== d.saved && !(d.saved === null && drafts.length === 1 && past.length === 0));
 
@@ -100,9 +103,11 @@ export function CardStudio({ data, coins, most, start = "card" }: { data: Studio
     demoTimer.current = setTimeout(() => setDemo(false), 6000);
   };
 
+  const takeOff = (part: Part) => pick(part, keysOf(part)[0]);
+
   /** What can be saved: everything, with the pieces that are only being tried on put back to how they were. */
   const wearable = (): Design => {
-    const kept = withoutBorrowed(design, data.looks.find((l) => l.id === draft.id)?.design ?? DEFAULT_DESIGN, owned, view.rank.order);
+    const kept = withoutBorrowed(design, before, owned, view.rank.order);
     // A picture can be in two places, and deleted from one of them.
     const there = <T extends { picture: string | null }>(shot: T): T => (shot.picture && !pictures.some((p) => p.id === shot.picture && p.status !== "DENIED") ? { ...shot, picture: null } : shot);
     return { ...kept, portrait: there(kept.portrait), banner: there(kept.banner), post: { ...kept.post, picture: there(kept.post.picture) } };
@@ -116,7 +121,7 @@ export function CardStudio({ data, coins, most, start = "card" }: { data: Studio
       // Pieces that are still being tried on stay on in here, so nothing jumps away under somebody's hands.
       setDrafts((all) => all.map((d) => (d.key === draft.key ? { ...d, id: saved.id, name: saved.name, use: saved.use, saved: stamp(saved) } : saved.use && d.use === saved.use ? { ...d, use: null, saved: d.saved && stamp({ ...d, use: null }) } : d)));
       toast.success(`${saved.name} is saved`, {
-        description: left.length > 0 ? `Without the ${left.join(" and the ")}, which ${left.length > 1 ? "are" : "is"} not yours yet.` : saved.use === "MAIN" ? "It shows on every post right away." : saved.use === "FIGHT" ? "It shows whenever they are in a fight." : "Pick it for a thread when you write a reply.",
+        description: left.length > 0 ? `Without the ${left.join(" and the ")}, which you do not have.` : saved.use === "MAIN" ? "It shows on every post right away." : saved.use === "FIGHT" ? "It shows whenever they are in a fight." : "Pick it for a thread when you write a reply.",
         action: { label: "See it", onClick: () => router.push(`/characters/${view.id}`) },
       });
       router.refresh();
@@ -148,7 +153,7 @@ export function CardStudio({ data, coins, most, start = "card" }: { data: Studio
   );
 
   const tools = <Tools onUndo={undo} canUndo={past.some((p) => p.key === draft.key)} onShuffle={() => redesign(side === "posts" ? { ...design, post: shuffledPost(design.post, owned, view.rank.order) } : shuffled(design, owned, view.rank.order))} />;
-  const termsOf = (p: Piece) => (p.trophy ? "A trophy. Staff give these out." : p.rank !== undefined ? `Comes by itself at ${ranks.find((r) => r.order === p.rank)?.rankName ?? `rank ${p.rank}`}.` : undefined);
+  const termsOf = (p: Piece) => (p.booster ? (ended.has(p.sku) ? PERK_ENDED : `Lent to a Booster ${tierName(p.booster)} for as long as they boost our Discord server.`) : p.trophy ? "A trophy. Staff give these out." : p.rank !== undefined ? `Comes by itself at ${ranks.find((r) => r.order === p.rank)?.rankName ?? `rank ${p.rank}`}.` : undefined);
 
   return (
     <div className="grid grid-cols-1 gap-x-12 gap-y-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
@@ -210,7 +215,7 @@ export function CardStudio({ data, coins, most, start = "card" }: { data: Studio
         {missing.length + fonts.length > 0 && (
           <ul className="mt-3 space-y-2" data-testid="trying-on">
             {missing.map((p) => (
-              <TryingOn key={p.sku} name={itemName(p)} terms={termsOf(p)} item={p.trophy ? undefined : data.stock.find((s) => s.sku === p.sku && s.available)} coins={coins} onBought={() => setBought((b) => [...b, p.sku])} />
+              <TryingOn key={p.sku} name={itemName(p)} terms={termsOf(p)} item={p.trophy ? undefined : data.stock.find((s) => s.sku === p.sku && s.available)} coins={coins} onBought={() => setBought((b) => [...b, p.sku])} over={ended.has(p.sku) ? p.part : undefined} onTakeOff={takeOff} />
             ))}
             {fonts.map((f) => (
               <TryingOn key={f.sku} name={fontItem(f)} item={data.stock.find((s) => s.sku === f.sku && s.available)} coins={coins} onBought={() => setBought((b) => [...b, f.sku])} />
@@ -348,8 +353,8 @@ export function CardStudio({ data, coins, most, start = "card" }: { data: Studio
           </TabsContent>
 
           <TabsContent value="Frame" className="space-y-8 pt-4">
-            <Section title="Frame" about={`Try on anything. Higher ranks bring some of these by themselves. You have ${coins} coins.`}>
-              <PieceGrid part="frame" view={shown} design={design} owned={owned} prices={prices} onPick={(piece) => pick("frame", piece)} />
+            <Section title="Frame" about={`Try on anything. Higher ranks bring some of these by themselves, and boosting our Discord server lends a few. You have ${coins} coins${data.tier > 0 ? ", and as a booster you pay half" : ""}.`}>
+              <PieceGrid part="frame" view={shown} design={design} owned={owned} prices={prices} topTier={data.topTier} onPick={(piece) => pick("frame", piece)} />
             </Section>
             <Section title="Line">
               <Pills label="Line" options={LINES} value={design.line} onChange={(line) => set({ line })} hidden />
@@ -365,16 +370,16 @@ export function CardStudio({ data, coins, most, start = "card" }: { data: Studio
           <TabsContent value="Effects" className="space-y-8 pt-4">
             <Section title="Aura" about="Moves around the portrait all the time.">
               <div className="space-y-4">
-                <PieceGrid part="aura" view={shown} design={design} owned={owned} prices={prices} onPick={(piece) => pick("aura", piece)} />
+                <PieceGrid part="aura" view={shown} design={design} owned={owned} prices={prices} topTier={data.topTier} onPick={(piece) => pick("aura", piece)} />
                 {design.aura !== "none" && <Pills label="How strong" options={STRENGTHS} value={design.auraStrength} onChange={(auraStrength) => set({ auraStrength })} />}
               </div>
             </Section>
             <Section title="When somebody touches it" about="Plays when a pointer or a finger is on the card. Pick one and the preview shows it for a few seconds.">
-              <PieceGrid part="hover" view={shown} design={design} owned={owned} prices={prices} onPick={(piece) => pick("hover", piece)} />
+              <PieceGrid part="hover" view={shown} design={design} owned={owned} prices={prices} topTier={data.topTier} onPick={(piece) => pick("hover", piece)} />
             </Section>
             <Section title="Texture" about="Sits in the background, in the main colour.">
               <div className="space-y-4">
-                <PieceGrid part="texture" view={shown} design={design} owned={owned} prices={prices} onPick={(piece) => pick("texture", piece)} />
+                <PieceGrid part="texture" view={shown} design={design} owned={owned} prices={prices} topTier={data.topTier} onPick={(piece) => pick("texture", piece)} />
                 {design.texture !== "none" && <Pills label="How strong" options={STRENGTHS} value={design.textureStrength} onChange={(textureStrength) => set({ textureStrength })} />}
               </div>
             </Section>
@@ -388,7 +393,7 @@ export function CardStudio({ data, coins, most, start = "card" }: { data: Studio
               <NameTiles label="Name effect" options={EFFECTS} value={design.effect} design={design} name={calledBy(view)} of="effect" onPick={(effect) => set({ effect })} />
             </Section>
             <Section title="Nameplate" about="What the name sits on.">
-              <PieceGrid part="plate" view={shown} design={design} owned={owned} prices={prices} onPick={(piece) => pick("plate", piece)} />
+              <PieceGrid part="plate" view={shown} design={design} owned={owned} prices={prices} topTier={data.topTier} onPick={(piece) => pick("plate", piece)} />
             </Section>
             <div className="space-y-5">
               <Toggle id="caps" label="All capitals" checked={design.caps} onChange={(caps) => set({ caps })} />
@@ -432,6 +437,7 @@ export function CardStudio({ data, coins, most, start = "card" }: { data: Studio
                 <div className="divide-y">
                   <Toggle id="show-rank" label="Rank and points" checked={design.showRank} onChange={(showRank) => set({ showRank })} />
                   <Toggle id="show-team" label="Team" checked={design.showTeam} onChange={(showTeam) => set({ showTeam })} />
+                  {data.tier > 0 && <Toggle id="show-boost" label="Booster mark" hint="The gold sign that says you boost our Discord server." checked={design.showBoost} onChange={(showBoost) => set({ showBoost })} />}
                 </div>
               </div>
             </Section>
@@ -465,7 +471,7 @@ export function CardStudio({ data, coins, most, start = "card" }: { data: Studio
             <Button asChild variant="outline" size="lg">
               <Link href={`/characters/${view.id}`}>Back to {calledBy(view)}</Link>
             </Button>
-            {missing.length + fonts.length > 0 && <p className="text-sm text-muted-foreground max-sm:hidden">Pieces you are only trying on are left out.</p>}
+            {missing.length + fonts.length > ended.size && <p className="text-sm text-muted-foreground max-sm:hidden">Pieces you are only trying on are left out.</p>}
           </div>
         </div>
       </form>
@@ -488,7 +494,7 @@ function Tools({ onUndo, canUndo, onShuffle }: { onUndo: () => void; canUndo: bo
   );
 }
 
-function TryingOn({ name, terms, item, coins, onBought }: { name: string; /** How else to get it, if it is not for sale. */ terms?: string; item?: { id: string; cost: number }; coins: number; onBought: () => void }) {
+function TryingOn({ name, terms, item, coins, onBought, over, onTakeOff }: { name: string; /** How else to get it, if it is not for sale. */ terms?: string; item?: { id: string; cost: number }; coins: number; onBought: () => void; /** A loan that has ended. It has to come off before they can save. */ over?: Part; onTakeOff?: (part: Part) => void }) {
   return (
     <li className="flex items-center justify-between gap-3 rounded-md border bg-card px-3 py-2">
       <p className="min-w-0 leading-tight">
@@ -496,6 +502,11 @@ function TryingOn({ name, terms, item, coins, onBought }: { name: string; /** Ho
         <span className="block text-sm text-muted-foreground">{terms ?? (item ? "You are trying this on." : "Not for sale right now.")}</span>
       </p>
       {item && <BuyButton item={{ id: item.id, name, cost: item.cost }} coins={coins} onBought={onBought} />}
+      {over && (
+        <Button type="button" variant="outline" size="sm" className="shrink-0" onClick={() => onTakeOff?.(over)}>
+          Take it off
+        </Button>
+      )}
     </li>
   );
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { contrast, mix } from "../accent";
 import { fromCode, toCode } from "./code";
-import { DEFAULT_DESIGN, designSchema, notYours, readDesign, withoutBorrowed, type Design } from "./design";
+import { DEFAULT_DESIGN, designSchema, lapsedOn, notYours, readDesign, withoutBorrowed, type Design } from "./design";
 import { shuffled, shuffledPost } from "./mix";
 import { PALETTES } from "./palettes";
 import { DEFAULT_POST, fontsNotYours, POST_COLORS, RINGS, type PostLook } from "./post-look";
@@ -86,6 +86,16 @@ describe("what somebody owns", () => {
     expect(notYours(kept, nothing, 1)).toEqual([]);
     const all = new Set(["card-frame-circle", "card-texture-runes", "font-neon", "font-royal"]);
     expect(withoutBorrowed(d, before, all, 1)).toEqual(d);
+  });
+  it("never swaps a borrowed piece for them once the loan is over", () => {
+    const was = withPost({}, { frame: "guardian", aura: "motes" });
+    expect(lapsedOn(was, was, nothing).map((p) => p.key)).toEqual(["guardian", "motes"]);
+    expect(withoutBorrowed(was, was, nothing, 1)).toEqual(was);
+    // Taking it off is their choice, and trying one on without boosting is still only trying it on.
+    const off = { ...was, frame: "square" as const };
+    expect(withoutBorrowed(off, was, nothing, 1).frame).toBe("square");
+    expect(withoutBorrowed(was, off, nothing, 1).frame).toBe("square");
+    expect(lapsedOn(was, was, new Set(["card-frame-guardian", "card-aura-motes"]))).toEqual([]);
   });
 });
 

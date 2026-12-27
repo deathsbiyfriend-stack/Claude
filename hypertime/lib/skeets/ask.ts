@@ -11,7 +11,8 @@ import { viewerFrom } from "../discord-link";
 import { visibleThreads } from "../forum";
 import { isMod, type Viewer } from "../roles";
 import { button, calledBy, row, type Card } from "./cards";
-import { shutOut } from "./home";
+import { memberOf, shutOut } from "./home";
+import { plainName } from "./names";
 import { clip, count } from "./text";
 
 /** What every command is made of. index.ts checks who is asking, answers Discord in time, and then calls `run`. */
@@ -53,6 +54,13 @@ export const mayPost = async (i: Pick<BaseInteraction, "user" | "memberPermissio
   return runsServer(i) || (typeof viewer === "object" && isMod(viewer));
 };
 export const runsServer = (i: Pick<BaseInteraction, "memberPermissions">) => Boolean(i.memberPermissions?.has(PermissionFlagsBits.ManageGuild));
+
+/** Making roles and channels is for whoever runs the server: an administrator, or somebody with a role called Admin. */
+export async function admitAdmin(i: Pick<BaseInteraction, "user" | "memberPermissions">) {
+  if (i.memberPermissions?.has(PermissionFlagsBits.Administrator)) return;
+  const { roles } = await memberOf(i.user.id);
+  if (!roles.cache.some((r) => plainName(r.name) === "admin")) throw new ApiError(403, "Only an admin of this server may do that. Security protocol. I wrote it.");
+}
 
 /** The channel a command was used in, or why Skeets cannot post there. */
 export function postable(i: ChatInputCommandInteraction): GuildTextBasedChannel | string {

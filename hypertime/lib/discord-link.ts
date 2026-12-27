@@ -1,5 +1,6 @@
 import { createHash, randomInt } from "node:crypto";
 import { ApiError } from "./api";
+import { settleBoosters } from "./boosters/settle";
 import { db, type Tx } from "./db";
 import { takeToken } from "./rate-limit";
 import type { Viewer } from "./roles";
@@ -60,8 +61,14 @@ export async function connect(viewer: Pick<Viewer, "id">, code: string) {
     await tx.discordPost.upsert({ where: { key: hello.key }, create: hello, update: hello });
     return row.name;
   });
-  wakeSkeets();
+  await settle();
   return { name };
+}
+
+/** Somebody who boosts gets their perks the moment they connect, and loses them the same way anybody does after they disconnect. */
+async function settle() {
+  await settleBoosters().catch((error) => console.error("Could not settle the boosters:", error));
+  wakeSkeets();
 }
 
 /** Leaves a note for the bot, which is the one who can take the roles back. */
@@ -78,7 +85,7 @@ export async function disconnect(userId: string) {
     await takeBackRoles(tx, link);
     return true;
   });
-  wakeSkeets();
+  if (gone) await settle();
   return gone;
 }
 

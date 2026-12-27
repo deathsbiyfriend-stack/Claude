@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
 async function skeets() {
   const report = await getSkeets()?.report();
   if (!report) return "off";
-  return { awake: report.online, trouble: Boolean(report.fault), inServer: Boolean(report.server), stillNeeds: report.checks.filter((c) => !c.ok).length, seesArrivals: report.checks.some((c) => c.ok && c.label === "Seeing who joins") };
+  return { awake: report.online, trouble: Boolean(report.fault), inServer: Boolean(report.server), stillNeeds: report.checks.filter((c) => !c.ok).length, seesArrivals: report.arrivals };
 }
 
 /** For checking on the server without its logs. Numbers about the machine only, nothing about anyone on it. */

@@ -21,12 +21,15 @@ import { TrainingButton } from "@/components/shop/training-dialog";
 import { Wardrobe } from "@/components/shop/wardrobe";
 import { Button } from "@/components/ui/button";
 import { pickStats } from "@/lib/attributes";
+import { priceFor } from "@/lib/boosters/perks";
+import { forStrength } from "@/lib/boosters/purse";
+import { readSwitches, topTier } from "@/lib/boosters/state";
 import { cardsFor } from "@/lib/cards/cards";
 import { PART_KEYS, pieceOf } from "@/lib/cards/catalog";
 import { STAND_IN } from "@/lib/cards/view";
 import { allowance } from "@/lib/characters";
 import { db } from "@/lib/db";
-import { getRanks, MILESTONE_REPLIES, REWARDS } from "@/lib/economy";
+import { getRanks, MILESTONE_REPLIES, onSaleTo, REWARDS } from "@/lib/economy";
 import { WRITING_PAY } from "@/lib/writing-coins";
 import { fontOf, FONTS, PAID_FONTS } from "@/lib/fonts";
 import { priceAtRank } from "@/lib/pricing";
@@ -40,15 +43,19 @@ export const metadata: Metadata = { title: "Shop" };
 
 export default async function ShopPage() {
   const viewer = await getViewer();
-  const [items, held, allowed, characters, ranks] = await Promise.all([
-    db.shopItem.findMany({ where: { available: true }, orderBy: [{ cost: "asc" }, { name: "asc" }] }),
+  const [items, held, allowed, characters, ranks, power, switches] = await Promise.all([
+    db.shopItem.findMany({ where: { available: true, ...onSaleTo(viewer) }, orderBy: [{ cost: "asc" }, { name: "asc" }] }),
     viewer ? db.inventory.findMany({ where: { userId: viewer.id }, select: { itemId: true, quantity: true, equipped: true, art: true } }) : [],
     viewer ? allowance(db, viewer.id) : null,
     viewer
       ? db.character.findMany({ where: { userId: viewer.id, approved: true, stats: { isNot: null } }, orderBy: { stats: { total: "desc" } }, include: { stats: true, cosmetics: { select: { type: true, item: { select: { design: true } } } }, combatants: { where: { encounter: { status: "ACTIVE" } }, take: 1, select: { id: true } } } })
       : [],
     getRanks(),
+    viewer ? forStrength(viewer) : 0,
+    readSwitches(),
   ]);
+  const tier = viewer?.boosterTier ?? 0;
+  const soon = (d: Date | null) => (d && d > new Date() ? d.toLocaleDateString("en", { day: "numeric", month: "long", timeZone: "UTC" }) : undefined);
   const mine = new Map(held.map((h) => [h.itemId, h]));
   const token = await db.shopItem.findFirst({ where: { type: "RANK_UP" }, select: { id: true, cost: true, available: true } });
   const tokens = token ? (mine.get(token.id)?.quantity ?? 0) : 0;
@@ -61,7 +68,7 @@ export default async function ShopPage() {
   const pieces = items.flatMap((i): OnSale[] => {
     const { part, key } = (i.cosmeticType === "CARD" ? i.design : {}) as { part?: string; key?: string };
     const piece = PART_KEYS.find((p) => p === part);
-    return piece && key && pieceOf(piece, key) ? [{ id: i.id, name: i.name, cost: i.cost, part: piece, key, owned: mine.has(i.id) }] : [];
+    return piece && key && pieceOf(piece, key) ? [{ id: i.id, name: i.name, cost: priceFor(i, tier), full: tier > 0 ? i.cost : undefined, early: soon(i.earlyUntil), part: piece, key, owned: mine.has(i.id) }] : [];
   });
   const fonts = items.flatMap((i) => {
     const font = i.cosmeticType === "FONT" ? fontOf((i.design as { font?: string }).font) : undefined;
@@ -118,6 +125,11 @@ export default async function ShopPage() {
         <h2 id="power" className="mb-4 text-3xl">
           Power
         </h2>
+        {viewer && power < viewer.coins && (
+          <p className="-mt-2 mb-4 max-w-3xl text-muted-foreground">
+            <strong className="num text-foreground">{(viewer.coins - power).toLocaleString("en-US")}</strong> of your coins came with your boost. Those buy anything on this page except what makes a character stronger, so here you have <strong className="num text-foreground">{power.toLocaleString("en-US")}</strong>.
+          </p>
+        )}
         <ul className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
           {items
             .filter((i) => !["COSMETIC", "CANON_SLOT", "OC_TOKEN"].includes(i.type))
@@ -139,15 +151,15 @@ export default async function ShopPage() {
                       <p className="text-sm text-muted-foreground">Needs an approved character</p>
                     )
                   ) : i.type === "ATTRIBUTE_UP" ? (
-                    <TrainingButton item={i} coins={viewer.coins} characters={characters.map((c) => ({ id: c.id, name: called(c), portraitUrl: c.portraitUrl, stats: pickStats(c.stats!), fighting: c.combatants.length > 0 }))} />
+                    <TrainingButton item={i} coins={power} characters={characters.map((c) => ({ id: c.id, name: called(c), portraitUrl: c.portraitUrl, stats: pickStats(c.stats!), fighting: c.combatants.length > 0 }))} />
                   ) : i.type === "RESISTANCE" ? (
                     <ResistanceButton
                       item={i}
-                      coins={viewer.coins}
+                      coins={power}
                       characters={characters.map((c) => ({ id: c.id, name: called(c), portraitUrl: c.portraitUrl, fighting: c.combatants.length > 0, rankOrder: getRank(c.stats!.total, ranks).order, resistances: readResistances(c.resistances), weakTypes: readWeaknesses(c.weaknesses).flatMap((w) => (w.kind === "broad" ? [w.type] : [])) }))}
                     />
                   ) : (
-                    <BuyButton item={i} coins={viewer.coins} />
+                    <BuyButton item={i} coins={power} />
                   )}
                 </Ware>
               );
@@ -162,7 +174,7 @@ export default async function ShopPage() {
             </p>
             <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2 lg:grid-cols-3">
               {characters.map((c) => (
-                <RankUpCard key={c.id} item={{ ...token, held: tokens }} coins={viewer.coins} character={{ id: c.id, name: called(c), portraitUrl: c.portraitUrl, loadout: toLoadout(c.cosmetics), stats: pickStats(c.stats!), rank: c.stats!.rank, fighting: c.combatants.length > 0 }} />
+                <RankUpCard key={c.id} item={{ ...token, held: tokens }} coins={power} character={{ id: c.id, name: called(c), portraitUrl: c.portraitUrl, loadout: toLoadout(c.cosmetics), stats: pickStats(c.stats!), rank: c.stats!.rank, fighting: c.combatants.length > 0 }} />
               ))}
             </div>
           </div>
@@ -186,9 +198,9 @@ export default async function ShopPage() {
             Card decorations
           </h2>
           <p className="mb-5 max-w-3xl text-muted-foreground">
-            Every character has a card that goes next to what they post. The colours, lettering, name styles and plenty more are free. These are the extras, and once you own one, all of your characters can wear it.
+            Every character has a card that goes next to what they post. The colours, lettering, name styles and plenty more are free. These are the extras, and once you own one, all of your characters can wear it.{tier > 0 && " As a booster you pay half for them."}
           </p>
-          <CardWindow items={pieces} view={model} design={model.design} coins={viewer?.coins ?? null} studio={characters[0] ? `/characters/${characters[0].id}/card` : null} />
+          <CardWindow items={pieces} view={model} design={model.design} coins={viewer?.coins ?? null} studio={characters[0] ? `/characters/${characters[0].id}/card` : null} boosting={{ tier, topTier: topTier(switches) }} />
           {!viewer && <div className="mt-6">{signIn}</div>}
         </section>
       )}

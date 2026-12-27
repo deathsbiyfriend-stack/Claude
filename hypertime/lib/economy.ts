@@ -1,9 +1,12 @@
 import { ApiError } from "./api";
+import { priceFor } from "./boosters/perks";
+import { charge } from "./boosters/purse";
 import { pickStats, type AttributeKey, type StatBlock } from "./attributes";
 import { db, type Tx } from "./db";
 import { cannotResist, clash, readResistances, readWeaknesses, type DamageType, type Origin, type Resistance } from "./powers";
 import { priceAtRank, risesWithRank } from "./pricing";
 import { getIO, rooms } from "./realtime";
+import type { Prisma } from "../generated/prisma/client";
 import { RULES } from "./rules";
 import type { Sheet } from "./sheet-diff";
 import { calculateTotal, getRank, raiseToTotal, rankUp, trainingProblem, type Rank } from "./stats";
@@ -71,6 +74,9 @@ async function upgradeable(tx: Tx, userId: string, characterId: string) {
   return { character, stats: character.stats };
 }
 
+/** New pieces are for boosters first. Everybody else does not see them until then. */
+export const onSaleTo = (viewer: { boosterTier: number } | null) => (viewer && viewer.boosterTier > 0 ? {} : { AND: [{ OR: [{ earlyUntil: null }, { earlyUntil: { lte: new Date() } }] }] }) satisfies Prisma.ShopItemWhereInput;
+
 export async function buyItem(userId: string, input: { itemId: string; characterId?: string | null; attribute?: AttributeKey | null; damageType?: DamageType | null; origin?: Origin | null }) {
   return db.$transaction(async (tx) => {
     const item = await tx.shopItem.findUnique({ where: { id: input.itemId } });
@@ -78,6 +84,8 @@ export async function buyItem(userId: string, input: { itemId: string; character
 
     // Trophies are in the stock table so that they can be owned. Even an admin who puts one on sale by mistake cannot sell it.
     if ((item.design as { trophy?: boolean } | null)?.trophy) throw new ApiError(404, "Trophies are given out by staff. They are not for sale.");
+    const { boosterTier } = await tx.user.findUniqueOrThrow({ where: { id: userId }, select: { boosterTier: true } });
+    if (item.earlyUntil && item.earlyUntil > new Date() && boosterTier === 0) throw new ApiError(403, `${item.name} is for boosters until ${item.earlyUntil.toLocaleDateString("en-US", { month: "long", day: "numeric", timeZone: "UTC" })}, and for everybody after that.`);
     if (item.type === "COSMETIC") {
       const owned = await tx.inventory.findUnique({ where: { userId_itemId: { userId, itemId: item.id } } });
       if (owned) throw new ApiError(409, `You already own ${item.name}.`);
@@ -85,20 +93,16 @@ export async function buyItem(userId: string, input: { itemId: string; character
 
     if (item.type === "RANK_UP") throw new ApiError(422, "Choose who ranks up, in the shop or on the character’s page.");
     // What makes a character stronger costs more at a higher rank.
-    let cost = item.cost;
+    let cost = priceFor(item, boosterTier);
     if (risesWithRank(item.type)) {
       if (!input.characterId) throw new ApiError(422, "Choose a character.");
       const { stats } = await upgradeable(tx, userId, input.characterId);
       cost = priceAtRank(item.cost, getRank(stats.total, await getRanks(tx)).order);
     }
 
-    // The balance check and the deduction are one statement, so two quick clicks cannot overspend.
-    const { count } = await tx.user.updateMany({ where: { id: userId, coins: { gte: cost } }, data: { coins: { decrement: cost } } });
-    if (count === 0) {
-      const { coins } = await tx.user.findUniqueOrThrow({ where: { id: userId }, select: { coins: true } });
-      throw new ApiError(409, `${item.name} costs ${cost} coins and you have ${coins}.`);
-    }
-    await tx.coinTransaction.create({ data: { userId, amount: -cost, reason: `Bought ${item.name}` } });
+    const coins = await charge(tx, userId, cost, item.type, item.name);
+    const half = item.type === "COSMETIC" && cost < item.cost;
+    await tx.coinTransaction.create({ data: { userId, amount: -cost, reason: `Bought ${item.name}${half ? `, for half of ${item.cost} as a booster` : ""}` } });
     if (item.type === "CANON_SLOT") {
       // Checked after paying, because that locked the player's row: two clicks at once now take turns.
       const held = await tx.inventory.aggregate({ where: { userId, item: { type: "CANON_SLOT" } }, _sum: { quantity: true } });
@@ -140,7 +144,6 @@ export async function buyItem(userId: string, input: { itemId: string; character
       });
     }
 
-    const { coins } = await tx.user.findUniqueOrThrow({ where: { id: userId }, select: { coins: true } });
     return { coins, item: { id: item.id, name: item.name, type: item.type, card: item.cosmeticType === "CARD" }, upgraded, resisted };
   });
 }
@@ -172,11 +175,7 @@ export async function buyRank(userId: string, input: { itemId: string; character
       if (!item.available) throw new ApiError(404, "That item is not for sale.");
       const cost = priceAtRank(item.cost, getRank(stats.total, ranks).order);
       if (cost !== input.price) throw new ApiError(409, `The price has changed to ${cost} coins. Reload the page and look again.`);
-      const { count } = await tx.user.updateMany({ where: { id: userId, coins: { gte: cost } }, data: { coins: { decrement: cost } } });
-      if (count === 0) {
-        const { coins } = await tx.user.findUniqueOrThrow({ where: { id: userId }, select: { coins: true } });
-        throw new ApiError(409, `Raising ${character.name} to ${up.next.rankName} costs ${cost} coins and you have ${coins}.`);
-      }
+      await charge(tx, userId, cost, item.type, `Raising ${character.name} to ${up.next.rankName}`);
       await tx.coinTransaction.create({ data: { userId, amount: -cost, reason: `Raised ${character.name} to ${up.next.rankName}` } });
     }
 
