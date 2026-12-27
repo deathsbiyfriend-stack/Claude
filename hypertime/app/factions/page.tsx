@@ -14,13 +14,15 @@ export default async function FactionsPage() {
   const ranked = factions
     .map((f) => ({ ...f, members: f.members.sort((a, b) => (b.character.stats?.total ?? 0) - (a.character.stats?.total ?? 0)), power: f.members.reduce((sum, m) => sum + (m.character.stats?.total ?? 0), 0) }))
     .sort((a, b) => b.power - a.power);
+  const active = ranked.filter((f) => f.members.length > 0);
+  const open = ranked.filter((f) => f.members.length === 0);
 
   return (
     <div className="page pb-16">
       <PageHeader title="Factions">Teams, corps and conspiracies. A character can stand with one at a time, and members can start threads for it.</PageHeader>
       {ranked.length === 0 && <EmptyState title="No factions yet">An admin can add the first one.</EmptyState>}
       <ul className="space-y-1.5">
-        {ranked.map((f) => (
+        {active.map((f) => (
           <li key={f.id} className="group relative overflow-hidden rounded-md bg-card transition-colors focus-within:bg-accent hover:bg-accent">
             <div className="flex flex-col gap-x-8 gap-y-5 p-5 pl-8 sm:p-7 sm:pl-12 lg:flex-row lg:items-center">
               <span className="absolute inset-y-0 left-0 w-3 sm:w-6 sm:[clip-path:polygon(0_0,60%_0,100%_100%,0_100%)]" style={{ background: f.color }} aria-hidden />
@@ -51,6 +53,25 @@ export default async function FactionsPage() {
           </li>
         ))}
       </ul>
+      {open.length > 0 && (
+        <section className={active.length > 0 ? "mt-12" : undefined}>
+          <h2 className="text-3xl">Waiting for a first member</h2>
+          <p className="mt-1.5 mb-5 max-w-prose text-lg text-muted-foreground">Any approved character can be the one who starts it.</p>
+          <ul className="grid gap-1.5 sm:grid-cols-2 lg:grid-cols-3">
+            {open.map((f) => (
+              <li key={f.id} className="relative overflow-hidden rounded-md bg-card py-4 pr-4 pl-7 transition-colors focus-within:bg-accent hover:bg-accent">
+                <span className="absolute inset-y-0 left-0 w-3" style={{ background: f.color }} aria-hidden />
+                <h3 className="display text-2xl">
+                  <Link href={`/factions/${f.slug}`} className="outline-none after:absolute after:inset-0 after:rounded-md focus-visible:after:ring-3 focus-visible:after:ring-ring focus-visible:after:ring-inset">
+                    {f.name}
+                  </Link>
+                </h3>
+                <p className="mt-1 text-muted-foreground">{f.motto}</p>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
     </div>
   );
 }

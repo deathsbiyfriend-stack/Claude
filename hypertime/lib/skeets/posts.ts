@@ -1,10 +1,11 @@
 import type { GuildTextBasedChannel } from "discord.js";
+import { db } from "../db";
 import type { Card } from "./cards";
 import { welcomeCard } from "./greet";
 import { guideCard, rulesCard } from "./guide";
-import { getSettings, guild, PLACES, roomNamed, saveSettings, shutOut, type Place } from "./home";
+import { edit, getSettings, guild, PLACES, roomNamed, savedIds, saveSettings, shutOut, type Place } from "./home";
 import { rolePanels } from "./menus";
-import { edit } from "./relay";
+import { KEYS } from "./team-setup";
 
 /** The messages staff ask Skeets to leave in a channel. There is one of each, and it can be reworded where it is. */
 
@@ -43,6 +44,12 @@ async function leavePanels(channel: GuildTextBasedChannel, keep: boolean) {
   for (const { card } of panels) messageIds.push((await channel.send(card)).id);
   await saveSettings({ panels: { channelId: channel.id, messageIds } });
   if (old) await remove(old.channelId, old.messageIds);
+  // One of the nine is the team menu, so the one that stood alone can go.
+  const saved = await savedIds(guild()!);
+  if (saved.has(KEYS.message)) {
+    await remove(saved.get(KEYS.picker) ?? "", [saved.get(KEYS.message)!]);
+    await db.discordConfig.deleteMany({ where: { guildId: guild()!.id, key: KEYS.message } });
+  }
   return "posted";
 }
 

@@ -166,7 +166,7 @@ export function FactionEditor({ factions }: { factions: FactionRow[] }) {
           ) : (
             <li key={f.slug} className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-md bg-card px-4 py-3">
               <span className="size-5 shrink-0 rounded-sm" style={{ background: f.color }} aria-hidden />
-              <span className="min-w-0 flex-1 basis-40">
+              <span className="min-w-0 flex-1 basis-32">
                 <Link href={`/factions/${f.slug}`} className="text-lg leading-tight font-bold hover:underline">
                   {f.name}
                 </Link>
@@ -174,14 +174,16 @@ export function FactionEditor({ factions }: { factions: FactionRow[] }) {
                   {f.members} {f.members === 1 ? "member" : "members"}
                 </span>
               </span>
-              <Button variant="outline" size="sm" onClick={() => setEditing(f.slug)}>
-                Edit
-              </Button>
-              {f.members === 0 && f.threads === 0 && (
-                <DeleteDialog name={f.name} path={`/api/admin/factions/${f.slug}`}>
-                  It has no members or threads, so nothing else is lost.
-                </DeleteDialog>
-              )}
+              <span className="flex items-center gap-1.5">
+                {f.members === 0 && f.threads === 0 && (
+                  <DeleteDialog name={f.name} path={`/api/admin/factions/${f.slug}`}>
+                    It has no members or threads, so nothing else is lost.
+                  </DeleteDialog>
+                )}
+                <Button variant="outline" size="sm" onClick={() => setEditing(f.slug)}>
+                  Edit
+                </Button>
+              </span>
             </li>
           ),
         )}

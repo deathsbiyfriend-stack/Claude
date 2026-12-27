@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { DiscordAPIError, EmbedBuilder, GuildScheduledEventStatus, RESTJSONErrorCodes as Code, type GuildTextBasedChannel, type MessageCreateOptions } from "discord.js";
+import { DiscordAPIError, EmbedBuilder, GuildScheduledEventStatus, type GuildTextBasedChannel, type MessageCreateOptions } from "discord.js";
 import { activeBan } from "../ban-rules";
 import { listBoards } from "../boards";
 import type { CombatLog } from "../combat-engine";
@@ -11,9 +11,10 @@ import { takeToken } from "../rate-limit";
 import type { Sheet } from "../sheet-diff";
 import { siteUrl } from "../site-url";
 import { wantedList } from "../wanted";
-import { at, calledBy, characterReview, codexReview, COLOR, cornerField, embed, immunityReview, pictureReview, immunityWords, link, postReview, row, button, threadCard, turnLine, wantedCard, withPicture, type Card, type FeedThread } from "./cards";
-import { channelFor, FORUM_ROLES, forumRole, getClient, getSettings, guild, harmless, memberOf, ping, PINGS, roleNamed, saveSettings } from "./home";
+import { at, calledBy, characterReview, codexReview, COLOR, cornerField, embed, immunityReview, pictureReview, immunityWords, link, postReview, row, button, threadCard, turnLine, wantedCard, withPicture, type FeedThread } from "./cards";
+import { channelFor, edit, FORUM_ROLES, forumRole, getClient, getSettings, guild, harmless, memberOf, ping, PINGS, saveSettings, teamsHere } from "./home";
 import { makeForumRole } from "./menus";
+import { teamRooms } from "./team-rooms";
 import { clip, count, plain, stack, toDiscord } from "./text";
 import { voice } from "./voice";
 import type { Prisma } from "../../generated/prisma/client";
@@ -37,21 +38,6 @@ const remember = (key: string, data: { channelId?: string | null; messageId?: st
   return db.discordPost.upsert({ where: { key }, create: { key, ...row }, update: row });
 };
 const rowsFor = async (keys: string[]) => new Map((await db.discordPost.findMany({ where: { key: { in: keys } } })).map((r) => [r.key, r]));
-
-const isGone = (error: unknown) => error instanceof DiscordAPIError && (error.code === Code.UnknownMessage || error.code === Code.UnknownChannel);
-
-/** Changes a message Skeets sent earlier. False when somebody has deleted it. */
-export async function edit(post: { channelId: string | null; messageId: string | null }, card: Card) {
-  const channel = post.channelId && (guild()?.channels.cache.get(post.channelId) as GuildTextBasedChannel | undefined);
-  if (!channel || !post.messageId) return false;
-  try {
-    await channel.messages.edit(post.messageId, { allowedMentions: SILENT, ...card });
-    return true;
-  } catch (error) {
-    if (isGone(error)) return false;
-    throw error;
-  }
-}
 
 /** Takes down a message Skeets sent earlier, if it is still there. */
 async function unpost(post: { channelId: string | null; messageId: string | null }) {
@@ -440,7 +426,7 @@ async function overdue() {
 const DID: Record<string, string> = {
   APPROVE: "approved", DENY: "sent back", RELEASE_COMMENT: "showed the comment on", HIDE_COMMENT: "hid the comment on", LOCK: "locked", UNLOCK: "unlocked", PIN: "pinned", UNPIN: "unpinned",
   END_FIGHT: "called off the fight in", BAN: "banned", UNBAN: "lifted the ban on", RESET_LINK: "made a password link for", SET_STATS: "set the attributes of", REMOVE_BANNER: "removed the banner of", REJECT: "took back the approval of", REMOVE_WANTED: "took a wish off the wanted list for",
-  SWAP_WEAKNESS: "approved new weaknesses for", GRANT_IMMUNITY: "gave a first yes to an immunity for", CONFIRM_IMMUNITY: "confirmed an immunity for", DENY_IMMUNITY: "turned down an immunity for", END_IMMUNITY: "ended the immunity of",
+  DISCORD_CONFIG_SET: "chose the Discord", SWAP_WEAKNESS: "approved new weaknesses for", GRANT_IMMUNITY: "gave a first yes to an immunity for", CONFIRM_IMMUNITY: "confirmed an immunity for", DENY_IMMUNITY: "turned down an immunity for", END_IMMUNITY: "ended the immunity of",
 };
 
 async function log() {
@@ -511,13 +497,14 @@ const retry = new Map<string, number>(); // discordId -> when to look for them a
 async function roles() {
   const g = guild()!;
   const links = await db.discordLink.findMany({
-    include: { user: { select: { bans: { where: activeBan(), take: 1, select: { id: true } }, characters: { where: { approved: true }, select: { membership: { select: { faction: { select: { name: true } } } } } } } } },
+    include: { user: { select: { bans: { where: activeBan(), take: 1, select: { id: true } }, characters: { where: { approved: true }, select: { membership: { select: { faction: { select: { slug: true } } } } } } } } },
   });
   const canGive = links.length > 0 && g.members.me!.permissions.has("ManageRoles");
   const everyone = canGive ? await makeForumRole(g).catch((error) => void console.error("Skeets could not make the Player role:", error.message)) : null;
+  const teamRoles = new Map(canGive ? (await teamsHere(g)).map((t) => [t.slug, t.role]) : []);
   for (const l of links) {
     const { characters, bans } = l.user;
-    const teams = characters.flatMap((c) => (c.membership ? (roleNamed(g, c.membership.faction.name) ?? []) : []));
+    const teams = characters.flatMap((c) => teamRoles.get(c.membership?.faction.slug ?? "") ?? []);
     // Being connected is enough for the first one. The teams come with an approved character.
     const wanted = new Set((bans.length > 0 ? [] : [...(everyone ? [everyone] : []), ...teams]).filter((r) => harmless(r) && r.editable).map((r) => r.id));
     const given = (Array.isArray(l.given) ? l.given : []) as string[];
@@ -544,8 +531,10 @@ async function changeRoles(discordId: string, add: string[], remove: string[]) {
   const g = guild()!;
   const member = await memberOf(discordId);
   const live = (ids: string[]) => ids.filter((id) => g.roles.cache.get(id)?.editable);
-  if (live(add).length) await member.roles.add(live(add), "Matches their account on the forum");
-  if (live(remove).length) await member.roles.remove(live(remove), "Matches their account on the forum");
+  const has = [...member.roles.cache.keys()].filter((id) => id !== g.id);
+  const next = new Set([...has.filter((id) => !live(remove).includes(id)), ...live(add)]);
+  // In one request: a second one would start from the list as it was before the first, and undo it.
+  if (next.size !== has.length || has.some((id) => !next.has(id))) await member.roles.set([...next], "Matches their account on the forum");
 }
 
 // ---- Events on Discord's own calendar
@@ -591,7 +580,7 @@ export const health = { lastSweep: 0 };
 export async function sweep() {
   if (!guild() || !getSettings().since) return;
   if (!(await holdLease())) return void setTimeout(() => wake(0), 10_000).unref();
-  const jobs = { news, claims, wanted, immunities, feed, fights, review, overdue, log, hellos, messages, roles, comingUp } as Record<string, () => Promise<void>>;
+  const jobs = { news, claims, wanted, immunities, feed, fights, review, overdue, log, hellos, messages, teamRooms, roles, comingUp } as Record<string, () => Promise<void>>;
   if (Date.now() > hourly) {
     hourly = Date.now() + HOUR;
     Object.assign(jobs, { quietThreads, tidy });

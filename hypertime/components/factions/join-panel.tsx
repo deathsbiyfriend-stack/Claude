@@ -14,7 +14,7 @@ export function JoinPanel({ faction, characters }: { faction: { id: string; name
   const move = (c: Mine, factionId: string | null) =>
     run(async () => {
       await api(`/api/characters/${c.id}/faction`, { method: "PUT", json: { factionId } });
-      toast.success(factionId ? `${c.name} joined the ${faction.name}` : `${c.name} left the ${faction.name}`);
+      toast.success(factionId ? `${c.name} joined ${faction.name}` : `${c.name} left ${faction.name}`);
       router.refresh();
     });
   return (

@@ -269,6 +269,7 @@ const VERB: Record<string, string> = {
   CONFIRM_IMMUNITY: "confirmed an immunity for",
   DENY_IMMUNITY: "turned down an immunity for",
   END_IMMUNITY: "ended the immunity of",
+  DISCORD_CONFIG_SET: "chose the Discord",
 };
 
 function Log({ log }: { log: LogEntry[] }) {

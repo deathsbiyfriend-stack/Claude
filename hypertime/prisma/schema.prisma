@@ -642,9 +642,9 @@ model RankThreshold {
 model ModerationAction {
   id          String    @id @default(uuid(7)) @db.Uuid
   moderatorId String    @db.Uuid
-  targetType  String // CHARACTER | POST | THREAD | CODEX | USER
+  targetType  String // CHARACTER | POST | THREAD | CODEX | USER | DISCORD_CONFIG
   targetId    String    @db.Uuid
-  action      String // APPROVE | DENY | RELEASE_COMMENT | HIDE_COMMENT | LOCK | UNLOCK | PIN | UNPIN | END_FIGHT | BAN | UNBAN | RESET_LINK | SET_STATS | REMOVE_BANNER | REJECT
+  action      String // APPROVE | DENY | RELEASE_COMMENT | HIDE_COMMENT | LOCK | UNLOCK | PIN | UNPIN | END_FIGHT | BAN | UNBAN | RESET_LINK | SET_STATS | REMOVE_BANNER | REJECT | DISCORD_CONFIG_SET
   comment     String?
   createdAt   DateTime  @default(now())
   // When Skeets copied this to the staff log on Discord.
@@ -743,6 +743,21 @@ model DiscordPost {
 
   @@index([open])
   @@map("discord_posts")
+}
+
+/// Which role, channel or message on Discord is which, so that renaming one there changes nothing here. See lib/skeets/teams.ts.
+model DiscordConfig {
+  id            String   @id @default(uuid(7)) @db.Uuid
+  guildId       String
+  // "role:faction:" or "channel:faction:" and the team's slug, "cat:factions", "channel:role_picker" or "message:role_picker".
+  key           String
+  kind          String // ROLE | CHANNEL | CATEGORY | MESSAGE
+  discordId     String
+  createdAt     DateTime @default(now())
+  lastCheckedAt DateTime @default(now())
+
+  @@unique([guildId, key])
+  @@map("discord_configs")
 }
 
 /// Skeets' own settings: which server, which channels, saved wiki links.

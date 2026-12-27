@@ -1,8 +1,9 @@
 import { StringSelectMenuBuilder, type Guild, type GuildMember, type Role } from "discord.js";
 import { ApiError } from "../api";
+import { activeBan } from "../ban-rules";
 import { db } from "../db";
 import { at, button, COLOR, embed, hex, row, type Card } from "./cards";
-import { FORUM_ROLES, forumRole, guild, harmless, roleNamed } from "./home";
+import { FORUM_ROLES, forumRole, guild, harmless, roleNamed, teamsHere } from "./home";
 import { plain } from "./text";
 
 /**
@@ -17,6 +18,8 @@ type Option = {
   color?: number;
   /** Anybody may ping the role. Only for roles people take because they want to be called by other players. */
   open?: boolean;
+  /** For an option whose role may have another name by now. */
+  role?: Role | null;
 };
 type Menu = {
   label: string;
@@ -26,7 +29,7 @@ type Menu = {
   color: number;
   /** Choosing one lets go of the last. */
   single?: boolean;
-  options: () => Option[] | Promise<Option[]>;
+  options: (g: Guild) => Option[] | Promise<Option[]>;
 };
 
 const ZONES: [name: string, zone: string][] = [
@@ -46,9 +49,11 @@ export const MENUS = {
   team: {
     label: "Your team",
     emoji: "🛡️",
-    about: "Pick every team you belong to. A team role opens that team’s channel.",
+    about: "Pick the team your characters stand with. You can change it any time. Its role lets you write in that team’s channel. A team that one of your approved characters is on comes by itself.",
     color: 0x19b3b1,
-    options: async () => (await db.faction.findMany({ orderBy: { name: "asc" }, select: { name: true, color: true } })).slice(0, 25).map((f) => ({ name: f.name, color: hex(f.color) })),
+    single: true,
+    // Discord shows at most 25 options.
+    options: async (g) => (await teamsHere(g)).slice(0, 25).map((t) => ({ name: t.name, color: hex(t.color), open: true, role: t.role })),
   },
   color: { label: "Name color", emoji: "🎨", about: "Pick the color of your name.", color: 0xf08a3c, single: true, options: () => COLORS },
   pings: {
@@ -109,8 +114,19 @@ const usable = (role: Role) => harmless(role) && role.editable;
 
 /** The options of a menu, each with its role if somebody has picked it before. A role with power, or one above Skeets, is left out. */
 async function optionsOf(g: Guild, key: MenuKey) {
-  const options: Option[] = await MENUS[key].options();
-  return options.map((o) => ({ ...o, role: roleNamed(g, o.name) })).filter((o) => !o.role || usable(o.role));
+  const menu: Menu = MENUS[key];
+  return (await menu.options(g)).map((o) => ({ ...o, role: o.role === undefined ? roleNamed(g, o.name) : o.role })).filter((o) => !o.role || usable(o.role));
+}
+
+/** The teams on the forum that this person's approved characters are on. Null when their account is not connected. */
+export async function earnedTeams(discordId: string): Promise<{ approved: number; teams: Set<string> } | null> {
+  const link = await db.discordLink.findUnique({
+    where: { discordId },
+    select: { user: { select: { bans: { where: activeBan(), take: 1, select: { id: true } }, characters: { where: { approved: true }, select: { membership: { select: { faction: { select: { name: true } } } } } } } } },
+  });
+  if (!link) return null;
+  const approved = link.user.bans.length > 0 ? [] : link.user.characters;
+  return { approved: approved.length, teams: new Set(approved.flatMap((c) => (c.membership ? [c.membership.faction.name] : []))) };
 }
 
 const buttonFor = (id: string, key: MenuKey) => button(`${id}:${key}`, MENUS[key].label).setEmoji(MENUS[key].emoji);
@@ -134,18 +150,17 @@ export async function roleMenu(member: GuildMember, key: MenuKey, said = ""): Pr
   const options = await optionsOf(guild()!, key);
   const back = row(button("roles:hub", "All my roles"));
   if (options.length === 0) return { content: "There is nothing here I can hand out yet. An admin can run `/setup channels` to see why.", embeds: [], components: [back] };
-  let filled = false;
+  // With room for one answer, a team they picked themselves comes before one that came with a character.
+  const has = options.filter((o) => o.role && member.roles.cache.has(o.role.id));
+  const earned = key === "team" && has.length > 1 ? (await earnedTeams(member.id))?.teams : undefined;
+  const filled = new Set(m.single ? [has.find((o) => !earned?.has(o.name)) ?? has[0]] : has);
   const menu = new StringSelectMenuBuilder()
     .setCustomId(`roles:set:${key}`)
     .setPlaceholder(m.single ? "Choose one, or none" : "Choose as many as you like")
     .setMinValues(0)
     .setMaxValues(m.single ? 1 : options.length)
     .addOptions(
-      options.map((o) => {
-        const has = Boolean(o.role && member.roles.cache.has(o.role.id)) && !(m.single && filled);
-        filled ||= has;
-        return { label: o.name.slice(0, 100), value: o.name.slice(0, 100), default: has, ...(o.about && { description: o.about.slice(0, 100) }), ...(o.emoji && { emoji: o.emoji }) };
-      }),
+      options.map((o) => ({ label: o.name.slice(0, 100), value: o.name.slice(0, 100), default: filled.has(o), ...(o.about && { description: o.about.slice(0, 100) }), ...(o.emoji && { emoji: o.emoji }) })),
     );
   return { content: said, embeds: [embed(m.label, m.color).setDescription(m.about)], components: [row(menu), back] };
 }
@@ -160,7 +175,7 @@ export const rolePanels = (): { key: MenuKey; card: Card }[] =>
 
 let line: Promise<unknown> = Promise.resolve();
 /** One at a time, so two people picking the same new role do not end up with one each. */
-const inTurn = <T,>(work: () => Promise<T>): Promise<T> => {
+export const inTurn = <T,>(work: () => Promise<T>): Promise<T> => {
   const mine = line.then(work, work);
   line = mine.catch(() => null);
   return mine;
@@ -192,12 +207,17 @@ export async function chooseRoles(member: GuildMember, key: MenuKey, chosen: Set
   const want: Role[] = [];
   for (const o of options) if (chosen.has(o.name)) want.push(o.role ?? (await roleFor(g, o)));
   if (key === "color" && want.length) await inTurn(() => raiseColors(g));
+  // A team that came with a character is not theirs to lose here. It goes when the character leaves the team.
+  const earned = key === "team" ? (await earnedTeams(member.id))?.teams : undefined;
+  const others = options.flatMap((o) => (o.role && !chosen.has(o.name) && member.roles.cache.has(o.role.id) ? [{ role: o.role, stays: Boolean(earned?.has(o.name)) }] : []));
   const add = want.filter((r) => !member.roles.cache.has(r.id));
-  const remove = options.flatMap((o) => (o.role && !chosen.has(o.name) && member.roles.cache.has(o.role.id) ? [o.role] : []));
+  const remove = others.filter((o) => !o.stays).map((o) => o.role);
   // Both at once: a second request would work from the list as it was before the first.
   if (add.length || remove.length) await member.roles.set([...member.roles.cache.values()].filter((r) => r.id !== g.id && !remove.includes(r)).concat(add), "Chosen with /roles");
 
   const names = want.map((r) => `**${plain(r.name)}**`).join(", ");
+  const kept = others.filter((o) => o.stays).map((o) => `**${plain(o.role.name)}**`).join(", ");
+  if (kept) return `Done. ${names ? `You have ${names}, and you keep` : "You keep"} ${kept}, because a character of yours is on that team.`;
   if (key !== "color" || !want[0]) return names ? `Done. You have ${names}.` : "Done. You have none of these now.";
   const mine = want[0];
   const over = [...member.roles.cache.values()].filter((r) => r.id !== mine.id && !remove.includes(r) && r.colors.primaryColor && r.comparePositionTo(mine) > 0).sort((a, b) => b.comparePositionTo(a))[0];

@@ -5,6 +5,7 @@
 import "dotenv/config";
 import { readFile } from "node:fs/promises";
 import { db } from "../lib/db";
+import { starterRows } from "../lib/factions";
 import { DEFAULT_RANKS } from "../lib/stats";
 import type { CodexCategory } from "../generated/prisma/enums";
 import { CARD_STOCK, FONT_STOCK } from "../lib/cards/stock";
@@ -46,18 +47,10 @@ export const SHOP: Prisma.ShopItemCreateManyInput[] = [
   cosmetic("banner-oa", "BANNER", "Oa at night", 90, "The view from the Citadel.", { art: "/art/boards/oa.webp", position: "50% 45%" }),
 ];
 
-const FACTIONS: Prisma.FactionCreateManyInput[] = [
-  { slug: "justice-league", name: "Justice League", motto: "Earth's first call.", color: "#2f7df6", about: "The standing team for anything one hero cannot handle alone. Members answer to each other, keep a rotation on the Watchtower monitors, and argue about procedure more than they admit." },
-  { slug: "lantern-corps", name: "Green Lantern Corps", motto: "In brightest day, in blackest night.", color: "#1fb25a", about: "Interstellar peacekeepers working out of Oa. Two Lanterns to a sector, one ring each, and a very long way between backup." },
-  { slug: "legion-of-doom", name: "Legion of Doom", motto: "Everyone here has a better plan than you.", color: "#8b5cf6", about: "Villains who have worked out that losing separately is a choice. Alliances are temporary, the Hall is not." },
-  { slug: "titans", name: "Titans", motto: "Nobody's sidekick.", color: "#f0412f", about: "The generation that grew up in the job. Closer to a family than a team, with the arguments to match." },
-  { slug: "justice-league-dark", name: "Justice League Dark", motto: "For the problems you cannot punch.", color: "#c9a227", about: "Magic, demons, cursed objects and people who know better than to touch them. They usually touch them." },
-];
-
 export async function seedCore() {
   if ((await db.rankThreshold.count()) === 0) await db.rankThreshold.createMany({ data: DEFAULT_RANKS });
   await db.shopItem.createMany({ data: [...SHOP, ...CARD_STOCK, ...FONT_STOCK], skipDuplicates: true });
-  await db.faction.createMany({ data: FACTIONS, skipDuplicates: true });
+  await db.faction.createMany({ data: starterRows(), skipDuplicates: true });
 
   type Entry = { title: string; category: CodexCategory; summary: string; content: string; infobox: Prisma.InputJsonValue; imageUrl: string | null; sourceUrl: string };
   const codex = JSON.parse(await readFile(new URL("./data/codex.json", import.meta.url), "utf8")) as Entry[];

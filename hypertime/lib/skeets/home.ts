@@ -1,7 +1,9 @@
-import { ChannelType, PermissionFlagsBits as P, PermissionsBitField, type Client, type Guild, type GuildTextBasedChannel, type Role } from "discord.js";
+import { ChannelType, DiscordAPIError, PermissionFlagsBits as P, PermissionsBitField, RESTJSONErrorCodes as Code, type Client, type Guild, type GuildTextBasedChannel, type Role } from "discord.js";
 import { db } from "../db";
+import type { Card } from "./cards";
 import type { Check, Report } from "./handle";
 import { plainName } from "./names";
+import { lacking, PICKER_ROOM, teamRole, type Team } from "./team-setup";
 
 /** Where Skeets posts. Channels are found by name, whatever font or emoji it is dressed in, or chosen with /setup channels. */
 export const USES = {
@@ -23,7 +25,7 @@ export const PLACES = {
   welcome: { names: ["welcome"], label: "The welcome message" },
   rules: { names: ["rules", "server-rules"], label: "The rules" },
   guide: { names: ["how-it-works", "guide", "server-guide", "start-here", "welcome"], label: "The guide" },
-  roles: { names: ["pick-your-roles", "roles", "self-roles"], label: "The role menus" },
+  roles: { names: ["pick-your-roles", "roles", "self-roles", PICKER_ROOM], label: "The role menus" },
 } as const;
 export type Place = keyof typeof PLACES;
 export type Spot = { channelId: string; messageId: string };
@@ -49,10 +51,12 @@ export type Settings = {
   /** The pictures and buttons for choosing roles, so posting them again replaces them. */
   panels: { channelId: string; messageIds: string[] } | null;
   zone: string;
+  /** Private channels staff have said are not a team's, and the teams Skeets last asked them about. */
+  teams: { known: string[]; asked: string };
 };
 
 let client: Client | null = null;
-let settings: Settings = { guildId: null, since: null, channels: {}, newsPing: "nobody", keepOpen: [], wiki: {}, greeting: null, welcome: null, welcomeAt: null, rules: null, rulesAt: null, guideAt: null, panels: null, zone: "America/New_York" };
+let settings: Settings = { guildId: null, since: null, channels: {}, newsPing: "nobody", keepOpen: [], wiki: {}, greeting: null, welcome: null, welcomeAt: null, rules: null, rulesAt: null, guideAt: null, panels: null, zone: "America/New_York", teams: { known: [], asked: "" } };
 
 export const getClient = () => client!;
 export const getSettings = () => settings;
@@ -76,6 +80,15 @@ export const roleNamed = (g: Guild, name: string): Role | null => g.roles.cache.
 /** The role for everyone whose Discord is connected to the forum. A server can call it either of these. */
 export const FORUM_ROLES = ["Player", "Forum User"] as const;
 export const forumRole = (g: Guild) => FORUM_ROLES.map((name) => roleNamed(g, name)).find(Boolean) ?? null;
+
+export type TeamWithRole = Team & { role: Role | null };
+/** What Skeets has written down about this server: which role, channel or message is which. */
+export const savedIds = async (g: Guild) => new Map((await db.discordConfig.findMany({ where: { guildId: g.id }, select: { key: true, discordId: true } })).map((c) => [c.key, c.discordId]));
+/** Every team on the forum with its role here, whatever staff have renamed that role to. */
+export async function teamsHere(g: Guild): Promise<TeamWithRole[]> {
+  const [teams, ids] = await Promise.all([db.faction.findMany({ orderBy: { name: "asc" }, select: { slug: true, name: true, color: true, motto: true } }), savedIds(g)]);
+  return teams.map((t) => ({ ...t, role: teamRole(g, t, ids, new Set(ids.values())) ?? null }));
+}
 
 const POWERS = [P.Administrator, P.ManageGuild, P.ManageRoles, P.ManageChannels, P.ManageWebhooks, P.ManageMessages, P.ManageThreads, P.ManageNicknames, P.KickMembers, P.BanMembers, P.ModerateMembers, P.ViewAuditLog, P.MentionEveryone];
 
@@ -115,6 +128,21 @@ export function channelFor(use: Use): Found {
   return { channel, found: channel.name, problem: null };
 }
 
+const isGone = (error: unknown) => error instanceof DiscordAPIError && (error.code === Code.UnknownMessage || error.code === Code.UnknownChannel);
+
+/** Changes a message Skeets sent earlier. False when somebody has deleted it. */
+export async function edit(post: { channelId: string | null; messageId: string | null }, card: Card) {
+  const channel = post.channelId && (guild()?.channels.cache.get(post.channelId) as GuildTextBasedChannel | undefined);
+  if (!channel || !post.messageId) return false;
+  try {
+    await channel.messages.edit(post.messageId, { allowedMentions: { parse: [] }, ...card });
+    return true;
+  } catch (error) {
+    if (isGone(error)) return false;
+    throw error;
+  }
+}
+
 /** Asks Discord every time. Without permission to watch everyone in the server, a remembered member goes out of date. */
 export const memberOf = (discordId: string) => guild()!.members.fetch({ user: discordId, force: true });
 
@@ -125,7 +153,7 @@ export function ping(name: string) {
   return role ? { text: `<@&${role.id}> `, allowedMentions: { parse: [], roles: [role.id] } } : { text: "", allowedMentions: { parse: [] } };
 }
 
-export const WANTS = [P.ViewChannel, P.SendMessages, P.SendMessagesInThreads, P.EmbedLinks, P.ReadMessageHistory, P.AddReactions, P.PinMessages, P.ManageThreads, P.ManageRoles, P.MentionEveryone, P.CreateEvents];
+export const WANTS = [P.ViewChannel, P.SendMessages, P.SendMessagesInThreads, P.EmbedLinks, P.ReadMessageHistory, P.AddReactions, P.PinMessages, P.ManageThreads, P.ManageRoles, P.ManageChannels, P.MentionEveryone, P.CreateEvents];
 
 export const inviteUrl = () => (client?.application ? `https://discord.com/oauth2/authorize?client_id=${client.application.id}&scope=bot+applications.commands&permissions=${new PermissionsBitField(WANTS).bitfield}` : null);
 
@@ -141,23 +169,28 @@ export async function report(): Promise<Report> {
     if ("optional" in USES[use] && !found) return [];
     return { ok: !problem, label: `${USES[use].label}${found ? `, in ${found}` : ""}`, ...(problem && { fix: problem }) };
   });
-  const factions = await db.faction.findMany({ orderBy: { name: "asc" }, select: { name: true } });
+  const top = g.members.me!.roles.highest.position;
+  const canGive = g.members.me!.permissions.has(P.ManageRoles);
+  const wrongWith = (role: Role) =>
+    !harmless(role) ? "has staff permissions, so Skeets will not hand it out. Turn those off." : role.position >= top ? "is above Skeets. In Server Settings, Roles, drag Skeets above it." : !canGive ? "cannot be handed out yet. Give the Skeets role the Manage Roles permission." : null;
+  // Skeets makes this one himself for the first person who links, if the server has none.
   const forum = forumRole(g);
-  for (const name of [forum?.name ?? FORUM_ROLES[0], ...factions.map((f) => f.name)]) {
-    const role = roleNamed(g, name);
-    // Skeets makes this one himself for the first person who links.
-    if (!role && name === FORUM_ROLES[0] && g.members.me!.permissions.has(P.ManageRoles)) continue;
-    const fix = !role
-      ? `Make a role called ${name}, and Skeets will hand it out.`
-      : !harmless(role)
-        ? "This role has staff permissions, so Skeets will not hand it out. Turn those off."
-        : role.position >= g.members.me!.roles.highest.position
-          ? "In Server Settings, Roles, drag Skeets above this role."
-          : !g.members.me!.permissions.has(P.ManageRoles)
-            ? "Give the Skeets role the Manage Roles permission."
-            : undefined;
-    checks.push({ ok: !fix, label: `The ${name} role`, ...(fix && { fix }) });
+  if (forum || !canGive) {
+    const wrong = forum ? wrongWith(forum) : null;
+    const fix = forum ? wrong && `This role ${wrong}` : `Make a role called ${FORUM_ROLES[0]}, and Skeets will hand it out.`;
+    checks.push({ ok: !fix, label: `The ${forum?.name ?? FORUM_ROLES[0]} role`, ...(fix && { fix }) });
   }
+  const teams = await teamsHere(g);
+  const badTeams = teams.flatMap((t) => (t.role && wrongWith(t.role) ? [`${t.role.name} ${wrongWith(t.role)}`] : []));
+  const noRole = teams.filter((t) => !t.role).map((t) => t.name);
+  const teamFix = lacking(g).length
+    ? `Give the Skeets role the ${lacking(g).join(" and ")} permission${lacking(g).length > 1 ? "s" : ""}. He makes whatever is missing within a minute.`
+    : badTeams.length
+      ? badTeams.slice(0, 5).join("\n")
+      : noRole.length
+        ? `${noRole.join(", ")} ${noRole.length > 1 ? "have" : "has"} no role yet. Use \`/faction setup\` to make ${noRole.length > 1 ? "them" : "it"}.`
+        : undefined;
+  if (teams.length > 0) checks.push({ ok: !teamFix, label: "Team roles and channels", ...(teamFix && { fix: teamFix }) });
   checks.push({ ok: sight.arrivals, label: "Seeing who joins", ...(!sight.arrivals && { fix: "On the bot’s page at discord.com/developers, open Bot, turn on Server Members Intent and save. Then restart the website." }) });
   if (!g.members.me!.permissions.has(P.ManageRoles)) checks.push({ ok: false, label: "Making and handing out roles", fix: "Give the Skeets role the Manage Roles permission." });
   // Discord greets people as well unless it is told not to, and always in the same channel.
