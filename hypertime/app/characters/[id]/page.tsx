@@ -241,7 +241,7 @@ export default async function CharacterPage({ params }: PageProps<"/characters/[
               </ul>
             </section>
           )}
-          {c.mine && !dropped && <DropButton characterId={c.id} name={display} original={c.kind === "ORIGINAL"} claimed={c.claimedAs !== null} played={c.played} />}
+          {c.mine && !dropped && <DropButton characterId={c.id} name={display} original={c.kind === "ORIGINAL"} tokenSpent={c.tokenSpent} claimed={c.claimedAs !== null} played={c.played} />}
         </aside>
       </div>
     </>

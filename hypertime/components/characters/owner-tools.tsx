@@ -46,7 +46,7 @@ export function FactionPicker({ characterId, factions, current }: { characterId:
 }
 
 /** Gives a character up. One who was never in play is deleted; anyone else leaves their threads behind. */
-export function DropButton({ characterId, name, original, claimed, played }: { characterId: string; name: string; original: boolean; claimed: boolean; played: boolean }) {
+export function DropButton({ characterId, name, original, tokenSpent, claimed, played }: { characterId: string; name: string; original: boolean; tokenSpent: boolean; claimed: boolean; played: boolean }) {
   const router = useRouter();
   const { run, pending, error } = useRequest();
   const drops = claimed || played;
@@ -62,7 +62,7 @@ export function DropButton({ characterId, name, original, claimed, played }: { c
         <DialogDescription>
           {drops ? "They leave the roster and their faction, and you can no longer post or fight as them. Everything they already posted stays. " : "The sheet and its review are removed. "}
           {claimed && (original ? "The announcements page will say they have left. " : "The announcements page will say they are free to claim. ")}
-          {original ? (drops ? "" : "You get your OC token back. ") : "It frees up a canon slot. "}
+          {!original ? "It frees up a canon slot. " : !tokenSpent ? "Your free place for an original opens up again. " : drops ? "" : "You get your OC token back. "}
           You cannot undo this.
         </DialogDescription>
         <FormError>{error}</FormError>

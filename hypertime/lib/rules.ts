@@ -11,6 +11,8 @@ export const RULES = {
   /** Canon characters each player starts with room for, and the most they can have after buying slots. */
   canonFree: 2,
   canonMax: 4,
+  /** Original characters each player can have without an OC token. */
+  originalFree: 1,
   /** How many characters each player can have on the wanted list, and for how long. */
   wantedMax: 3,
   wantedDays: 60,

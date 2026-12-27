@@ -96,7 +96,7 @@ export default async function ShopPage() {
               </Ware>
             )}
             {ocToken && (
-              <Ware icon={ICONS[ocToken.sku]} name={ocToken.name} description={ocToken.description} note={allowed && allowed.tokens > 0 ? `You have ${allowed.tokens}` : null}>
+              <Ware icon={ICONS[ocToken.sku]} name={ocToken.name} description={ocToken.description} note={!allowed ? null : allowed.tokens > 0 ? `You have ${allowed.tokens}` : allowed.freeOriginals > 0 ? "You don’t need one yet. Your free original is open" : null}>
                 {!viewer ? signIn : <BuyButton item={ocToken} coins={viewer.coins} />}
               </Ware>
             )}

@@ -166,6 +166,8 @@ model Character {
   name             String
   alias            String?
   kind             CharacterKind    @default(CANON)
+  // An original paid for with an OC token. One without is in the free place everybody has.
+  tokenSpent       Boolean          @default(false)
   species          String?
   backstory        String           @db.Text
   portraitUrl      String?

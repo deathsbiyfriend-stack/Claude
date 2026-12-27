@@ -64,11 +64,11 @@ export default async function RulesPage() {
               with a backstory, a spread of attributes and a few abilities. A moderator reads it, then approves it or tells you what to change. Only approved characters can post in character, join factions and fight.
             </p>
             <p>
-              Every character is either canon, meaning they come from DC, or an original of your own. You choose which when you make them. You start with room for {RULES.canonFree} canon characters, and can buy {RULES.canonMax - RULES.canonFree} more slots in the shop, for {RULES.canonMax} in all. You can have as many original characters as you like. Each one costs an OC token, which is spent when you send the sheet in. Changes a moderator asks for do not cost another.
+              Every character is either canon, meaning they come from DC, or an original of your own. You choose which when you make them. You start with room for {RULES.canonFree} canon characters and {RULES.originalFree} original, for free. You can buy {RULES.canonMax - RULES.canonFree} more canon slots in the shop, for {RULES.canonMax} in all. You can have as many original characters as you like. Each one after the first costs an OC token, which is spent when you send the sheet in. Changes a moderator asks for do not cost another.
             </p>
             <p>You can edit a sheet whenever you like. Any edit except cosmetics goes back to the moderators, who see exactly what changed.</p>
             <p>
-              You can drop a character from their page. What they posted stays, a canon slot opens up again, and the{" "}
+              You can drop a character from their page. What they posted stays, their canon slot or free original place opens up again, and the{" "}
               <Link className="inline-link" href="/announcements">
                 announcements page
               </Link>{" "}

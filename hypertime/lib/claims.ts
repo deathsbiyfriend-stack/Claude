@@ -1,7 +1,7 @@
 import { pictureFiles } from "./cards/pictures";
 import { removeImage } from "./uploads";
 import { ApiError } from "./api";
-import { allowanceToken } from "./characters";
+import { returnToken } from "./characters";
 import { endFight } from "./combat";
 import { db, type Tx } from "./db";
 import { leaveRegistry } from "./immunity";
@@ -51,7 +51,7 @@ export async function dropCharacter(viewer: Viewer, id: string) {
     if (unused) {
       // Deleted first: of two clicks at once, only one gets this far and returns the token.
       await tx.character.delete({ where: { id } });
-      if (character.kind === "ORIGINAL") await allowanceToken(tx, viewer.id, id);
+      await returnToken(tx, character);
       return;
     }
     // Someone dropped while approved keeps that status, which is what leaves their page open to everyone.

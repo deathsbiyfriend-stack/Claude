@@ -53,7 +53,7 @@ export function SheetReview({ character }: { character: Queue["characters"][numb
             </Link>
             {character.membership && `, with ${character.membership.faction.name}`}.
           </p>
-          <p className="mt-3">{character.kind === "CANON" ? "A canon character, from DC." : "An original character. It used one OC token."}</p>
+          <p className="mt-3">{character.kind === "CANON" ? "A canon character, from DC." : character.tokenSpent ? "An original character. It used one OC token." : "An original character, in their player’s free place."}</p>
           <p className="mt-1.5 font-semibold">{diff.resubmitted ? "Resubmitted. Changes since the last review are marked." : "First submission."}</p>
           {character.lastRequest && <p className="mt-2 text-muted-foreground">Asked for last time: <span className="text-foreground">{character.lastRequest}</span></p>}
         </div>

@@ -99,9 +99,9 @@ export function CharacterForm({ characterId, defaults, wanted = "", pointCap, ow
     async (value) => {
       setServerError(null);
       try {
-        const { id } = await api<{ id: string }>(characterId ? `/api/characters/${characterId}` : "/api/characters", { method: characterId ? "PATCH" : "POST", json: value });
+        const { id, tokenSpent } = await api<{ id: string; tokenSpent?: boolean }>(characterId ? `/api/characters/${characterId}` : "/api/characters", { method: characterId ? "PATCH" : "POST", json: value });
         if (!characterId) localStorage.removeItem(DRAFT_KEY);
-        toast.success(`${value.alias || value.name} is with the moderators`, { description: !characterId && value.kind === "ORIGINAL" ? "One OC token spent. You will be told as soon as they have looked." : "You will be told as soon as they have looked." });
+        toast.success(`${value.alias || value.name} is with the moderators`, { description: tokenSpent ? "One OC token spent. You will be told as soon as they have looked." : "You will be told as soon as they have looked." });
         router.push(`/characters/${id}`);
         router.refresh();
       } catch (e) {

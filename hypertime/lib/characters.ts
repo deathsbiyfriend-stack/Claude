@@ -166,36 +166,40 @@ async function ownedCosmetics(tx: Tx, userId: string, itemIds: string[]) {
 /** Which characters take up a canon slot: anyone claimed, and any application still waiting. Not one dropped or turned down. */
 const holdsSlot = { droppedAt: null, OR: [{ claimedAs: { not: null } }, { moderationStatus: { not: "DENIED" } }] } satisfies Prisma.CharacterWhereInput;
 
-/** How many canon characters this player may have, how many they do, and what they can spend on an original one. */
+/** How many canon characters this player may have, how many they do, and what they have left for original ones. */
 export async function allowance(tx: Tx | typeof db, userId: string, exceptId?: string) {
-  const [holders, held] = await Promise.all([
+  const [holders, originals, held] = await Promise.all([
     tx.character.findMany({ where: { userId, kind: "CANON", id: { not: exceptId }, ...holdsSlot }, orderBy: { createdAt: "asc" }, select: { name: true, alias: true } }),
+    // One sent back for changes keeps the free place, the same way a paid one keeps its token.
+    tx.character.count({ where: { userId, kind: "ORIGINAL", tokenSpent: false, droppedAt: null, id: { not: exceptId } } }),
     tx.inventory.findMany({ where: { userId, item: { type: { in: ["CANON_SLOT", "OC_TOKEN"] } } }, select: { quantity: true, item: { select: { type: true } } } }),
   ]);
   const count = (type: string) => held.filter((h) => h.item.type === type).reduce((sum, h) => sum + h.quantity, 0);
   const bought = Math.min(RULES.canonMax - RULES.canonFree, count("CANON_SLOT"));
-  return { canon: holders.length, names: holders.map((c) => c.alias || c.name), bought, slots: RULES.canonFree + bought, tokens: count("OC_TOKEN") };
+  return { canon: holders.length, names: holders.map((c) => c.alias || c.name), bought, slots: RULES.canonFree + bought, freeOriginals: Math.max(0, RULES.originalFree - originals), tokens: count("OC_TOKEN") };
 }
 export type Allowance = Awaited<ReturnType<typeof allowance>>;
 
-/** Takes a canon slot or spends an OC token, or explains why not. */
-async function claimKind(tx: Tx, userId: string, kind: CharacterKind, exceptId?: string) {
+/** Takes a canon slot, the free place for an original, or an OC token, or explains why not. Returns whether a token was spent. */
+async function claimKind(tx: Tx, userId: string, kind: CharacterKind, exceptId?: string): Promise<boolean> {
   // One at a time per player, so two tabs cannot share the last slot.
   await tx.$queryRaw`SELECT 1 FROM users WHERE id = ${userId}::uuid FOR UPDATE`;
+  const { canon, slots, freeOriginals } = await allowance(tx, userId, exceptId);
   if (kind === "CANON") {
-    const { canon, slots } = await allowance(tx, userId, exceptId);
-    if (canon < slots) return;
+    if (canon < slots) return false;
     const more = slots < RULES.canonMax ? "Buy another slot in the shop, or make an original character." : "That is the most anyone can have. You can still make original characters.";
     throw new ApiError(409, `You have room for ${slots} canon characters and you already have ${canon}. ${more}`);
   }
+  if (freeOriginals > 0) return false;
   const { count } = await tx.inventory.updateMany({ where: { userId, quantity: { gte: 1 }, item: { type: "OC_TOKEN" } }, data: { quantity: { decrement: 1 } } });
-  if (count === 0) throw new ApiError(409, "An original character costs one OC token. You can buy one in the shop.");
+  if (count === 0) throw new ApiError(409, "Your free original character is taken, and another one costs an OC token. You can buy one in the shop.");
+  return true;
 }
 
 /** A token is only used up once a character has been approved. Until then, giving up the application returns it. */
-export async function allowanceToken(tx: Tx, userId: string, characterId: string) {
-  if (await tx.coinTransaction.findUnique({ where: { dedupeKey: `character:${characterId}:approved` } })) return;
-  await tx.inventory.updateMany({ where: { userId, item: { type: "OC_TOKEN" } }, data: { quantity: { increment: 1 } } });
+export async function returnToken(tx: Tx, character: { id: string; userId: string; tokenSpent: boolean }) {
+  if (!character.tokenSpent || (await tx.coinTransaction.findUnique({ where: { dedupeKey: `character:${character.id}:approved` } }))) return;
+  await tx.inventory.updateMany({ where: { userId: character.userId, item: { type: "OC_TOKEN" } }, data: { quantity: { increment: 1 } } });
 }
 
 export async function createCharacter(viewer: Viewer, input: CharacterData) {
@@ -206,11 +210,12 @@ export async function createCharacter(viewer: Viewer, input: CharacterData) {
     checkAbilities(input, getRank(total, ranks));
     const waiting = await tx.character.count({ where: { userId: viewer.id, moderationStatus: "PENDING" } });
     if (waiting >= 3) throw new ApiError(409, "You already have three characters waiting for review. Give the moderators a chance to catch up.");
-    await claimKind(tx, viewer.id, kind);
+    const tokenSpent = await claimKind(tx, viewer.id, kind);
     return tx.character.create({
       data: {
         userId: viewer.id,
         kind,
+        tokenSpent,
         name: input.name,
         alias: input.alias,
         species: input.species,
@@ -226,7 +231,7 @@ export async function createCharacter(viewer: Viewer, input: CharacterData) {
     });
   });
   queueChanged();
-  return { id: created.id };
+  return { id: created.id, tokenSpent: created.tokenSpent };
 }
 
 /** Any edit to the sheet sends it back to review, so an approved character cannot drift. */
@@ -250,9 +255,10 @@ export async function updateCharacter(viewer: Viewer, id: string, input: Charact
     const { kind } = input;
     // A canon character who was turned down gave their slot back, so sending them in again takes one.
     const lapsed = kind === "CANON" && !current.claimedAs && current.moderationStatus === "DENIED";
+    let { tokenSpent } = current;
     if (kind !== current.kind || lapsed) {
-      await claimKind(tx, viewer.id, kind, id);
-      if (kind !== current.kind && current.kind === "ORIGINAL") await allowanceToken(tx, viewer.id, id);
+      tokenSpent = await claimKind(tx, viewer.id, kind, id);
+      if (kind !== current.kind) await returnToken(tx, current);
     }
 
     await tx.ability.deleteMany({ where: { characterId: id } });
@@ -263,6 +269,7 @@ export async function updateCharacter(viewer: Viewer, id: string, input: Charact
       where: { id },
       data: {
         kind,
+        tokenSpent,
         name: input.name,
         alias: input.alias ?? null,
         species: input.species ?? null,
@@ -322,7 +329,7 @@ export async function setFaction(viewer: Viewer, characterId: string, factionId:
   ]);
 }
 
-/** The choices the character form offers: canon slots and OC tokens, cosmetics this player owns, and every faction. */
+/** The choices the character form offers: canon slots, the free original and OC tokens, cosmetics this player owns, and every faction. */
 export async function characterFormData(userId: string, characterId?: string) {
   const [allowed, inventory, factions] = await Promise.all([
     allowance(db, userId, characterId),

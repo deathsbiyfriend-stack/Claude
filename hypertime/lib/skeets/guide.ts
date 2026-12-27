@@ -59,7 +59,7 @@ export const TOPICS = {
 5. Choose what hurts them most, and one thing they shrug off.
 6. Send it in. A moderator approves it, or tells you what to change.
 
-You have room for ${RULES.canonFree} characters from DC, and can buy ${RULES.canonMax - RULES.canonFree} more slots. An original costs one OC token. Several people can try out for the same character, and the moderators pick one.`,
+You have room for ${RULES.canonFree} characters from DC and ${RULES.originalFree} original of your own, for free. The shop sells ${RULES.canonMax - RULES.canonFree} more canon slots, and an OC token for each extra original. Several people can try out for the same character, and the moderators pick one.`,
     links: [["/characters/new", "Make a character"]],
   },
   powers: {
