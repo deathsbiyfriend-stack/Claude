@@ -35,7 +35,7 @@ export type Settings = {
   /** Nothing older than the day Skeets arrived is ever announced. */
   since: string | null;
   channels: Partial<Record<Use, string>>;
-  newsPing: "nobody" | "here" | "events";
+  newsPing: "nobody" | "here" | "events" | "players";
   keepOpen: string[];
   wiki: Record<string, string>;
   /** What staff wrote with /welcome edit. An empty greeting means nobody is greeted. */
@@ -72,6 +72,10 @@ export async function saveSettings(patch: Partial<Settings>) {
 export const guild = (): Guild | null => (client && settings.guildId ? (client.guilds.cache.get(settings.guildId) ?? null) : null);
 
 export const roleNamed = (g: Guild, name: string): Role | null => g.roles.cache.find((r) => r.id !== g.id && !r.managed && plainName(r.name) === plainName(name)) ?? null;
+
+/** The role for everyone whose Discord is connected to the forum. A server can call it either of these. */
+export const FORUM_ROLES = ["Player", "Forum User"] as const;
+export const forumRole = (g: Guild) => FORUM_ROLES.map((name) => roleNamed(g, name)).find(Boolean) ?? null;
 
 const POWERS = [P.Administrator, P.ManageGuild, P.ManageRoles, P.ManageChannels, P.ManageWebhooks, P.ManageMessages, P.ManageThreads, P.ManageNicknames, P.KickMembers, P.BanMembers, P.ModerateMembers, P.ViewAuditLog, P.MentionEveryone];
 
@@ -117,7 +121,7 @@ export const memberOf = (discordId: string) => guild()!.members.fetch({ user: di
 /** The text that pings a role, and the permission to do it for that role alone. Empty when the server has no such role. */
 export function ping(name: string) {
   const g = guild();
-  const role = g && roleNamed(g, name);
+  const role = g && (name === FORUM_ROLES[0] ? forumRole(g) : roleNamed(g, name));
   return role ? { text: `<@&${role.id}> `, allowedMentions: { parse: [], roles: [role.id] } } : { text: "", allowedMentions: { parse: [] } };
 }
 
@@ -138,8 +142,11 @@ export async function report(): Promise<Report> {
     return { ok: !problem, label: `${USES[use].label}${found ? `, in ${found}` : ""}`, ...(problem && { fix: problem }) };
   });
   const factions = await db.faction.findMany({ orderBy: { name: "asc" }, select: { name: true } });
-  for (const name of ["Player", ...factions.map((f) => f.name)]) {
+  const forum = forumRole(g);
+  for (const name of [forum?.name ?? FORUM_ROLES[0], ...factions.map((f) => f.name)]) {
     const role = roleNamed(g, name);
+    // Skeets makes this one himself for the first person who links.
+    if (!role && name === FORUM_ROLES[0] && g.members.me!.permissions.has(P.ManageRoles)) continue;
     const fix = !role
       ? `Make a role called ${name}, and Skeets will hand it out.`
       : !harmless(role)

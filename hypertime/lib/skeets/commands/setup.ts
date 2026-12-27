@@ -11,7 +11,7 @@ import { voice } from "../voice";
 import { knownZone } from "../when";
 
 const NOT_YOURS = "Only somebody who can manage this server may adjust my settings. Security protocol. I wrote it.";
-const PINGED = { nobody: "Nobody is pinged for news.", here: "News pings everyone who is online.", events: "News pings the Event pings role." };
+const PINGED = { nobody: "Nobody is pinged for news.", here: "News pings everyone who is online.", events: "News pings the Event pings role.", players: "News pings everyone who has connected their forum account." };
 
 async function channelsCard(): Promise<Card> {
   const { server, checks } = await report();
@@ -65,7 +65,7 @@ export const setup: Module = {
             .setDescription("Check what Skeets can see, and tell him where to post")
             .addStringOption((o) => o.setName("post").setDescription("Choose the channel for…").addChoices((Object.keys(USES) as Use[]).map((u) => ({ name: USES[u].label, value: u }))))
             .addChannelOption((o) => o.setName("channel").setDescription("…and which one it is").addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement))
-            .addStringOption((o) => o.setName("news-ping").setDescription("Who gets pinged for news").addChoices({ name: "Nobody", value: "nobody" }, { name: "Everyone online (@here)", value: "here" }, { name: "The Event pings role", value: "events" }))
+            .addStringOption((o) => o.setName("news-ping").setDescription("Who gets pinged for news").addChoices({ name: "Nobody", value: "nobody" }, { name: "Everyone online (@here)", value: "here" }, { name: "The Event pings role", value: "events" }, { name: "The Player role, so everyone who used /link", value: "players" }))
             .addChannelOption((o) => o.setName("keep-open").setDescription("Stop threads in this channel from closing by themselves. Choose it again to undo").addChannelTypes(ChannelType.GuildText, ChannelType.GuildForum))
             .addStringOption((o) => o.setName("time-zone").setDescription("The one your events are in").setAutocomplete(true)),
         ),

@@ -1,12 +1,13 @@
 "use client";
 import { useId, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
+import { coinsForLength, writtenLength, WRITING_PAY } from "@/lib/writing-coins";
 import { Story } from "../story";
 import { Textarea } from "../ui/textarea";
 import { WritingTools } from "./writing-tools";
 
-/** A box to write in, with formatting buttons and a preview that matches how it will look. */
-export function WritingBox({ value, onChange, label, placeholder, rows = 8, error }: { value: string; onChange: (value: string) => void; label: string; placeholder?: string; rows?: number; error?: string }) {
+/** A box to write in, with formatting buttons and a preview that matches how it will look. `earns` shows what the writing is worth so far. */
+export function WritingBox({ value, onChange, label, placeholder, rows = 8, error, earns }: { value: string; onChange: (value: string) => void; label: string; placeholder?: string; rows?: number; error?: string; earns?: boolean }) {
   const id = useId();
   const box = useRef<HTMLTextAreaElement>(null);
   const [preview, setPreview] = useState(false);
@@ -36,9 +37,23 @@ export function WritingBox({ value, onChange, label, placeholder, rows = 8, erro
           <Textarea ref={box} id={id} value={value} onChange={(e) => onChange(e.target.value)} rows={rows} placeholder={placeholder} aria-invalid={Boolean(error)} aria-describedby={`${id}-note`} className="!field-sizing-fixed resize-y rounded-t-none px-4 py-3 font-prose !text-[1.0625rem] leading-relaxed" />
         </>
       )}
-      <p id={`${id}-note`} className={cn("mt-1.5 text-sm", error ? "font-semibold text-destructive" : "text-muted-foreground")}>
-        {error ?? "Select some words, then press a button to style them. @username lets a player know."}
-      </p>
+      <div className="mt-1.5 flex flex-wrap justify-between gap-x-6 gap-y-1 text-sm text-muted-foreground">
+        <p id={`${id}-note`} className={cn(error && "font-semibold text-destructive")}>
+          {error ?? "Select some words, then press a button to style them. @username lets a player know."}
+        </p>
+        {earns && <Worth text={value} />}
+      </div>
     </div>
+  );
+}
+
+/** The count a writer watches go up. Paid when the post is approved. */
+function Worth({ text }: { text: string }) {
+  const length = writtenLength(text);
+  const coins = coinsForLength(length);
+  return (
+    <p className="num" title={`${WRITING_PAY.coins} coins for every ${WRITING_PAY.every} characters, when it is approved`} data-testid="worth">
+      {length.toLocaleString("en-US")} characters, <span className={cn(coins > 0 && "font-bold text-foreground")}>{coins.toLocaleString("en-US")} coins</span>
+    </p>
   );
 }

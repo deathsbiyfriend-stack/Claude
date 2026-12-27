@@ -1,7 +1,7 @@
 import { ApiError } from "./api";
 import { getBoard } from "./boards";
 import { db } from "./db";
-import { award, MILESTONE_REPLIES, REWARDS } from "./economy";
+import { award, MILESTONE_REPLIES, payForWriting, REWARDS } from "./economy";
 import { notify, queueChanged, threadChanged } from "./notify";
 import { readSettings } from "./settings";
 import { isMod, type Viewer } from "./roles";
@@ -112,7 +112,7 @@ export async function createPost(viewer: Viewer, input: { threadId: string; cont
 const MENTION = /(^|[^\w@/])@([A-Za-z0-9_-]{3,24})/g;
 export const findMentions = (text: string) => [...new Set([...text.matchAll(MENTION)].map((m) => m[2].toLowerCase()))].slice(0, 10);
 
-/** Everything that happens when a post becomes public: coins, the milestone, and telling people. */
+/** Everything that happens when a post becomes public: coins, the milestone, and telling people. Returns what its author earned. */
 export async function onPostApproved(postId: string) {
   const post = await db.post.findUniqueOrThrow({
     where: { id: postId },
@@ -120,7 +120,8 @@ export async function onPostApproved(postId: string) {
   });
   const { thread } = post;
   await db.thread.update({ where: { id: thread.id }, data: { lastPostAt: new Date() } });
-  await award(post.authorId, REWARDS.postApproved, `Post approved in "${thread.title}"`, `post:${post.id}:approved`);
+  const first = await award(post.authorId, REWARDS.postApproved, `Post approved in "${thread.title}"`, `post:${post.id}:approved`);
+  const earned = (first ? REWARDS.postApproved : 0) + (await payForWriting(post, thread.title));
 
   if (!post.isOpening) {
     const replies = await db.post.count({ where: { threadId: thread.id, isOpening: false, moderationStatus: "APPROVED" } });
@@ -151,10 +152,11 @@ export async function onPostApproved(postId: string) {
     }
   }
   threadChanged(thread.id);
+  return earned;
 }
 
 export async function editPost(viewer: Viewer, postId: string, content: string) {
-  const post = await db.post.findUnique({ where: { id: postId }, include: { thread: { select: { locked: true } } } });
+  const post = await db.post.findUnique({ where: { id: postId }, include: { thread: { select: { locked: true, title: true } } } });
   if (!post) throw new ApiError(404, "That post does not exist.");
   if (post.authorId !== viewer.id) throw new ApiError(403, "You can only edit your own posts.");
   if (post.thread.locked && !isMod(viewer)) throw new ApiError(409, "This thread is locked.");
@@ -164,6 +166,7 @@ export async function editPost(viewer: Viewer, postId: string, content: string) 
     data: { content, editedAt: new Date(), moderationStatus: statusFor(viewer), modComment: null, modCommentPublic: false, staleNotifiedAt: null },
   });
   if (updated.moderationStatus === "PENDING") queueChanged();
+  else await payForWriting(updated, post.thread.title);
   threadChanged(updated.threadId);
   return { id: updated.id, status: updated.moderationStatus };
 }

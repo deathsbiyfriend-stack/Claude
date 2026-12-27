@@ -12,7 +12,8 @@ import type { Sheet } from "../sheet-diff";
 import { siteUrl } from "../site-url";
 import { wantedList } from "../wanted";
 import { at, calledBy, characterReview, codexReview, COLOR, cornerField, embed, immunityReview, pictureReview, immunityWords, link, postReview, row, button, threadCard, turnLine, wantedCard, withPicture, type Card, type FeedThread } from "./cards";
-import { channelFor, getClient, getSettings, guild, harmless, memberOf, ping, PINGS, roleNamed, saveSettings } from "./home";
+import { channelFor, FORUM_ROLES, forumRole, getClient, getSettings, guild, harmless, memberOf, ping, PINGS, roleNamed, saveSettings } from "./home";
+import { makeForumRole } from "./menus";
 import { clip, count, plain, stack, toDiscord } from "./text";
 import { voice } from "./voice";
 import type { Prisma } from "../../generated/prisma/client";
@@ -79,7 +80,7 @@ async function news() {
   for (const n of items) {
     if (posted.has(`news:${n.id}`)) continue;
     const { newsPing } = getSettings();
-    const call = newsPing === "here" ? { text: "@here ", allowedMentions: { parse: ["everyone" as const] } } : newsPing === "events" ? ping(PINGS.events) : ping("");
+    const call = newsPing === "here" ? { text: "@here ", allowedMentions: { parse: ["everyone" as const] } } : newsPing === "events" ? ping(PINGS.events) : newsPing === "players" ? ping(FORUM_ROLES[0]) : ping("");
     const message = await channel.send({
       content: `${call.text}${voice.news()}`,
       allowedMentions: call.allowedMentions,
@@ -500,7 +501,8 @@ async function hellos() {
   for (const note of await db.discordPost.findMany({ where: { key: { startsWith: "hello:" } }, take: 20 })) {
     await db.discordPost.deleteMany({ where: { key: note.key } });
     const to = await db.discordLink.findUnique({ where: { discordId: note.key.slice(6) }, select: { discordId: true, user: { select: { username: true } } } });
-    if (to) await dm(to.discordId, { content: `${voice.linked(plain(to.user.username))}\n\nThis is where I will tell you about reviews, fights and your threads. Change that with \`/alerts\` in the server, and see everything else I do with \`/help\`.` });
+    const role = forumRole(guild()!);
+    if (to) await dm(to.discordId, { content: `${voice.linked(plain(to.user.username))}${role?.editable && harmless(role) ? ` You also get the **${plain(role.name)}** role in the server.` : ""}\n\nThis is where I will tell you about reviews, fights and your threads. Change that with \`/alerts\` in the server, and see everything else I do with \`/help\`.` });
   }
 }
 
@@ -511,10 +513,13 @@ async function roles() {
   const links = await db.discordLink.findMany({
     include: { user: { select: { bans: { where: activeBan(), take: 1, select: { id: true } }, characters: { where: { approved: true }, select: { membership: { select: { faction: { select: { name: true } } } } } } } } },
   });
+  const canGive = links.length > 0 && g.members.me!.permissions.has("ManageRoles");
+  const everyone = canGive ? await makeForumRole(g).catch((error) => void console.error("Skeets could not make the Player role:", error.message)) : null;
   for (const l of links) {
     const { characters, bans } = l.user;
-    const names = bans.length > 0 || characters.length === 0 ? [] : ["Player", ...characters.flatMap((c) => (c.membership ? [c.membership.faction.name] : []))];
-    const wanted = new Set(names.flatMap((n) => roleNamed(g, n) ?? []).filter((r) => harmless(r) && r.editable).map((r) => r.id));
+    const teams = characters.flatMap((c) => (c.membership ? (roleNamed(g, c.membership.faction.name) ?? []) : []));
+    // Being connected is enough for the first one. The teams come with an approved character.
+    const wanted = new Set((bans.length > 0 ? [] : [...(everyone ? [everyone] : []), ...teams]).filter((r) => harmless(r) && r.editable).map((r) => r.id));
     const given = (Array.isArray(l.given) ? l.given : []) as string[];
     if (given.length === wanted.size && given.every((id) => wanted.has(id))) continue;
     if ((retry.get(l.discordId) ?? 0) > Date.now()) continue;
@@ -539,8 +544,8 @@ async function changeRoles(discordId: string, add: string[], remove: string[]) {
   const g = guild()!;
   const member = await memberOf(discordId);
   const live = (ids: string[]) => ids.filter((id) => g.roles.cache.get(id)?.editable);
-  if (live(add).length) await member.roles.add(live(add), "Matches their characters on the forum");
-  if (live(remove).length) await member.roles.remove(live(remove), "Matches their characters on the forum");
+  if (live(add).length) await member.roles.add(live(add), "Matches their account on the forum");
+  if (live(remove).length) await member.roles.remove(live(remove), "Matches their account on the forum");
 }
 
 // ---- Events on Discord's own calendar

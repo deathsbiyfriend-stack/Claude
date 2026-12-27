@@ -1,10 +1,11 @@
 import { ButtonStyle, ChannelType } from "discord.js";
 import { getRanks, MILESTONE_REPLIES, REWARDS } from "../economy";
+import { WRITING_PAY } from "../writing-coins";
 import { DAMAGE } from "../powers";
 import { RULES } from "../rules";
 import { siteUrl } from "../site-url";
 import { button, COLOR, embed, link, row, type Card } from "./cards";
-import { getSettings, guild, roomNamed } from "./home";
+import { forumRole, getSettings, guild, roomNamed } from "./home";
 import { artFor } from "./menus";
 import { clip, plain } from "./text";
 
@@ -40,7 +41,7 @@ export const TOPICS = {
     words: () => `The story is written on ${page("/", "our website")}. This server is for talking, planning and pings. Both are **18+ only**.
 
 1. Make your account on the website. You can read everything straight away, so press **Skip for now** if you only want to look around.
-2. Type \`/link\` in ${room("ask-the-bot")}. Then I know who you are, and I can tell you when something needs you.
+2. Type \`/link\` in ${room("ask-the-bot")}. Then I know who you are, you get the ${plain(forumRole(guild()!)?.name ?? "Player")} role, and I can tell you when something needs you.
 3. Pick your team and your name color in ${room("pick-your-roles", "roles", "self-roles")}, or type \`/roles\`.
 4. Say hi in ${room("introductions")}.
 5. Want to play? Press **Making a character** below.`,
@@ -100,7 +101,7 @@ Once you agree, start the thread on ${page("/boards", "the website")}. If it goe
 - Take your turn with \`/combat show\`. There are no dice: every button says exactly what it will do.
 - You win when the other side runs out of HP, or yields.
 
-**Coins** come from playing: ${REWARDS.characterApproved} for an approved character, ${REWARDS.postApproved} for each approved post, and ${REWARDS.threadMilestone} when a thread you started reaches ${MILESTONE_REPLIES} replies. Spend them in \`/shop\`.`,
+**Coins** come from playing: ${REWARDS.characterApproved} for an approved character, ${REWARDS.postApproved} for each approved post plus ${WRITING_PAY.coins} for every ${WRITING_PAY.every} characters in it, and ${REWARDS.threadMilestone} when a thread you started reaches ${MILESTONE_REPLIES} replies. Spend them in \`/shop\`.`,
     links: [["/rules#fights", "How the numbers work"], ["/shop", "Open the shop"]],
   },
   skeets: {

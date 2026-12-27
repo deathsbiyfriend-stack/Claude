@@ -46,7 +46,7 @@ export function ReplyBox({ threadId, speakers, looks, defaultSpeaker }: { thread
           </Button>
         </p>
       )}
-      <WritingBox label={replyTo ? "Your reply" : "Add to the story"} value={text} onChange={setText} rows={9} />
+      <WritingBox label={replyTo ? "Your reply" : "Add to the story"} value={text} onChange={setText} rows={9} earns />
       <FormError>{error}</FormError>
       <Button type="submit" size="lg" disabled={pending || !text.trim()}>
         {pending ? "Sending" : "Post"}

@@ -1,6 +1,7 @@
 /** Turns forum writing into something that reads well in a Discord message. */
 import type { StatBlock } from "../attributes";
 import { ATTRIBUTE_KEYS } from "../attributes";
+import { bareText } from "../bare-text";
 
 export const clip = (text: string, max: number) => {
   if (text.length <= max) return text;
@@ -43,18 +44,7 @@ export const firstPicture = (content: string, site: string) => {
 };
 
 /** One or two plain sentences, for a card. */
-export const excerpt = (content: string, max = 260) =>
-  clip(
-    content
-      .replace(/!\[[^\]]*\]\([^)]*\)/g, "")
-      .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
-      .replace(/\[\/?(?:u|color)(?:=[^\]]*)?\]/gi, "")
-      .replace(/^\s*(?:#{1,6}|>|[-*+]|\d+[.)])\s+/gm, "")
-      .replace(/[*_~`|\\]/g, "")
-      .replace(/\s+/g, " ")
-      .trim(),
-    max,
-  );
+export const excerpt = (content: string, max = 260) => clip(bareText(content), max);
 
 export const bar = (value: number, max: number, width = 10) => {
   const full = max <= 0 ? 0 : Math.min(width, Math.max(value > 0 ? 1 : 0, Math.round((value / max) * width)));

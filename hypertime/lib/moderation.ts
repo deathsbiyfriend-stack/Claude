@@ -29,6 +29,7 @@ export async function review(viewer: Viewer, input: Review) {
   let owner: string | null;
   let title: string;
   let href: string;
+  let earned = 0;
 
   if (input.targetType === "CHARACTER") {
     const character = await db.character.findUnique({ where: { id: input.targetId }, include: { stats: true, abilities: true } });
@@ -63,7 +64,7 @@ export async function review(viewer: Viewer, input: Review) {
     owner = post.authorId;
     title = post.isOpening ? post.thread.title : `Your post in "${post.thread.title}"`;
     href = `/threads/${post.thread.id}#post-${post.id}`;
-    if (status === "APPROVED") await onPostApproved(post.id);
+    if (status === "APPROVED") earned = await onPostApproved(post.id);
     else threadChanged(post.thread.id);
   } else if (input.targetType === "CARD_PICTURE") {
     const picture = await db.cardPicture.findUnique({ where: { id: input.targetId }, include: { character: { select: { id: true, name: true, alias: true, userId: true } } } });
@@ -88,7 +89,7 @@ export async function review(viewer: Viewer, input: Review) {
 
   const action = await audit(viewer.id, input);
   await award(viewer.id, REWARDS.moderationAction, "Reviewed a submission", `moderation:${action.id}`);
-  if (owner && owner !== viewer.id) await tellOwner(owner, { targetType: input.targetType, targetId: input.targetId, status, title, comment, href });
+  if (owner && owner !== viewer.id) await tellOwner(owner, { targetType: input.targetType, targetId: input.targetId, status, title, comment: [comment, earned > 0 && `You earned ${earned} coins.`].filter(Boolean).join("\n\n") || null, href });
   queueChanged();
   return { status };
 }

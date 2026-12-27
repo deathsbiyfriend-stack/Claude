@@ -26,6 +26,7 @@ import { STAND_IN } from "@/lib/cards/view";
 import { allowance } from "@/lib/characters";
 import { db } from "@/lib/db";
 import { getRanks, MILESTONE_REPLIES, REWARDS } from "@/lib/economy";
+import { WRITING_PAY } from "@/lib/writing-coins";
 import { readResistances, readWeaknesses } from "@/lib/powers";
 import { RULES } from "@/lib/rules";
 import { isScene } from "@/lib/scenes";
@@ -80,7 +81,7 @@ export default async function ShopPage() {
           )
         }
       >
-        Coins come from playing: {REWARDS.characterApproved} for an approved character, {REWARDS.postApproved} for each approved post, {REWARDS.threadMilestone} when a thread you started reaches {MILESTONE_REPLIES} replies.
+        Coins come from playing: {REWARDS.characterApproved} for an approved character, {REWARDS.postApproved} for each approved post and {WRITING_PAY.coins} more for every {WRITING_PAY.every} characters in it, {REWARDS.threadMilestone} when a thread you started reaches {MILESTONE_REPLIES} replies.
       </PageHeader>
 
       {(canonSlot || ocToken) && (

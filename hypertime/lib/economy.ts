@@ -7,6 +7,7 @@ import { RULES } from "./rules";
 import type { Sheet } from "./sheet-diff";
 import { calculateTotal, getNextRank, getRank, raiseToTotal, type Rank } from "./stats";
 import { unlocksBetween } from "./unlocks";
+import { coinsForLength, writtenLength } from "./writing-coins";
 
 export const REWARDS = { characterApproved: 50, postApproved: 5, threadMilestone: 20, moderationAction: 1 } as const;
 export const MILESTONE_REPLIES = 10;
@@ -24,6 +25,24 @@ export async function award(userId: string, amount: number, reason: string, dedu
   });
   if (paid) getIO()?.to(rooms.user(userId)).emit("coins:changed");
   return paid;
+}
+
+/** Pays for the length of a post, once. An edit that makes it longer pays for the difference. Returns the coins paid. */
+export async function payForWriting(post: { id: string; authorId: string; content: string; paidLength: number }, title: string): Promise<number> {
+  const length = writtenLength(post.content);
+  const amount = coinsForLength(length) - coinsForLength(post.paidLength);
+  if (amount <= 0) return 0;
+  const paid = await db.$transaction(async (tx) => {
+    // Two approvals at the same moment both read the old length, and only one of them still finds it here.
+    const { count } = await tx.post.updateMany({ where: { id: post.id, paidLength: post.paidLength }, data: { paidLength: length } });
+    if (count === 0) return false;
+    await tx.coinTransaction.create({ data: { userId: post.authorId, amount, reason: `Wrote ${length.toLocaleString("en-US")} characters in "${title}"` } });
+    await tx.user.update({ where: { id: post.authorId }, data: { coins: { increment: amount } } });
+    return true;
+  });
+  if (!paid) return 0;
+  getIO()?.to(rooms.user(post.authorId)).emit("coins:changed");
+  return amount;
 }
 
 export async function getRanks(tx: Tx | typeof db = db): Promise<Rank[]> {

@@ -213,7 +213,7 @@ function TurnForm({ encounter, me, them, items, myTurn }: { encounter: OpenEncou
               ))}
             </div>
           </fieldset>
-          <WritingBox label="Write the moment (optional)" value={text} onChange={setText} rows={5} placeholder={`What does ${me.name} do, and what does it cost them?`} />
+          <WritingBox earns label="Write the moment (optional)" value={text} onChange={setText} rows={5} placeholder={`What does ${me.name} do, and what does it cost them?`} />
           <FormError>{error}</FormError>
           <Button type="submit" variant="destructive" size="lg" disabled={pending}>
             {pending ? "Playing the turn" : `${chosen.label}: ${chosen.result}`}

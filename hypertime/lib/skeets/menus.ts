@@ -2,7 +2,7 @@ import { StringSelectMenuBuilder, type Guild, type GuildMember, type Role } from
 import { ApiError } from "../api";
 import { db } from "../db";
 import { at, button, COLOR, embed, hex, row, type Card } from "./cards";
-import { guild, harmless, roleNamed } from "./home";
+import { FORUM_ROLES, forumRole, guild, harmless, roleNamed } from "./home";
 import { plain } from "./text";
 
 /**
@@ -10,7 +10,14 @@ import { plain } from "./text";
  * first time somebody picks it, so the server's list only holds the ones in use, and none has any power.
  */
 
-type Option = { name: string; emoji?: string; about?: string; color?: number };
+type Option = {
+  name: string;
+  emoji?: string;
+  about?: string;
+  color?: number;
+  /** Anybody may ping the role. Only for roles people take because they want to be called by other players. */
+  open?: boolean;
+};
 type Menu = {
   label: string;
   emoji: string;
@@ -53,6 +60,16 @@ export const MENUS = {
       { name: "Event pings", emoji: "🌋", about: "Site-wide stories everyone can join" },
       { name: "Free character pings", emoji: "🎭", about: "When somebody from DC opens up again" },
       { name: "Fight pings", emoji: "⚔️", about: "When two characters start swinging" },
+    ],
+  },
+  requests: {
+    label: "Connections and RP requests",
+    emoji: "🤝",
+    about: "Pick what other players can call you for. Anybody can ping these two when they are looking for somebody to write with.",
+    color: COLOR.red,
+    options: () => [
+      { name: "Connections", emoji: "🔗", about: "Friends, rivals, family and exes for your character", open: true },
+      { name: "RP requests", emoji: "🎬", about: "When somebody is looking for a scene", open: true },
     ],
   },
   zone: { label: "Time zone", emoji: "🕒", about: "So your writing partners know when you are awake.", color: COLOR.gold, single: true, options: () => ZONES.map(([name, zone]) => ({ name, about: `It is ${clock(zone)} there` })) },
@@ -108,7 +125,7 @@ export async function rolesHub(member: GuildMember): Promise<Card> {
     }),
   );
   const buttons = MENU_KEYS.map((key) => buttonFor("roles:menu", key));
-  return { content: "", embeds: [embed("Your roles").setDescription(`${lines.join("\n")}\n\nChange any of them whenever you like.`)], components: [row(...buttons.slice(0, 4)), row(...buttons.slice(4))] };
+  return { content: "", embeds: [embed("Your roles").setDescription(`${lines.join("\n")}\n\nChange any of them whenever you like.`)], components: [row(...buttons.slice(0, 5)), row(...buttons.slice(5))] };
 }
 
 /** One menu, with what they already have filled in. */
@@ -149,12 +166,15 @@ const inTurn = <T,>(work: () => Promise<T>): Promise<T> => {
   return mine;
 };
 
-const roleFor = (g: Guild, option: Option) =>
+const roleFor = (g: Guild, option: Option, reason = "Chosen for the first time with /roles") =>
   inTurn(async () => {
     const found = roleNamed(g, option.name);
     if (found) return found;
-    return g.roles.create({ name: option.name, permissions: [], mentionable: false, hoist: false, ...(option.color !== undefined && { colors: { primaryColor: option.color } }), reason: "Chosen for the first time with /roles" });
+    return g.roles.create({ name: option.name, permissions: [], mentionable: option.open ?? false, hoist: false, ...(option.color !== undefined && { colors: { primaryColor: option.color } }), reason });
   });
+
+/** Found under either of its names, or made if the server has neither. */
+export const makeForumRole = async (g: Guild) => forumRole(g) ?? (await roleFor(g, { name: FORUM_ROLES[0] }, "For everyone who has used /link"));
 
 /** Discord colors a name by the highest role that has one, so these go straight under Skeets, above the teams. */
 async function raiseColors(g: Guild) {

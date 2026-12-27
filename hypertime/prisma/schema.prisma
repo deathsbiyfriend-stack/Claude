@@ -409,6 +409,8 @@ model Post {
   modCommentPublic Boolean          @default(false)
   // Set once moderators have been told this post is overdue, so they are told only once.
   staleNotifiedAt  DateTime?
+  // How many characters its author has been paid for, so an edit only pays for what it adds.
+  paidLength       Int              @default(0)
   editedAt         DateTime?
   createdAt        DateTime         @default(now())
   updatedAt        DateTime         @updatedAt
