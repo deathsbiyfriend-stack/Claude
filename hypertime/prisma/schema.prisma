@@ -131,6 +131,8 @@ model User {
   immunitiesGranted  Immunity[]         @relation("immunitiesGranted")
   immunitiesReviewed Immunity[]         @relation("immunitiesReviewed")
   stipends           BoosterStipend[]
+  timelineEvents     TimelineEvent[]
+  timelineBranches   TimelineBranch[]
 
   @@map("users")
 }
@@ -408,17 +410,19 @@ model FactionMember {
 }
 
 model Thread {
-  id           String   @id @default(uuid(7)) @db.Uuid
-  title        String
-  category     String
-  authorId     String   @db.Uuid
-  factionId    String?  @db.Uuid
-  themeSongUrl String?
-  locked       Boolean  @default(false)
-  pinned       Boolean  @default(false)
-  lastPostAt   DateTime @default(now())
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  id              String   @id @default(uuid(7)) @db.Uuid
+  title           String
+  category        String
+  authorId        String   @db.Uuid
+  factionId       String?  @db.Uuid
+  themeSongUrl    String?
+  locked          Boolean  @default(false)
+  pinned          Boolean  @default(false)
+  lastPostAt      DateTime @default(now())
+  // The event on the Time Stream that this thread tells. See lib/timeline.
+  timelineEventId String?  @db.Uuid
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
 
   author     User         @relation(fields: [authorId], references: [id], onDelete: Cascade)
   faction    Faction?     @relation(fields: [factionId], references: [id], onDelete: SetNull)
@@ -698,7 +702,7 @@ model RankThreshold {
 model ModerationAction {
   id          String    @id @default(uuid(7)) @db.Uuid
   moderatorId String    @db.Uuid
-  targetType  String // CHARACTER | POST | THREAD | CODEX | USER | DISCORD_CONFIG
+  targetType  String // CHARACTER | POST | THREAD | CODEX | USER | DISCORD_CONFIG | TIMELINE_EVENT | TIMELINE_ERA | TIMELINE_BRANCH
   targetId    String    @db.Uuid
   action      String // APPROVE | DENY | RELEASE_COMMENT | HIDE_COMMENT | LOCK | UNLOCK | PIN | UNPIN | END_FIGHT | BAN | UNBAN | RESET_LINK | SET_STATS | REMOVE_BANNER | REJECT | DISCORD_CONFIG_SET
   comment     String?
@@ -712,6 +716,94 @@ model ModerationAction {
   @@index([targetType, targetId])
   @@index([createdAt])
   @@map("moderation_actions")
+}
+
+enum TimelineEventType {
+  EVENT
+  FIXED_POINT
+  FLASHPOINT
+  RUN_EVENT
+}
+
+/// A stretch of the shared past. The years are names for it, and nothing is ever worked out from them.
+model TimelineEra {
+  id          String  @id @default(uuid(7)) @db.Uuid
+  name        String
+  startYear   Int
+  endYear     Int
+  description String  @db.Text
+  order       Int     @unique
+  color       String  @default("#C9A227")
+  // The present. It cannot be renamed or removed.
+  protected   Boolean @default(false)
+
+  events TimelineEvent[]
+
+  @@map("timeline_eras")
+}
+
+/// Something that happened, written by a player. Only a record: it changes nothing about a character, a fight or a team.
+model TimelineEvent {
+  id               String            @id @default(uuid(7)) @db.Uuid
+  eraId            String            @db.Uuid
+  // Null is the main stream.
+  branchId         String?           @db.Uuid
+  title            String
+  description      String            @db.Text
+  // In the writer's own words, such as "Year 5, early winter".
+  dateLabel        String?
+  // Where it sits inside its era: see lib/timeline/placement.ts.
+  sortOrder        Float
+  type             TimelineEventType @default(EVENT)
+  authorId         String            @db.Uuid
+  // Not relations, so that a thread, a run or a character can go without taking the event along.
+  threadId         String?           @db.Uuid
+  runId            String?           @db.Uuid
+  characterIds     String[]          @db.Uuid
+  // A team's slug.
+  faction          String?
+  causedByEventId  String?           @db.Uuid
+  moderationStatus ModerationStatus  @default(PENDING)
+  modComment       String?
+  pinned           Boolean           @default(false)
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+
+  era           TimelineEra     @relation(fields: [eraId], references: [id])
+  branch        TimelineBranch? @relation("BranchEvents", fields: [branchId], references: [id], onDelete: SetNull)
+  author        User            @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  causedBy      TimelineEvent?  @relation("EventCausality", fields: [causedByEventId], references: [id], onDelete: SetNull)
+  effects       TimelineEvent[] @relation("EventCausality")
+  spawnedBranch TimelineBranch? @relation("FlashpointBranch")
+
+  @@index([eraId, sortOrder])
+  @@index([branchId, sortOrder])
+  @@index([moderationStatus])
+  @@index([authorId])
+  @@index([causedByEventId])
+  @@map("timeline_events")
+}
+
+/// A second course of history. Asleep until an admin turns FEATURE_TIMELINE_BRANCHES on. Archived, never deleted.
+model TimelineBranch {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  name           String
+  description    String   @db.Text
+  splitEventId   String   @unique @db.Uuid
+  parentBranchId String?  @db.Uuid
+  createdById    String   @db.Uuid
+  archived       Boolean  @default(false)
+  createdAt      DateTime @default(now())
+
+  splitEvent TimelineEvent    @relation("FlashpointBranch", fields: [splitEventId], references: [id])
+  parent     TimelineBranch?  @relation("BranchParent", fields: [parentBranchId], references: [id])
+  children   TimelineBranch[] @relation("BranchParent")
+  events     TimelineEvent[]  @relation("BranchEvents")
+  createdBy  User             @relation(fields: [createdById], references: [id])
+
+  @@index([parentBranchId])
+  @@index([createdById])
+  @@map("timeline_branches")
 }
 
 model Notification {

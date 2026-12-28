@@ -1,11 +1,12 @@
 "use client";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { toast } from "sonner";
 import { Field, FormError } from "@/components/field";
 import { PostLookLink, SpeakerPicker, type Speaker } from "@/components/forum/speaker-picker";
 import { WritingBox } from "@/components/forum/writing-box";
 import Link from "@/components/link";
+import { placeToSend, readPlace, ThreadPlace, type Place } from "@/components/timeline/thread-place";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -18,7 +19,7 @@ type SpeakerWithTeams = Speaker & { /** The main one first. */ teams: { id: stri
 
 const NONE = "none";
 
-type Opening = { title: string; board: string; text: string; theme: string; speaker: string | null; /** The team whose page lists it. */ faction: string | null };
+type Opening = { title: string; board: string; text: string; theme: string; speaker: string | null; /** The team whose page lists it. */ faction: string | null; /** Where on the Time Stream it takes place. */ place: Place | null };
 const words = (value: unknown) => (typeof value === "string" ? value : "");
 function kindFor(blank: Opening, boards: Board[], speakers: SpeakerWithTeams[], first: string | null): DraftKind<Opening> {
   return {
@@ -30,7 +31,7 @@ function kindFor(blank: Opening, boards: Board[], speakers: SpeakerWithTeams[], 
       const speaker = speakers.find((s) => s.id === stored.speaker)?.id ?? null;
       // Drafts from when a character had one team only say whether it was for theirs.
       const faction = typeof stored.faction === "string" ? stored.faction : stored.forFaction === true ? (speakers.find((s) => s.id === speaker)?.teams[0]?.id ?? null) : null;
-      return { title: words(stored.title), board: board?.slug ?? blank.board, text: words(stored.text), theme: words(stored.theme), speaker: speaker ?? (board?.inCharacter === false ? null : first), faction };
+      return { title: words(stored.title), board: board?.slug ?? blank.board, text: words(stored.text), theme: words(stored.theme), speaker: speaker ?? (board?.inCharacter === false ? null : first), faction, place: readPlace(stored.place) };
     },
     fromText: (text) => ({ ...blank, text }),
   };
@@ -43,11 +44,13 @@ export function ThreadForm({ speakers, boards, initialBoard, initialFaction }: {
   const getBoard = (slug: string) => boards.find((b) => b.slug === slug);
   const [kind] = useState(() => {
     const first = startWith?.id ?? null;
-    return kindFor({ title: "", board: initialBoard, text: "", theme: "", speaker: (getBoard(initialBoard)?.inCharacter ?? true) ? first : null, faction: initialFaction }, boards, speakers, first);
+    return kindFor({ title: "", board: initialBoard, text: "", theme: "", speaker: (getBoard(initialBoard)?.inCharacter ?? true) ? first : null, faction: initialFaction, place: null }, boards, speakers, first);
   });
   const draft = useDraft("new-thread", kind);
   const { keeper, back } = draft;
-  const { title, board, text, theme, speaker, faction } = draft.data;
+  const { title, board, text, theme, speaker, faction, place } = draft.data;
+  const [firstEvents, setFirstEvents] = useState<Record<string, string>>({});
+  const setPlace = useCallback((place: Place | null) => keeper.set({ place }), [keeper]);
   const inCharacter = getBoard(board)?.inCharacter ?? true;
   const elsewhere = boards.find((b) => !b.inCharacter)?.name;
   const teams = speakers.find((s) => s.id === speaker)?.teams ?? [];
@@ -75,11 +78,13 @@ export function ThreadForm({ speakers, boards, initialBoard, initialFaction }: {
         e.preventDefault();
         void run(async () => {
           const made = await keeper.send(() =>
-            api<{ id: string; coins: number }>("/api/threads", {
-              json: { title, category: board, content: text, characterId: speaker, factionId: listed, themeSongUrl: theme },
+            api<{ id: string; coins: number; event?: { status: string } | { problem: string } | null }>("/api/threads", {
+              json: { title, category: board, content: text, characterId: speaker, factionId: listed, themeSongUrl: theme, timeline: inCharacter ? placeToSend(place, firstEvents) : undefined },
             }),
           );
-          toast.success("Your thread is up", { description: `It earned you ${made.coins} coins.` });
+          const event = made.event && "status" in made.event ? (made.event.status === "PENDING" ? " Its event is with the moderators." : " Its event is on the Time Stream.") : "";
+          toast.success("Your thread is up", { description: `It earned you ${made.coins} coins.${event}` });
+          if (made.event && "problem" in made.event) toast.error("It is not on the Time Stream yet", { description: made.event.problem });
           router.push(`/threads/${made.id}`);
           router.refresh();
         });
@@ -126,6 +131,7 @@ export function ThreadForm({ speakers, boards, initialBoard, initialFaction }: {
       <Field id="theme" label="Theme song (optional)" hint="A YouTube link, or a link to an audio file ending in .mp3, .ogg or .m4a. It plays while people read." error={fields.themeSongUrl} className="max-w-xl">
         <Input id="theme" value={theme} onChange={(e) => keeper.set({ theme: e.target.value })} placeholder="https://" aria-describedby="theme-note" />
       </Field>
+      {inCharacter && <ThreadPlace value={place} onChange={setPlace} title={title} onFirst={setFirstEvents} />}
       <FormError>{error}</FormError>
       <Button type="submit" size="lg" disabled={pending || !title.trim() || !text.trim()}>
         {pending ? "Starting" : "Start the thread"}

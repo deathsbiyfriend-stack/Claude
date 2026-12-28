@@ -9,21 +9,25 @@ import { OnlineCount } from "@/components/online-count";
 import { RankBadge } from "@/components/rank-badge";
 import { StatusTag } from "@/components/page-header";
 import { Story } from "@/components/story";
+import { Star } from "@/components/timeline/star";
 import { TimeAgo } from "@/components/time-ago";
 import { Button } from "@/components/ui/button";
 import { listRoster } from "@/lib/characters";
 import { freeToClaim } from "@/lib/claims";
 import { boardOverview, deskFor, latestNews, latestPosts } from "@/lib/home";
 import type { Viewer } from "@/lib/roles";
+import { latestEvents } from "@/lib/timeline/read";
+import { years } from "@/lib/timeline/stream";
 import { getViewer } from "@/lib/viewer";
 
 export default async function HomePage() {
   const viewer = await getViewer();
-  const [boards, announcements, dropped, posts, top] = await Promise.all([
+  const [boards, announcements, dropped, posts, history, top] = await Promise.all([
     boardOverview(viewer),
     latestNews(),
     freeToClaim(),
     latestPosts(6),
+    latestEvents(3),
     listRoster({ ranked: true, take: 5 }),
   ]);
 
@@ -93,6 +97,36 @@ export default async function HomePage() {
               </ul>
             </section>
           )}
+          <section data-testid="home-history">
+            <h2 className="mb-3 text-2xl">
+              <Link href="/timeline" className="hover:underline">
+                The Time Stream
+              </Link>
+            </h2>
+            {history.length > 0 ? (
+              <ul className="relative space-y-3 before:absolute before:inset-y-1.5 before:left-[7px] before:w-[3px] before:rounded-full before:bg-input">
+                {history.map((e) => (
+                  <li key={e.id} className="relative pl-7 leading-snug">
+                    {e.type === "FIXED_POINT" ? <Star className="absolute top-0 left-[8.5px] size-5.5 -translate-x-1/2 text-gold" /> : <span className="absolute top-1.5 left-[8.5px] size-2.5 -translate-x-1/2 rounded-full ring-3 ring-background" style={{ background: e.era.color }} aria-hidden />}
+                    <Link href={`/timeline#event-${e.id}`} className="inline-link [overflow-wrap:anywhere]">
+                      {e.title}
+                    </Link>
+                    <span className="mt-0.5 block text-sm text-muted-foreground">
+                      {e.era.name}, years <span className="num">{years(e.era)}</span>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-muted-foreground">
+                The history of this world is still blank.{" "}
+                <Link href="/timeline" className="inline-link">
+                  Write the first page of it
+                </Link>
+                .
+              </p>
+            )}
+          </section>
           {top.length > 0 && (
             <section>
               <h2 className="mb-3 text-2xl">Top of the ranking</h2>

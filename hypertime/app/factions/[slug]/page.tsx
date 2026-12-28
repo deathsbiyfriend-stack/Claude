@@ -16,6 +16,8 @@ import { db } from "@/lib/db";
 import { listThreads } from "@/lib/forum";
 import { byPlace } from "@/lib/teams";
 import { cn } from "@/lib/utils";
+import { History } from "@/components/timeline/history";
+import { historyOfTeam } from "@/lib/timeline/read";
 import { getViewer } from "@/lib/viewer";
 
 const load = cache((slug: string) => db.faction.findUnique({ where: { slug } }));
@@ -29,10 +31,11 @@ export default async function FactionPage({ params }: PageProps<"/factions/[slug
   const faction = await load((await params).slug);
   if (!faction) notFound();
   const viewer = await getViewer();
-  const [roster, { threads }, mine] = await Promise.all([
+  const [roster, { threads }, mine, events] = await Promise.all([
     listRoster({ faction: faction.slug }),
     listThreads(viewer, { factionId: faction.id, pageSize: 10 }),
     viewer ? db.character.findMany({ where: { userId: viewer.id, approved: true }, orderBy: { name: "asc" }, include: { memberships: { orderBy: byPlace, include: { faction: { select: { id: true, name: true } } } } } }) : [],
+    historyOfTeam(faction.slug),
   ]);
   // Whoever has it as their main team comes first.
   const mainOf = (c: RosterCharacter) => c.memberships[0].faction;
@@ -88,6 +91,7 @@ export default async function FactionPage({ params }: PageProps<"/factions/[slug
               </ul>
             )}
           </section>
+          <History title="Their history" events={events} all={`/timeline?faction=${faction.slug}`} />
           <section>
             <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
               <h2 className="text-3xl">Threads</h2>

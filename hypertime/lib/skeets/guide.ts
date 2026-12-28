@@ -94,12 +94,25 @@ Characters from before this keep working. To give yours a type and a weakness, e
 - Join a thread from ${room("open-scenes")}. Those are open to everyone.
 - Hoping somebody will play a certain character? \`/wanted add\` puts them on the list, and I message you when they are claimed.
 - Look at people's roles. They show time zones and how often somebody writes.
-- What you post is up straight away. Only character sheets wait for a moderator.
+- What you post is up straight away. Only character sheets and events for the Time Stream wait for a moderator.
 - Your writing is saved as you go, so you can start on your phone and finish on a computer.
 - Every character can have their own look around their posts, with colors, a ring, a picture and fonts. Choose **Design their card** on their page.
 
 Once you agree, start the thread on ${page("/boards", "the website")}. If it goes quiet, \`/bump\` puts it back in front of people.`,
     links: [["/boards", "See the boards"]],
+  },
+  timeline: {
+    label: "The Time Stream",
+    emoji: "⏳",
+    words: () => `${page("/timeline", "The Time Stream")} is the history of this world, and you are the ones writing it. It starts empty: nothing from the comics happened here until somebody writes that it did.
+
+- \`/timeline add\` puts an event into history. Say when, and what it comes after. On the website you can also add your characters, a thread and what caused it.
+- A moderator reads it first, then everybody sees it.
+- A ⭐ is a **Fixed Point**. It always happened, so everything else has to agree with it. Staff set those.
+- \`/timeline now\` tells you where history stands, and \`/timeline era\` shows one part of it.
+
+It is all story. An event never changes anybody's stats, claims or fights.`,
+    links: [["/timeline", "Open the Time Stream"], ["/rules#timeline", "How it works"]],
   },
   fights: {
     label: "Fights and coins",
@@ -150,7 +163,7 @@ If you stop, everything on the forum stays for ${GRACE_DAYS} more days. \`/boost
 - \`/forum post\` and \`/forum reply\` write on the website from here.
 - \`/coins\`, \`/shop\` and \`/inventory\` are your things.
 - \`/roll 2d6+3\` rolls dice, and \`/roll strength\` uses your character.
-- \`/codex search\` and \`/ask\` are for lore.
+- \`/codex search\` and \`/ask\` are for lore, and \`/timeline\` for our own history.
 - \`/alerts\` chooses what I message you about.
 
 \`/help\` has the rest.`,

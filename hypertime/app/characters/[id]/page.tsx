@@ -29,6 +29,8 @@ import { db } from "@/lib/db";
 import { readMake } from "@/lib/powers";
 import { cn } from "@/lib/utils";
 import { welcomeAtStake } from "@/lib/forum";
+import { History } from "@/components/timeline/history";
+import { appearancesOf } from "@/lib/timeline/read";
 import { getViewer, isMod } from "@/lib/viewer";
 
 const load = cache(async (id: string) => (z.uuid().safeParse(id).success ? getCharacter(id, await getViewer()) : null));
@@ -45,7 +47,7 @@ export default async function CharacterPage({ params }: PageProps<"/characters/[
   const loadout = toLoadout(c.cosmetics);
   const teams = c.memberships.map((m) => m.faction);
 
-  const [looks, posts, inventory, factions, rankItem, power, welcome] = await Promise.all([
+  const [looks, posts, inventory, factions, rankItem, power, welcome, appearances] = await Promise.all([
     showcase(c.id),
     db.post.findMany({
       where: { characterId: c.id, moderationStatus: "APPROVED" },
@@ -59,6 +61,7 @@ export default async function CharacterPage({ params }: PageProps<"/characters/[
     c.mine && c.approved ? db.shopItem.findFirst({ where: { type: "RANK_UP" }, select: { id: true, cost: true, available: true } }) : null,
     c.mine && c.approved ? forStrength(viewer!) : 0,
     c.mine ? welcomeAtStake(db, c.id) : 0,
+    appearancesOf(c.id),
   ]);
   const shown = looks.length > 0;
   const wearables = inventory.filter((i) => ["OUTFIT", "EMBLEM", "WEAPON"].includes(i.item.cosmeticType ?? "")).map((i): Wearable => ({ id: i.itemId, name: i.item.name, type: i.item.cosmeticType as Wearable["type"], design: i.item.design as Record<string, string> }));
@@ -188,6 +191,7 @@ export default async function CharacterPage({ params }: PageProps<"/characters/[
             <h2 className="mb-4 text-3xl">Story so far</h2>
             <Story>{c.backstory}</Story>
           </section>
+          <History title="Appearances" events={appearances} all={`/timeline?character=${c.id}`} />
           {c.mine && !dropped && (
             <section>
               <h2 className="mb-4 text-3xl">Loadout</h2>

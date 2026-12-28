@@ -37,6 +37,7 @@ const CONTENTS = [
   ["powers", "Damage types and weaknesses"],
   ["fights", "Fights"],
   ["posting", "Posting"],
+  ["timeline", "The Time Stream"],
   ["coins", "Coins"],
   ["boosting", "Boosting"],
 ];
@@ -293,7 +294,7 @@ export default async function RulesPage() {
           </Section>
 
           <Section id="posting" title="Posting">
-            <p>What you write goes up straight away, in threads and in fights, and so does every edit. The only things that wait for a moderator are a character’s sheet and an immunity.</p>
+            <p>What you write goes up straight away, in threads and in fights, and so does every edit. Only three things wait for a moderator: a character’s sheet, an immunity, and an event for the Time Stream.</p>
             <p>
               The buttons above the writing box add bold, italics, colour, size, fonts and pictures, and put words on the left, in the middle or on the right. You can save the colours you use most, one for each character’s speech for example. Colours are adjusted slightly so they can be read on every background. There are {FONTS.length - PAID_FONTS.length} fonts to start with and more in the{" "}
               <Link className="inline-link" href="/shop#fonts">
@@ -306,6 +307,28 @@ export default async function RulesPage() {
             </p>
             <p>A moderator can still remove a post afterwards, or send it back to you. A post that was sent back is hidden from everyone else, and the comment says what to change. Save your edit and it is up again. Moderators can also show that comment to the whole thread when it matters to everyone.</p>
             <p>A thread nobody answers within seven days locks by itself, and its author is told.</p>
+          </Section>
+
+          <Section id="timeline" title="The Time Stream">
+            <p>
+              The{" "}
+              <Link className="inline-link" href="/timeline">
+                Time Stream
+              </Link>{" "}
+              is the history of this world, and the players write it. It starts with five eras and nothing in them. What happened in DC’s own comics did not happen here until somebody writes that it did, in their own way.
+            </p>
+            <ul className="list-disc space-y-1.5 pl-6">
+              <li>
+                <strong>Add an event</strong> from the Time Stream, or switch on <strong>Place on timeline</strong> when you start a thread. Choose the era and what it comes after. You can link characters of yours, a team, the thread it happened in and the event that caused it.
+              </li>
+              <li>A moderator reads each event before everybody sees it. If you change it later, it goes back to them.</li>
+              <li>The years of an era are a label. Write “late winter, Year 6” if you like, and nobody will do the sums.</li>
+              <li>
+                A gold star is a <strong>Fixed Point</strong>: something that always happened. Moderators set them, only rarely, and your own events have to agree with them.
+              </li>
+              <li>The last era is Now, the present that threads are written in. That one never changes.</li>
+            </ul>
+            <p>It is all story. An event never changes anybody’s attributes, cards, claims or fights.</p>
           </Section>
 
           <Section id="coins" title="Coins">

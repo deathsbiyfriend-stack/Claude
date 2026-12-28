@@ -1,4 +1,4 @@
-import { Lock, Pin } from "lucide-react";
+import { History, Lock, Pin } from "lucide-react";
 import type { Metadata } from "next";
 import Image from "next/image";
 import { notFound } from "next/navigation";
@@ -24,6 +24,7 @@ import type { CardLive } from "@/lib/cards/view";
 import { getOpenEncounter } from "@/lib/combat";
 import { db } from "@/lib/db";
 import { getThread, type ThreadPost } from "@/lib/thread-view";
+import { eventsOfThread } from "@/lib/timeline/read";
 import { getViewer, isMod } from "@/lib/viewer";
 
 const loadThread = cache(async (id: string) => (z.uuid().safeParse(id).success ? getThread(id, await getViewer()) : null));
@@ -40,10 +41,11 @@ export default async function ThreadPage({ params }: PageProps<"/threads/[id]">)
   const mod = isMod(viewer);
   const board = await getBoard(thread.category);
 
-  const [encounter, speakers, items] = await Promise.all([
+  const [encounter, speakers, items, events] = await Promise.all([
     getOpenEncounter(thread.id),
     viewer ? db.character.findMany({ where: { userId: viewer.id, approved: true }, orderBy: { stats: { total: "desc" } }, select: { id: true, name: true, alias: true, portraitUrl: true } }) : [],
     viewer ? db.inventory.findMany({ where: { userId: viewer.id, item: { type: "CONSUMABLE" } }, include: { item: true } }) : [],
+    eventsOfThread(viewer, thread),
   ]);
 
   const flat = thread.posts.flatMap((p) => [p, ...p.replies]);
@@ -105,6 +107,29 @@ export default async function ThreadPage({ params }: PageProps<"/threads/[id]">)
               )}
               {opening && opening.status !== "APPROVED" && <StatusTag status={opening.status} />}
             </div>
+            {events.length > 0 ? (
+              <ul className="mt-4 flex flex-wrap gap-2" aria-label="On the Time Stream">
+                {events.map((e) => (
+                  <li key={e.id} className="min-w-0">
+                    <Link href={`/timeline#event-${e.id}`} className="flex items-center gap-2.5 rounded-md border-l-4 bg-card py-1.5 pr-3.5 pl-3 outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/60" style={{ borderColor: e.era.color }} data-testid="thread-event">
+                      <History className="size-4.5 shrink-0" aria-hidden />
+                      <span className="min-w-0 truncate">
+                        <span className="font-bold">{e.era.name}</span>
+                        <span className="text-muted-foreground">{e.dateLabel ? `, ${e.dateLabel}` : ""}{e.moderationStatus === "PENDING" ? ", under review" : e.moderationStatus === "DENIED" ? ", needs changes" : ""}</span>
+                      </span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              board?.inCharacter &&
+              viewer &&
+              (mod || flat.some((p) => p.mine)) && (
+                <Link href={`/timeline?add=1&thread=${thread.id}`} className="inline-link mt-3 inline-flex items-center gap-2 font-semibold">
+                  <History className="size-4.5" aria-hidden /> Place on timeline
+                </Link>
+              )
+            )}
           </div>
         </div>
       </div>

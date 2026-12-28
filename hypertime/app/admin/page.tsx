@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Form from "next/form";
 import { notFound } from "next/navigation";
+import { ADMIN_TABS, AdminNav } from "@/components/admin/admin-nav";
 import { Announcements, Players, RankTable, StockList } from "@/components/admin/admin-panels";
 import { BoosterPanel } from "@/components/admin/booster-panel";
 import { DiscordPanel } from "@/components/admin/discord-panel";
@@ -20,23 +21,11 @@ import { emailEnabled } from "@/lib/email";
 import { risesWithRank } from "@/lib/pricing";
 import { getSkeets } from "@/lib/skeets/handle";
 import { pictureSpace } from "@/lib/uploads";
-import { cn } from "@/lib/utils";
 import { getViewer } from "@/lib/viewer";
 
 export const metadata: Metadata = { title: "Admin" };
 
-const TABS = [
-  ["players", "Players"],
-  ["announcements", "Announcements"],
-  ["boards", "Boards"],
-  ["factions", "Factions"],
-  ["ranks", "Ranks"],
-  ["shop", "Shop"],
-  ["email", "Email"],
-  ["discord", "Discord"],
-  ["boosters", "Boosters"],
-] as const;
-type Tab = (typeof TABS)[number][0];
+
 
 const KIND = { CANON_SLOT: "Characters", OC_TOKEN: "Characters", ATTRIBUTE_UP: "Power", RANK_UP: "Power", CONSUMABLE: "Fight supplies", RESISTANCE: "Power" };
 const COSMETIC = { OUTFIT: "Outfits", EMBLEM: "Emblems", WEAPON: "Weapons", SCENE: "Animated scene", BANNER: "Banners", CARD: "Card decorations", FONT: "Fonts" };
@@ -45,7 +34,7 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
   const viewer = await getViewer();
   if (viewer?.role !== "ADMIN") notFound();
   const params = await searchParams;
-  const tab: Tab = TABS.find(([value]) => value === params.tab)?.[0] ?? "players";
+  const tab = ADMIN_TABS.find(([value]) => value === params.tab)?.[0] ?? "players";
   const q = typeof params.q === "string" ? params.q.trim().slice(0, 60) : "";
 
   const space = await pictureSpace();
@@ -53,18 +42,7 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
   return (
     <div className="page pb-16">
       <PageHeader title="Admin">{space && `Uploaded pictures take up ${space.usedMb < 10 ? space.usedMb.toFixed(1) : Math.round(space.usedMb)} of the ${space.limitMb} MB set aside for them.`}</PageHeader>
-      <nav aria-label="Admin sections" className="mb-8 flex gap-x-1 overflow-x-auto border-b">
-        {TABS.map(([value, label]) => (
-          <Link
-            key={value}
-            href={`/admin?tab=${value}`}
-            aria-current={value === tab ? "page" : undefined}
-            className={cn("-mb-px border-b-3 border-transparent px-4 py-2.5 font-bold whitespace-nowrap text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/60 focus-visible:ring-inset", value === tab && "border-gold text-foreground")}
-          >
-            {label}
-          </Link>
-        ))}
-      </nav>
+      <AdminNav here={tab} />
       {tab === "players" && <PlayersTab q={q} banned={params.banned === "1"} />}
       {tab === "email" && <EmailPanel from={emailEnabled() ? process.env.EMAIL_FROM! : null} to={viewer.email} />}
       {tab === "discord" && <DiscordPanel report={(await getSkeets()?.report()) ?? null} />}

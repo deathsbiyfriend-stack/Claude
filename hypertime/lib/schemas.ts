@@ -87,7 +87,43 @@ export const threadSchema = z.object({
   characterId: z.uuid().nullish(),
   factionId: z.uuid().nullish(),
   themeSongUrl: optionalAudio,
+  timeline: z.lazy(() => threadPlaceSchema).nullish(),
 });
+
+// ---- The Time Stream
+
+/** Where an event goes: beside another one, or at the end of the era. */
+const reference = z.union([z.literal("end"), z.uuid()], "Choose where it goes.");
+const direction = z.enum(["after", "before"]);
+const eventWords = { title: trimmed(3, 120, "The title"), description: trimmed(10, 5000, "The description").refine((v) => (v.match(/!\[[^\]]*\]\(/g)?.length ?? 0) <= MAX_PICTURES, `An event can hold at most ${MAX_PICTURES} pictures.`) };
+const eventLinks = {
+  dateLabel: z.string().trim().max(60, "Keep this under 60 characters.").nullish().transform((v) => (v === undefined ? undefined : v || null)),
+  characterIds: z.array(z.uuid()).max(12, "Choose at most twelve characters.").transform((ids) => [...new Set(ids)]),
+  faction: z.string().max(60).nullish(),
+  causedByEventId: z.uuid().nullish(),
+  threadId: z.uuid().nullish(),
+};
+export const eventSchema = z.object({
+  ...eventWords,
+  ...eventLinks,
+  characterIds: eventLinks.characterIds.default([]),
+  eraId: z.uuid("Choose an era."),
+  branchId: z.uuid().nullish(),
+  reference: reference.default("end"),
+  direction: direction.default("after"),
+});
+/** Only what is sent changes. A new era without a place means the end of it. */
+export const eventPatchSchema = z
+  .object({ ...eventWords, ...eventLinks, eraId: z.uuid("Choose an era."), reference, direction, /** Turns a Fixed Point back into an ordinary event. */ unfix: z.literal(true) })
+  .partial();
+export const eraPatchSchema = z
+  .object({ name: trimmed(2, 40, "The name"), description: trimmed(1, 240, "The description"), color: z.string().regex(/^#[0-9a-fA-F]{6}$/, "Use a colour like #C9A227.") })
+  .partial()
+  .refine((v) => Object.values(v).some((x) => x !== undefined), "There is nothing to change.");
+export const branchSchema = z.object({ name: trimmed(2, 60, "The name"), description: trimmed(1, 2000, "The description"), splitEventId: z.uuid() });
+export const reportSchema = z.object({ reason: trimmed(5, 500, "The reason") });
+/** From the form for a new thread: where on the Time Stream it takes place. */
+export const threadPlaceSchema = z.object({ eraId: z.uuid(), reference: reference.default("end"), direction: direction.default("after"), summary: z.string().trim().max(1000, "Keep this under 1,000 characters.").default("") });
 
 export const threadPatchSchema = z.object({
   locked: z.boolean().optional(),
@@ -205,7 +241,7 @@ export const immunityDecisionSchema = z.object({ action: z.enum(["GRANT", "DENY"
 
 export const reviewSchema = z
   .object({
-    targetType: z.enum(["CHARACTER", "POST", "CODEX"]),
+    targetType: z.enum(["CHARACTER", "POST", "CODEX", "TIMELINE_EVENT"]),
     targetId: z.uuid(),
     action: z.enum(["APPROVE", "DENY", "RELEASE_COMMENT", "HIDE_COMMENT"]),
     comment: optionalText(2000, "The comment"),

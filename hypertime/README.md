@@ -75,7 +75,7 @@ The forum's name and tagline are in `lib/site.ts`.
 - **Damage** = (attribute + rank attack bonus + ability power + speed edge) − (guard − opening), and never less than 1. There are no dice.
 - **Guard is a third of Durability.** Subtracting all of Durability plus the rank HP bonus made nearly every hit between equals land for exactly 1. To go back to that version, set `guardDivisor: 1` and `rankHpInGuard: true` in `lib/rules.ts`.
 - **Fights need consent.** One player challenges, the other accepts, and a thread holds one open fight at a time.
-- **Only character sheets, immunities and Codex drafts wait for a moderator.** Posts, edits, fight writing and card pictures show at once. Moderators can remove a post or send it back afterwards. A post that was sent back is hidden until its author saves a change, and then it is up again without anybody reading it. `postWaiting()` in `lib/forum.ts` lets through whatever was waiting from before that changed.
+- **Only character sheets, immunities, Codex drafts and events for the Time Stream wait for a moderator.** Posts, edits, fight writing and card pictures show at once. Moderators can remove a post or send it back afterwards. A post that was sent back is hidden until its author saves a change, and then it is up again without anybody reading it. `postWaiting()` in `lib/forum.ts` lets through whatever was waiting from before that changed.
 - **Editing a sheet sends it back to the queue.** Moderators see what changed, and cannot review their own. Admins can.
 - **Two canon characters each, four at most.** The other two slots are bought in the shop. Original characters have no limit. Everyone has room for one for free, and it opens up again if that one is dropped. Each other application spends one OC token (`characters.tokenSpent`). The token comes back if the character is deleted before it was ever approved. The limits are in `lib/rules.ts` and the prices are in the shop tab. They apply to staff as well.
 - **A dropped character keeps their posts.** The row stays because other people's threads depend on it. It gives up its slot, its teams and its place on the roster, and `/announcements` says it is free to claim. A moderator rejecting an approved character does the same, except that the player keeps the sheet and can send it in again. The notice uses the name a moderator approved, so nobody can publish an unread edit by dropping it.
@@ -105,6 +105,20 @@ Admins can take a character out of the ranking with a button on the character’
 
 A character has one main team and up to four sub-teams, all optional. The order is `place` in `faction_members`, with the main team at 0, and the rules are in `lib/teams.ts`. Changing teams needs no approval. Everybody counts towards the combined total of their main team only.
 
+## The Time Stream
+
+`/timeline` is the history of the world, written by its players. A new database holds five eras and not one event. The rules are in `lib/timeline`:
+
+- **Soft canon.** Nothing from the comics is written down anywhere, in the data, the copy or the code. `lib/timeline/canon.test.ts` reads all of it and fails if that changes.
+- **It is only a story.** Events point at characters, teams and threads. They never touch attributes, fights, cards, claims or boosters.
+- **Place, not dates.** An event has an era and a number in it (`sortOrder`). `computeSortOrder` in `placement.ts` finds the number between two neighbours, and spreads the whole era out again once there is no room left. Years are labels.
+- **Who may do what** is in `rightsOver` (`read.ts`) and `events.ts`, which the website, its API and Skeets all call. Players' events wait for a moderator, and changing an approved one sends it back.
+- **Fixed Points** are set by moderators and changed only by admins. Skeets announces each one in the news channel.
+- **Eras** are renamed at `/admin/timeline/eras`. The last one, Now, is protected in the API as well.
+- **Flashpoints and branches are asleep.** The tables are there, but their buttons are hidden and the API answers 403 until `FEATURE_TIMELINE_BRANCHES=true`.
+- **Run events** are for collected editions, which do not exist yet. `addRunEvent` is what those should call when a run becomes canon.
+- **Hundreds of events stay quick.** `layout.ts` works out where everything goes from set heights, so the page only draws what is near the screen once there are more than 200.
+
 ## Writing
 
 Posts are Markdown, with buttons for people who would rather not type it. A few things are added to it: `[u]underline[/u]`, `[color=#3355ff]colour[/color]`, `[size=small|big|huge|giant]`, `[font=typewriter]`, and `[left]`, `[center]`, `[right]` or `[justify]` around whole paragraphs. A font from the shop has to be owned by whoever writes with it. Colours keep their hue but are made lighter or darker to stay readable on each theme. Only pictures uploaded here are shown in posts. Links to pictures elsewhere stay links, so another site cannot track or swap them.
@@ -133,6 +147,7 @@ Skeets runs inside the website, so there is nothing extra to host. He stays off 
 - **Where he posts.** He finds channels by name, whatever font or emoji they use: `news`, `claims`, `forum-feed`, `fight-talk`, `review-queue` and `skeets-log`, and greets people in `arrivals` or, without one, `general`. The review queue and the log must be private, or he will not use them. `/setup channels` can point him somewhere else.
 - **Setting a server up.** `/setup everything` posts the welcome, the rules, a guide with a button for each topic, and the role menus, each in its own channel. Using it again updates those messages where they are. `/setup rules` and `/welcome edit` change the words, and `/setup channels` says where he posts. Anyone can read `/rules` and `/guide` in private. The words he comes with are in `lib/skeets/guide.ts`.
 - **The immunity registry.** `/immunity list` shows it, and requests join the review queue. In a channel called `immunity-registry`, if there is one, he keeps a message for each.
+- **The Time Stream.** `/timeline now`, `add` and `era`. Events join the review queue, and new Fixed Points go to the news channel.
 - **The wanted list.** `/wanted add` puts a character on it. In a channel called `wanted`, if there is one, he keeps a message for each.
 - **New members.** He greets each one with a link to register and a button for choosing roles. `/welcome edit` changes the words, and `/welcome post` leaves a message that stays. For this he turns on Server Members Intent for himself. If Discord refuses, he works without greeting anybody, and the admin page says how to turn it on by hand.
 - **The Player role.** Everyone who connects with `/link` gets it, so staff can ping them all, and it goes away with `/unlink` or a ban. A role called Forum User works too. Skeets makes Player himself if the server has neither. Team roles still come with an approved character.
@@ -183,6 +198,7 @@ Railway builds the forum with its own builder, Railpack, using `railpack.json`. 
 npm test             # stat engine, combat, wiki text, sheet comparison
 npm run typecheck
 npm run lint
+npm run check:timeline   # opens the Time Stream in a browser with 500 events; see scripts/check-timeline.mjs
 ```
 
 After changing `prisma/schema.prisma`, run `npm run db:migrate`. It also regenerates the client, which Prisma 7 no longer does by itself.

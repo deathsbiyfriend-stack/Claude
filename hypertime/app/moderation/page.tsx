@@ -12,7 +12,7 @@ export default async function ModerationPage({ searchParams }: PageProps<"/moder
   // proxy.ts already turns guests away. This is the check that counts, against the role in the database.
   if (!isMod(await getViewer())) notFound();
   const [{ tab }, queue, log, boosters] = await Promise.all([searchParams, getQueue(), getModerationLog(), boosterSheets()]);
-  const waiting = queue.totals.characters + queue.totals.codex + queue.totals.immunities;
+  const waiting = queue.totals.characters + queue.totals.events + queue.totals.codex + queue.totals.immunities;
   return (
     <div className="page pb-16">
       <PageHeader title="Moderation">

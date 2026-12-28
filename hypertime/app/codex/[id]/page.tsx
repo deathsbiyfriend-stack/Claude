@@ -11,6 +11,8 @@ import { Story } from "@/components/story";
 import type { InfoboxRow } from "@/lib/codex";
 import { categoryLabel } from "@/lib/codex-labels";
 import { db } from "@/lib/db";
+import { History } from "@/components/timeline/history";
+import { eventsNaming } from "@/lib/timeline/read";
 import { getViewer, isMod } from "@/lib/viewer";
 
 const load = cache(async (id: string) => {
@@ -27,6 +29,7 @@ export async function generateMetadata({ params }: PageProps<"/codex/[id]">): Pr
 export default async function CodexEntryPage({ params }: PageProps<"/codex/[id]">) {
   const [entry, viewer] = await Promise.all([params.then((p) => load(p.id)), getViewer()]);
   if (!entry) notFound();
+  const events = await eventsNaming(entry.title);
   const infobox = entry.infobox as unknown as InfoboxRow[];
 
   return (
@@ -51,6 +54,7 @@ export default async function CodexEntryPage({ params }: PageProps<"/codex/[id]"
             </section>
           )}
           <Story>{entry.content}</Story>
+          <History title="Appears in" events={events} />
           {entry.sourceUrl && (
             <p className="max-w-[68ch] border-t pt-5 text-sm text-muted-foreground">
               Adapted from{" "}

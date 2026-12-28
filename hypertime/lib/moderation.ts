@@ -8,9 +8,10 @@ import { readSettings } from "./settings";
 import type { Viewer } from "./roles";
 import { readWeaknesses, weaknessKey, weaknessName, type Weakness } from "./powers";
 import { toSheet } from "./sheet-diff";
+import { eventLink, tellCause } from "./timeline/tell";
 import { wantedPlayed } from "./wanted";
 
-type Review = { targetType: "CHARACTER" | "POST" | "CODEX"; targetId: string; action: "APPROVE" | "DENY" | "RELEASE_COMMENT" | "HIDE_COMMENT"; comment?: string; seen?: Date };
+type Review = { targetType: "CHARACTER" | "POST" | "CODEX" | "TIMELINE_EVENT"; targetId: string; action: "APPROVE" | "DENY" | "RELEASE_COMMENT" | "HIDE_COMMENT"; comment?: string; seen?: Date };
 
 export const audit = (moderatorId: string, r: { targetType: string; targetId: string; action: string; comment?: string | null }) =>
   db.moderationAction.create({ data: { moderatorId, targetType: r.targetType, targetId: r.targetId, action: r.action, comment: r.comment ?? null } });
@@ -22,7 +23,7 @@ function assertNotOwn(viewer: Viewer, ownerId: string | null) {
 
 const alreadyHandled = () => new ApiError(409, "This one was already handled, or its author changed it while you were reading. Reload to see where it stands.");
 
-/** Sheets and Codex drafts wait here for a decision. Posts are up already: this sends one back to its author, or puts it up again. */
+/** Sheets, Codex drafts and events for the Time Stream wait here for a decision. Posts are up already: this sends one back to its author, or puts it up again. */
 export async function review(viewer: Viewer, input: Review) {
   if (input.action === "RELEASE_COMMENT" || input.action === "HIDE_COMMENT") return releaseComment(viewer, input);
   const status = input.action === "APPROVE" ? ("APPROVED" as const) : ("DENIED" as const);
@@ -72,6 +73,16 @@ export async function review(viewer: Viewer, input: Review) {
       if (post.isOpening) await hideFromDiscord(db, post.thread.id);
       threadChanged(post.thread.id);
     }
+  } else if (input.targetType === "TIMELINE_EVENT") {
+    const event = await db.timelineEvent.findUnique({ where: { id: input.targetId } });
+    if (!event) throw new ApiError(404, "That event no longer exists.");
+    assertNotOwn(viewer, event.authorId);
+    const { count } = await db.timelineEvent.updateMany({ where: { id: event.id, moderationStatus: "PENDING", updatedAt: input.seen }, data: { moderationStatus: status, modComment: comment } });
+    if (count === 0) throw alreadyHandled();
+    owner = event.authorId;
+    title = event.title;
+    href = eventLink(event.id);
+    if (status === "APPROVED") await tellCause(event);
   } else {
     const entry = await db.codexEntry.findUnique({ where: { id: input.targetId } });
     if (!entry) throw new ApiError(404, "That entry no longer exists.");
@@ -82,7 +93,8 @@ export async function review(viewer: Viewer, input: Review) {
     href = `/codex/${entry.id}`;
   }
 
-  const action = await audit(viewer.id, input.targetType === "POST" && status === "APPROVED" ? { ...input, action: "PUT_BACK" } : input);
+  const logged = input.targetType === "TIMELINE_EVENT" ? `TIMELINE_EVENT_${input.action}` : input.targetType === "POST" && status === "APPROVED" ? "PUT_BACK" : input.action;
+  const action = await audit(viewer.id, { ...input, action: logged });
   if (input.targetType !== "POST") await award(viewer.id, REWARDS.moderationAction, "Reviewed a submission", `moderation:${action.id}`);
   if (owner && owner !== viewer.id) await tellOwner(owner, { targetType: input.targetType, targetId: input.targetId, status, title, comment: [comment, earned > 0 ? `You earned ${earned} coins.` : earned < 0 && `The ${-earned} coins it earned are on hold until it is up again.`].filter(Boolean).join("\n\n") || null, href });
   queueChanged();
@@ -121,10 +133,11 @@ export async function setThreadFlags(viewer: Viewer, threadId: string, flags: { 
 }
 
 export async function pendingCounts() {
-  const [characters, codex, immunities] = await Promise.all([
+  const [characters, codex, immunities, events] = await Promise.all([
     db.character.count({ where: { moderationStatus: "PENDING" } }),
     db.codexEntry.count({ where: { moderationStatus: "PENDING" } }),
     db.immunity.count({ where: { status: { in: ["ASKED", "GRANTED"] } } }),
+    db.timelineEvent.count({ where: { moderationStatus: "PENDING" } }),
   ]);
-  return { characters, codex, immunities, total: characters + codex + immunities };
+  return { characters, codex, immunities, events, total: characters + codex + immunities + events };
 }

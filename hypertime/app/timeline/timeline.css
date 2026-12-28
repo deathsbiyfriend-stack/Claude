@@ -1,0 +1,268 @@
+/*
+ * The Time Stream. Everything on it is placed by lib/timeline/layout.ts, which hands each piece two places: one for
+ * a wide screen, where the line runs down the middle, and one for a phone, where it runs down the left.
+ */
+@property --era {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #c9a227;
+}
+
+.ts {
+  --line: 1.25rem;
+  /* The same, for pieces that move the line for what is inside them. */
+  --mid: var(--line);
+  position: relative;
+  height: var(--high-n);
+  transition: --era 900ms ease-out;
+}
+.ts-item {
+  position: absolute;
+  inset-inline: 0;
+  top: var(--top-n);
+  height: var(--tall-n);
+  scroll-snap-align: center;
+}
+.ts-item[data-era] { scroll-snap-align: start; scroll-margin-top: 0.75rem; }
+@media (min-width: 48rem) {
+  .ts { --line: 50%; height: var(--high-w); }
+  .ts-item { top: var(--top-w); height: var(--tall-w); }
+}
+
+/* The line and what flows along it stop at the present, and the strands thin out just before. */
+.ts-course, .ts-line { height: var(--end-n); }
+.ts-course { position: absolute; inset: 0 0 auto; }
+.ts-course::after { content: ""; position: absolute; inset: auto 0 0; height: 9rem; background: linear-gradient(transparent, var(--background) 80%); }
+@media (min-width: 48rem) { .ts-course, .ts-line { height: var(--end-w); } }
+
+/* The line itself: silver in the early days, and gold by the time it reaches the present. */
+.ts-line {
+  position: absolute;
+  top: 0;
+  left: var(--line);
+  width: 3px;
+  margin-left: -1.5px;
+  border-radius: 2px;
+  background: var(--rail-n);
+}
+@media (min-width: 48rem) { .ts-line { width: 4px; margin-left: -2px; background: var(--rail-w); } }
+
+/* What flows along it. Only as tall as the screen, however long the line is, and it moves without being drawn again. */
+.ts-flow {
+  position: sticky;
+  top: 0;
+  height: 100dvh;
+  overflow: clip;
+  pointer-events: none;
+  color: var(--era);
+}
+.ts-flow::before {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  left: var(--line);
+  width: 26rem;
+  max-width: 100%;
+  translate: -50%;
+  background: radial-gradient(closest-side, color-mix(in oklab, var(--era) 17%, transparent), transparent);
+}
+.ts-flow svg {
+  position: absolute;
+  left: var(--line);
+  top: -100dvh;
+  width: 2.1rem;
+  height: 200dvh;
+  margin-left: -1.05rem;
+  overflow: visible;
+  animation: ts-flow 34s linear infinite;
+}
+@media (min-width: 48rem) { .ts-flow svg { width: 7rem; margin-left: -3.5rem; } }
+@keyframes ts-flow { to { transform: translateY(100dvh); } }
+
+/* The eras. */
+.ts-band {
+  position: relative;
+  display: grid;
+  height: 100%;
+  overflow: hidden;
+  border-radius: 6px;
+  background:
+    linear-gradient(100deg, color-mix(in oklab, var(--tone) 30%, var(--card)), color-mix(in oklab, var(--tone) 11%, var(--card)) 58%);
+  border-top: 3px solid var(--tone);
+}
+.ts-band[data-now="true"] { background: var(--gold); color: var(--on-gold); border-color: var(--gold); }
+.ts-years { color: color-mix(in oklab, var(--tone) 62%, var(--foreground)); }
+.ts-band[data-now="true"] .ts-years { color: inherit; }
+
+/* Dots, and the arm that reaches from each to its card. */
+.ts-dot {
+  --size: 0.95rem;
+  position: absolute;
+  z-index: 2;
+  left: var(--line);
+  top: var(--dot-n);
+  width: var(--size);
+  height: var(--size);
+  margin: calc(var(--size) / -2) 0 0 calc(var(--size) / -2);
+  border-radius: 50%;
+  background: var(--tone);
+  box-shadow: 0 0 0 3px var(--background), 0 0 0 4.5px color-mix(in oklab, var(--tone) 70%, var(--background));
+  transition: scale 160ms ease-out;
+}
+.ts-dot[data-type="RUN_EVENT"] { --size: 1.35rem; background: radial-gradient(circle, var(--background) 32%, var(--tone) 36%); }
+.ts-dot[data-type="FLASHPOINT"] { --size: 1.1rem; --tone: #a78bfa; border-radius: 2px; rotate: 45deg; }
+.ts-dot[data-type="FIXED_POINT"] { --size: 3rem; background: none; box-shadow: none; color: var(--gold); }
+@media (min-width: 48rem) {
+  .ts-dot { top: var(--dot-w); }
+  .ts-dot[data-type="FIXED_POINT"] { --size: 4rem; }
+}
+.ts-arm {
+  position: absolute;
+  z-index: 1;
+  top: var(--dot-n);
+  left: calc(var(--line) + 0.6rem);
+  width: 1.1rem;
+  height: 2px;
+  margin-top: -1px;
+  background: color-mix(in oklab, var(--tone) 70%, var(--background));
+}
+@media (min-width: 48rem) {
+  .ts-arm { top: var(--dot-w); width: 3.4rem; }
+  .ts-item[data-side="-1"] .ts-arm { left: auto; right: calc(50% + 0.6rem); }
+}
+
+/* An event's card. */
+.ts-card {
+  position: absolute;
+  top: 0;
+  left: 2.75rem;
+  right: 0;
+  display: flex;
+  flex-direction: column;
+  max-height: 100%;
+  overflow: hidden;
+  border-radius: 6px;
+  text-align: left;
+  background: var(--card);
+  border: 1px solid var(--border);
+  transition: border-color 160ms, background-color 160ms, opacity 260ms, translate 200ms ease-out;
+}
+@media (min-width: 48rem) {
+  .ts-card { left: calc(50% + 4rem); }
+  .ts-item[data-side="-1"] .ts-card { left: 0; right: calc(50% + 4rem); }
+}
+.ts-node { position: absolute; inset: 0; outline: none; pointer-events: none; }
+.ts-node :is(.ts-card, .ts-dot) { pointer-events: auto; cursor: pointer; }
+.ts-node:is(:hover, :focus-visible) .ts-card { border-color: var(--tone); background: color-mix(in oklab, var(--tone) 8%, var(--card)); }
+.ts-node:is(:hover, :focus-visible) .ts-dot { scale: 1.25; }
+.ts-node:focus-visible .ts-card { outline: 3px solid var(--ring); outline-offset: 2px; }
+.ts-node:focus-visible .ts-dot { outline: 3px solid var(--ring); outline-offset: 4px; }
+
+/* A Fixed Point stands across the line. */
+.ts-card[data-type="FIXED_POINT"] {
+  border: 2px solid var(--gold);
+  background: linear-gradient(160deg, color-mix(in oklab, var(--gold) 20%, var(--card)), var(--card) 62%);
+}
+@media (min-width: 48rem) {
+  .ts-item[data-side="0"] .ts-card[data-type="FIXED_POINT"] { top: 3.1rem; left: calc(50% - 20rem); right: calc(50% - 20rem); max-height: calc(100% - 3.1rem); text-align: center; align-items: center; padding-top: 1.1rem; }
+}
+@media (min-width: 48rem) and (max-width: 60rem) { .ts-item[data-side="0"] .ts-card[data-type="FIXED_POINT"] { left: 8%; right: 8%; } }
+.ts-item[data-side="0"] .ts-card[data-type="FIXED_POINT"] ~ .ts-arm { display: none; }
+@media (max-width: 47.99rem) { .ts-item[data-side="0"] .ts-card[data-type="FIXED_POINT"] ~ .ts-arm { display: block; left: calc(var(--line) + 1.2rem); width: 0.5rem; } }
+
+/* Only its writer sees one that waits. */
+.ts-node[data-status="PENDING"] :is(.ts-card, .ts-dot) { opacity: 0.68; }
+.ts-node[data-status="PENDING"] .ts-card { border-style: dashed; border-color: var(--input); }
+.ts-node[data-status="DENIED"] .ts-card { border-color: var(--crimson); }
+/* While somebody follows one story, the rest steps back. */
+.ts-node[data-dim="true"] :is(.ts-dot, .ts-arm, .ts-card > *) { opacity: 0.28; }
+.ts-node[data-dim="true"] .ts-card { border-color: transparent; background: color-mix(in oklab, var(--card) 45%, var(--background)); }
+.ts-node[data-dim="true"]:is(:hover, :focus-visible) :is(.ts-dot, .ts-arm, .ts-card > *) { opacity: 1; }
+/* The one a link led to. */
+.ts-node[data-found="true"] .ts-card { border-color: var(--gold); box-shadow: 0 0 0 3px color-mix(in oklab, var(--gold) 55%, transparent); }
+.ts-node[data-found="true"] .ts-dot { box-shadow: 0 0 0 3px var(--background), 0 0 0 7px var(--gold); }
+.ts-node[data-found="true"] .ts-dot[data-type="FIXED_POINT"] { box-shadow: none; filter: drop-shadow(0 0 0.5rem var(--gold)); }
+
+/* Dots only: the name shows beside the one you point at. */
+.ts-name {
+  position: absolute;
+  z-index: 5;
+  top: 50%;
+  left: calc(var(--line) + 2.2rem);
+  max-width: min(22rem, calc(100% - 3.5rem));
+  translate: 0 -50%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  border-radius: 4px;
+  padding: 0.3rem 0.65rem;
+  background: var(--popover);
+  border: 1px solid var(--tone);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 120ms;
+}
+.ts-node:is(:hover, :focus-visible, [data-found="true"]) .ts-name { opacity: 1; }
+.ts[data-zoom="overview"] .ts-node { --line: 2rem; left: calc(var(--mid) - 2rem); right: auto; width: min(26rem, 100% - 0.5rem); pointer-events: auto; cursor: pointer; }
+.ts[data-zoom="overview"] .ts-dot { top: 50%; --size: 0.7rem; box-shadow: 0 0 0 2.5px var(--background); }
+.ts[data-zoom="overview"] .ts-dot[data-type="RUN_EVENT"] { --size: 1.05rem; }
+.ts[data-zoom="overview"] .ts-dot[data-type="FIXED_POINT"] { --size: 1.9rem; box-shadow: none; }
+
+/* What nobody has written yet. Three banks of fog that pass each other, soft at every edge. */
+.ts-fog { position: relative; height: 100%; display: grid; place-items: center; text-align: center; }
+.ts-fog::before, .ts-fog::after {
+  content: "";
+  position: absolute;
+  inset: -12% 0;
+  background:
+    radial-gradient(33% 44% at 35% 53%, color-mix(in oklab, var(--background) 76%, var(--tone)), transparent),
+    radial-gradient(30% 38% at 68% 44%, color-mix(in oklab, var(--background) 78%, var(--tone)), transparent),
+    radial-gradient(26% 50% at 50% 50%, color-mix(in oklab, var(--background) 90%, var(--tone)) 35%, transparent);
+  animation: ts-drift 19s ease-in-out infinite alternate;
+}
+.ts-fog::after { inset: 4% 6%; opacity: 0.7; animation-duration: 27s; animation-direction: alternate-reverse; }
+.ts-fog > * { position: relative; z-index: 1; }
+.ts[data-zoom="overview"] .ts-fog::before { inset: -45% 16%; opacity: 0.6; }
+.ts[data-zoom="overview"] .ts-fog::after { display: none; }
+@keyframes ts-drift { from { transform: translateX(-5%); } to { transform: translateX(5%); } }
+
+/* The end of the line: today. */
+.ts-beacon {
+  position: absolute;
+  z-index: 2;
+  left: var(--line);
+  top: 2rem;
+  width: 1.5rem;
+  height: 1.5rem;
+  margin: -0.75rem 0 0 -0.75rem;
+  border-radius: 50%;
+  background: var(--gold);
+  box-shadow: 0 0 0 4px var(--background);
+}
+.ts-beacon::after { content: ""; position: absolute; inset: 0; border-radius: 50%; border: 2px solid var(--gold); animation: ts-ping 2.8s ease-out infinite; }
+@keyframes ts-ping { from { transform: scale(1); opacity: 0.9; } to { transform: scale(3.4); opacity: 0; } }
+
+.ts-star { animation: ts-glow 4.5s ease-in-out infinite; }
+@keyframes ts-glow { 0%, 100% { filter: drop-shadow(0 0 0 transparent); } 50% { filter: drop-shadow(0 0 0.55rem color-mix(in oklab, var(--gold) 75%, transparent)); } }
+
+.ts-in { animation: ts-in 340ms ease-out backwards; }
+@keyframes ts-in { from { opacity: 0; transform: translateY(0.6rem); } }
+
+/* From what happened to what it led to. One unit of the drawing is one rem, and zero is the line. */
+.ts-links { position: absolute; top: 0; left: var(--line); width: 1rem; height: 1rem; overflow: visible; pointer-events: none; }
+.ts-links path { fill: none; stroke: color-mix(in oklab, var(--foreground) 58%, transparent); stroke-width: 0.11; stroke-dasharray: 0.01 0.36; stroke-linecap: round; transition: opacity 200ms; }
+.ts-links path[data-lit="true"] { stroke: var(--gold); stroke-width: 0.17; stroke-dasharray: 0.01 0.4; }
+.ts-links path[data-dim="true"] { opacity: 0.18; }
+
+/* Above the line, loose strands of time that come together where it starts. */
+.ts-source path { fill: none; stroke: currentColor; vector-effect: non-scaling-stroke; stroke-linecap: round; }
+.ts-source .run { stroke-dasharray: 5 26; animation: ts-run 5s linear infinite; }
+@keyframes ts-run { to { stroke-dashoffset: -62; } }
+
+/* Nothing on it moves for somebody who asked for less of that. */
+html[data-motion="reduced"] :is(.ts-flow svg, .ts-fog, .ts-fog::before, .ts-fog::after, .ts-beacon::after, .ts-star, .ts-in, .ts-source .run) { animation: none !important; }
+html[data-motion="reduced"] .ts-beacon::after { display: none; }
+@media (prefers-reduced-motion: reduce) {
+  :is(.ts-flow svg, .ts-fog, .ts-fog::before, .ts-fog::after, .ts-beacon::after, .ts-star, .ts-in, .ts-source .run) { animation: none !important; }
+  .ts-beacon::after { display: none; }
+}

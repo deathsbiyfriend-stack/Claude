@@ -12,7 +12,7 @@ import type { Sheet } from "../sheet-diff";
 import { siteUrl } from "../site-url";
 import { byPlace, teamLine } from "../teams";
 import { wantedList } from "../wanted";
-import { at, calledBy, characterReview, codexReview, COLOR, cornerField, embed, immunityReview, immunityWords, link, row, threadCard, turnLine, wantedCard, withPicture, type FeedThread } from "./cards";
+import { at, calledBy, characterReview, codexReview, COLOR, cornerField, embed, eventReview, fixedPointCard, immunityReview, immunityWords, link, row, threadCard, turnLine, wantedCard, withPicture, type FeedThread } from "./cards";
 import { boosterPlaces, boosterPosts, boosters, lookSoon } from "./boosters";
 import { channelFor, edit, FORUM_ROLES, forumRole, getSettings, guild, harmless, memberOf, ping, PINGS, saveSettings, teamsHere } from "./home";
 import { makeForumRole } from "./menus";
@@ -70,6 +70,22 @@ async function news() {
     });
     await remember(`news:${n.id}`, { channelId: channel.id, messageId: message.id });
     if (n.pinned) await message.pin().catch(() => null);
+  }
+}
+
+/** Everybody hears about a Fixed Point once, whether it was new or an event that became one. */
+async function fixedPoints() {
+  const { channel } = channelFor("news");
+  if (!channel) return;
+  const made = await db.moderationAction.findMany({ where: { action: "TIMELINE_FIXED_POINT_CREATE", createdAt: { gt: since() } }, orderBy: { createdAt: "asc" }, take: 20, select: { targetId: true } });
+  if (made.length === 0) return;
+  const posted = await rowsFor(made.map((m) => `fixed:${m.targetId}`));
+  const fresh = [...new Set(made.map((m) => m.targetId))].filter((id) => !posted.has(`fixed:${id}`));
+  for (const id of fresh) {
+    const event = await db.timelineEvent.findFirst({ where: { id, type: "FIXED_POINT", branchId: null }, include: { era: true, author: { select: { username: true } } } });
+    if (!event) continue;
+    const message = await channel.send({ content: voice.fixedPoint(), allowedMentions: SILENT, ...fixedPointCard(event) });
+    await remember(`fixed:${id}`, { channelId: channel.id, messageId: message.id });
   }
 }
 
@@ -342,6 +358,7 @@ async function review() {
   const waiting = [
     ...(await Promise.all(queue.characters.map(async (c) => ({ key: reviewKey("CHARACTER", c.id), seen: c.updatedAt, card: characterReview(c, await rivalsOf(c)) })))),
     ...queue.codex.map((c) => ({ key: reviewKey("CODEX", c.id), seen: c.createdAt, card: codexReview(c) })),
+    ...queue.events.map((e) => ({ key: reviewKey("TIMELINE_EVENT", e.id), seen: e.updatedAt, card: eventReview(e) })),
     ...queue.immunities.map((r) => ({ key: reviewKey("IMMUNITY", r.id), seen: r.createdAt, card: immunityReview(r) })),
   ];
   const posted = await rowsFor(waiting.map((w) => w.key));
@@ -372,7 +389,7 @@ async function review() {
 async function stillPending(type: string, id: string) {
   if (type === "IMMUNITY") return (await db.immunity.count({ where: { id, status: { in: ["ASKED", "GRANTED"] } } })) > 0;
   const where = { id, moderationStatus: "PENDING" as const };
-  return (type === "CHARACTER" ? await db.character.count({ where }) : type === "CODEX" ? await db.codexEntry.count({ where }) : 0) > 0;
+  return (type === "CHARACTER" ? await db.character.count({ where }) : type === "CODEX" ? await db.codexEntry.count({ where }) : type === "TIMELINE_EVENT" ? await db.timelineEvent.count({ where }) : 0) > 0;
 }
 
 /** How a request ended, in the shape of a line from the staff log. */
@@ -389,9 +406,9 @@ async function immunityOutcome(id: string) {
 const FREE = ["POST", "CARD_PICTURE"];
 
 async function closeReview(post: { key: string; channelId: string | null; messageId: string | null; state: Prisma.JsonValue }, type: string, id: string) {
-  const last = type === "IMMUNITY" ? await immunityOutcome(id) : await db.moderationAction.findFirst({ where: { targetType: type, targetId: id, action: { in: ["APPROVE", "DENY"] } }, orderBy: { createdAt: "desc" }, include: { moderator: { select: { username: true } } } });
+  const last = type === "IMMUNITY" ? await immunityOutcome(id) : await db.moderationAction.findFirst({ where: { targetType: type, targetId: id, action: { in: ["APPROVE", "DENY", "TIMELINE_EVENT_APPROVE", "TIMELINE_EVENT_DENY"] } }, orderBy: { createdAt: "desc" }, include: { moderator: { select: { username: true } } } });
   const [old] = JSON.parse(String((post.state as State).card ?? "[{}]"));
-  const ok = last?.action === "APPROVE";
+  const ok = last?.action.endsWith("APPROVE");
   const e = new EmbedBuilder()
     .setAuthor(old.author ?? null)
     .setTitle(old.title ?? "Submission")
@@ -430,6 +447,7 @@ async function overdue() {
 const DID: Record<string, string> = {
   APPROVE: "approved", DENY: "sent back", PUT_BACK: "put back up", RELEASE_COMMENT: "showed the comment on", HIDE_COMMENT: "hid the comment on", LOCK: "locked", UNLOCK: "unlocked", PIN: "pinned", UNPIN: "unpinned",
   END_FIGHT: "called off the fight in", BAN: "banned", UNBAN: "lifted the ban on", RESET_LINK: "made a password link for", SET_STATS: "set the attributes of", UNRANK: "took the ranking place of", RANK: "gave a ranking place back to", REMOVE_BANNER: "removed the banner of", REMOVE_POST: "removed a post in", REMOVE_THREAD: "removed the thread", REJECT: "took back the approval of", REMOVE_WANTED: "took a wish off the wanted list for",
+  TIMELINE_EVENT_CREATE: "added to the Time Stream", TIMELINE_EVENT_APPROVE: "approved the event", TIMELINE_EVENT_DENY: "sent back the event", TIMELINE_EVENT_DELETE: "took this off the Time Stream:", TIMELINE_FIXED_POINT_CREATE: "made a Fixed Point of", TIMELINE_FIXED_POINT_EDIT: "changed the Fixed Point", TIMELINE_ERA_EDIT: "changed the era", TIMELINE_FLASHPOINT_CREATE: "added the Flashpoint", TIMELINE_BRANCH_CREATE: "opened the branch", TIMELINE_BRANCH_ARCHIVE: "archived the branch",
   DISCORD_CONFIG_SET: "chose the Discord", SWAP_WEAKNESS: "approved new weaknesses for", GRANT_IMMUNITY: "gave a first yes to an immunity for", CONFIRM_IMMUNITY: "confirmed an immunity for", DENY_IMMUNITY: "turned down an immunity for", END_IMMUNITY: "ended the immunity of", BOOSTER_ADJUST: "changed the booster perks of",
 };
 
@@ -560,7 +578,7 @@ async function comingUp() {
 
 async function tidy() {
   await db.discordCode.deleteMany({ where: { expiresAt: { lt: new Date() } } });
-  await db.discordPost.deleteMany({ where: { open: false, updatedAt: { lt: new Date(Date.now() - 60 * DAY) }, OR: ["review:", "quiet:", "event:", "news:", "freed:", "fight:", "greet:", "boost:"].map((p) => ({ key: { startsWith: p } })) } });
+  await db.discordPost.deleteMany({ where: { open: false, updatedAt: { lt: new Date(Date.now() - 60 * DAY) }, OR: ["review:", "quiet:", "event:", "news:", "fixed:", "freed:", "fight:", "greet:", "boost:"].map((p) => ({ key: { startsWith: p } })) } });
 }
 
 // ---- Running it all
@@ -586,7 +604,7 @@ export const health = { lastSweep: 0 };
 export async function sweep() {
   if (!guild() || !getSettings().since) return;
   if (!(await holdLease())) return void setTimeout(() => wake(0), 10_000).unref();
-  const jobs = { news, claims, wanted, immunities, feed, goneThreads, fights, review, overdue, log, hellos, boosters, messages, teamRooms, rewordMenus, boosterPlaces, roles, boosterPosts, comingUp } as Record<string, () => Promise<void>>;
+  const jobs = { news, fixedPoints, claims, wanted, immunities, feed, goneThreads, fights, review, overdue, log, hellos, boosters, messages, teamRooms, rewordMenus, boosterPlaces, roles, boosterPosts, comingUp } as Record<string, () => Promise<void>>;
   if (Date.now() > hourly) {
     hourly = Date.now() + HOUR;
     Object.assign(jobs, { quietThreads, tidy });

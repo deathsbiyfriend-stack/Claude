@@ -1,6 +1,7 @@
 import { db } from "./db";
 import { immunityQueue } from "./immunity";
 import { byPlace } from "./teams";
+import { eventQueue } from "./timeline/read";
 import type { Prisma } from "../generated/prisma/client";
 
 const PAGE = 50;
@@ -12,9 +13,9 @@ export async function boosterSheets(now = new Date()) {
   return { waiting: sheets.length, late: sheets.filter((c) => now.getTime() - c.submittedAt.getTime() > LATE_HOURS * 60 * 60_000).map((c) => c.id) };
 }
 
-/** Character sheets, immunities and Codex drafts. Posts and card pictures go up without waiting. */
+/** Character sheets, immunities, Codex drafts and events for the Time Stream. Posts and card pictures go up without waiting. */
 export async function getQueue() {
-  const [characters, codex, immunities, totals] = await Promise.all([
+  const [characters, codex, immunities, events, totals] = await Promise.all([
     db.character.findMany({
       where: { moderationStatus: "PENDING" },
       // Boosters first, then whoever has waited longest. They are read sooner, never more kindly.
@@ -29,9 +30,11 @@ export async function getQueue() {
       select: { id: true, title: true, category: true, summary: true, imageUrl: true, sourceUrl: true, createdAt: true, importedBy: { select: { id: true, username: true } } },
     }),
     immunityQueue(),
+    eventQueue(PAGE),
     Promise.all([
       db.character.count({ where: { moderationStatus: "PENDING" } }),
       db.codexEntry.count({ where: { moderationStatus: "PENDING" } }),
+      db.timelineEvent.count({ where: { moderationStatus: "PENDING" } }),
     ]),
   ]);
   // Editing a sheet clears its comment, so what was asked for last time comes from the log.
@@ -42,7 +45,7 @@ export async function getQueue() {
     select: { targetId: true, comment: true },
   });
   const requests = new Map(asked.map((a) => [a.targetId, a.comment]));
-  return { characters: characters.map((c) => ({ ...c, lastRequest: requests.get(c.id) ?? null })), codex, immunities, totals: { characters: totals[0], codex: totals[1], immunities: immunities.length } };
+  return { characters: characters.map((c) => ({ ...c, lastRequest: requests.get(c.id) ?? null })), codex, immunities, events, totals: { characters: totals[0], codex: totals[1], immunities: immunities.length, events: totals[2] } };
 }
 export type Queue = Awaited<ReturnType<typeof getQueue>>;
 
@@ -50,7 +53,7 @@ export type Queue = Awaited<ReturnType<typeof getQueue>>;
 export async function getModerationLog(take = 60, where?: Prisma.ModerationActionWhereInput) {
   const actions = await db.moderationAction.findMany({ where, orderBy: { createdAt: "desc" }, take, include: { moderator: { select: { username: true } } } });
   const ids = (type: string) => actions.filter((a) => a.targetType === type).map((a) => a.targetId);
-  const [characters, posts, threads, codex, users, pictures, discord, boosters] = await Promise.all([
+  const [characters, posts, threads, codex, users, pictures, discord, boosters, events, eras, branches] = await Promise.all([
     db.character.findMany({ where: { id: { in: ids("CHARACTER") } }, select: { id: true, name: true, alias: true } }),
     db.post.findMany({ where: { id: { in: ids("POST") } }, select: { id: true, author: { select: { username: true } }, thread: { select: { id: true, title: true } } } }),
     db.thread.findMany({ where: { id: { in: ids("THREAD") } }, select: { id: true, title: true } }),
@@ -59,6 +62,9 @@ export async function getModerationLog(take = 60, where?: Prisma.ModerationActio
     db.cardPicture.findMany({ where: { id: { in: ids("CARD_PICTURE") } }, select: { id: true, character: { select: { id: true, name: true, alias: true } } } }),
     db.discordConfig.findMany({ where: { id: { in: ids("DISCORD_CONFIG") } }, select: { id: true, key: true } }),
     db.booster.findMany({ where: { id: { in: ids("BOOSTER") } }, select: { id: true, name: true } }),
+    db.timelineEvent.findMany({ where: { id: { in: ids("TIMELINE_EVENT") } }, select: { id: true, title: true } }),
+    db.timelineEra.findMany({ where: { id: { in: ids("TIMELINE_ERA") } }, select: { id: true, name: true, order: true } }),
+    db.timelineBranch.findMany({ where: { id: { in: ids("TIMELINE_BRANCH") } }, select: { id: true, name: true } }),
   ]);
   const targets = new Map<string, { title: string; href: string }>([
     ...characters.map((c) => [c.id, { title: c.alias || c.name, href: `/characters/${c.id}` }] as const),
@@ -67,12 +73,19 @@ export async function getModerationLog(take = 60, where?: Prisma.ModerationActio
     ...codex.map((c) => [c.id, { title: c.title, href: `/codex/${c.id}` }] as const),
     ...users.map((u) => [u.id, { title: u.username, href: `/u/${u.username}` }] as const),
     ...pictures.map((p) => [p.id, { title: `a card picture for ${p.character.alias || p.character.name}`, href: `/characters/${p.character.id}` }] as const),
+    ...events.map((e) => [e.id, { title: e.title, href: `/timeline#event-${e.id}` }] as const),
+    ...eras.map((e) => [e.id, { title: e.name, href: `/timeline#era-${e.order}` }] as const),
+    ...branches.map((b) => [b.id, { title: b.name, href: "/timeline" }] as const),
     ...boosters.map((b) => [b.id, { title: `${b.name} on Discord`, href: "/admin?tab=boosters" }] as const),
     ...discord.map((d) => {
       const [what, , slug] = d.key.split(":");
       return [d.id, slug ? { title: `${what} for ${slug}`, href: `/factions/${slug}` } : { title: d.key, href: "/admin?tab=discord" }] as const;
     }),
   ]);
-  return actions.map((a) => ({ id: a.id, action: a.action, targetType: a.targetType, comment: a.comment, createdAt: a.createdAt, moderator: a.moderator.username, target: targets.get(a.targetId) ?? null }));
+  return actions.map((a) => {
+    // An event that was deleted leaves its title in the comment.
+    const deleted = a.action === "TIMELINE_EVENT_DELETE" ? { title: a.comment ?? "an event", href: "/timeline" } : null;
+    return { id: a.id, action: a.action, targetType: a.targetType, comment: deleted ? null : a.comment, createdAt: a.createdAt, moderator: a.moderator.username, target: deleted ?? targets.get(a.targetId) ?? null };
+  });
 }
 export type LogEntry = Awaited<ReturnType<typeof getModerationLog>>[number];

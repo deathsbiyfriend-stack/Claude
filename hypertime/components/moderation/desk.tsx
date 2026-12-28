@@ -14,11 +14,12 @@ import { EmptyState } from "../page-header";
 import { TimeAgo } from "../time-ago";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../ui/tabs";
 import { useViewer } from "../viewer-context";
+import { EventReview } from "./event-review";
 import { ImmunityDesk } from "./immunity-desk";
 import { ReviewForm, type ReviewAction } from "./review-form";
 import { SheetReview } from "./sheet-review";
 
-type Kind = "CHARACTER" | "CODEX";
+type Kind = "CHARACTER" | "CODEX" | "TIMELINE_EVENT";
 type Item = { key: string; id: string; seen?: Date; title: string; by: string; ownerId: string | null; since: Date; image: string | null; /** The tier of whoever sent it in, which only decides how soon it is read. */ booster?: number; body: ReactNode };
 
 const DONE: Record<ReviewAction, string> = { APPROVE: "Approved", DENY: "Sent back" };
@@ -35,6 +36,18 @@ export function Desk({ queue, log, tab }: { queue: Queue; log: LogEntry[]; tab: 
     booster: c.user.boosterTier,
     image: c.portraitUrl,
     body: <SheetReview character={c} />,
+  }));
+  const events: Item[] = queue.events.map((e) => ({
+    key: `${e.id}:${+new Date(e.updatedAt)}`,
+    id: e.id,
+    seen: e.updatedAt,
+    title: e.title,
+    by: e.author.username,
+    ownerId: e.author.id,
+    since: e.updatedAt,
+    booster: e.author.boosterTier,
+    image: e.characters[0]?.portraitUrl ?? null,
+    body: <EventReview event={e} />,
   }));
   const codex: Item[] = queue.codex.map((e) => ({
     key: e.id,
@@ -60,6 +73,7 @@ export function Desk({ queue, log, tab }: { queue: Queue; log: LogEntry[]; tab: 
 
   const tabs = [
     { value: "characters", label: "Characters", count: queue.totals.characters },
+    { value: "timeline", label: "Time Stream", count: queue.totals.events },
     { value: "codex", label: "Codex", count: queue.totals.codex },
     { value: "immunity", label: "Immunity", count: queue.totals.immunities },
     { value: "log", label: "Log", count: 0 },
@@ -78,6 +92,9 @@ export function Desk({ queue, log, tab }: { queue: Queue; log: LogEntry[]; tab: 
       </TabsList>
       <TabsContent value="characters">
         <Triage kind="CHARACTER" items={characters} empty="No characters are waiting" />
+      </TabsContent>
+      <TabsContent value="timeline">
+        <Triage kind="TIMELINE_EVENT" items={events} empty="No events are waiting" />
       </TabsContent>
       <TabsContent value="codex">
         <Triage kind="CODEX" items={codex} empty="No drafts are waiting" />
@@ -195,6 +212,16 @@ const VERB: Record<string, string> = {
   CONFIRM_IMMUNITY: "confirmed an immunity for",
   DENY_IMMUNITY: "turned down an immunity for",
   END_IMMUNITY: "ended the immunity of",
+  TIMELINE_EVENT_CREATE: "added to the Time Stream",
+  TIMELINE_EVENT_APPROVE: "approved the event",
+  TIMELINE_EVENT_DENY: "sent back the event",
+  TIMELINE_EVENT_DELETE: "took this off the Time Stream:",
+  TIMELINE_FIXED_POINT_CREATE: "made a Fixed Point of",
+  TIMELINE_FIXED_POINT_EDIT: "changed the Fixed Point",
+  TIMELINE_ERA_EDIT: "changed the era",
+  TIMELINE_FLASHPOINT_CREATE: "added the Flashpoint",
+  TIMELINE_BRANCH_CREATE: "opened the branch",
+  TIMELINE_BRANCH_ARCHIVE: "archived the branch",
   DISCORD_CONFIG_SET: "chose the Discord",
 };
 

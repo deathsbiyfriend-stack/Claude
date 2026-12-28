@@ -10,6 +10,7 @@ import { DAMAGE, extraOf, immunityLine, powersOf, readMake, readStatuses, resist
 import type { Queue } from "../moderation-queue";
 import { siteUrl } from "../site-url";
 import { teamLine } from "../teams";
+import { FIXED_POINT_WORDS, fixedPointWarning, years, type StreamEra } from "../timeline/stream";
 import type { Wanted } from "../wanted";
 import { bar, clip, count, excerpt, plain, statBars, toDiscord } from "./text";
 
@@ -74,7 +75,7 @@ const LONG = 3200;
 const cutShort = (text: string) => (text.length > LONG ? "\n\n**This is cut short.** Read the rest on the website before you decide." : "");
 const waiting = (at: Date) => `<t:${Math.floor(at.getTime() / 1000)}:R>`;
 
-export const reviewButtons = (type: "CHARACTER" | "CODEX" | "IMMUNITY", id: string, seen: Date, href: string) =>
+export const reviewButtons = (type: "CHARACTER" | "CODEX" | "IMMUNITY" | "TIMELINE_EVENT", id: string, seen: Date, href: string) =>
   row(button(`rv:approve:${type}:${id}:${seen.getTime()}`, "Approve", ButtonStyle.Success), button(`rv:deny:${type}:${id}:${seen.getTime()}`, "Deny", ButtonStyle.Danger), link(href, "Open on the website"));
 
 /** Boosters are read sooner, so their cards say so. */
@@ -118,6 +119,35 @@ export function immunityReview(r: Queue["immunities"][number]) {
   if (now.length) e.addFields({ name: "On the sheet now", value: clip(now.join("\n"), 1024) });
   if (r.status === "GRANTED") e.addFields({ name: "Needs one more", value: `**${plain(r.grantedBy?.username ?? "Somebody who left")}** said yes. The second yes has to come from somebody else.` });
   return { embeds: [withPicture(e, r.character.portraitUrl)], components: [reviewButtons("IMMUNITY", r.id, r.createdAt, "/moderation?tab=immunity")] };
+}
+
+export function eventReview(e: Queue["events"][number]) {
+  const text = toDiscord(e.description, siteUrl());
+  const card = embed(plain(e.title), COLOR.blue)
+    .setURL(at(`/timeline#event-${e.id}`))
+    .setAuthor({ name: fromBooster(e.author.boosterTier, e.lastRequest ? "Event for the Time Stream, sent in again" : "Event for the Time Stream") })
+    .setDescription(`Sent in by **${plain(e.author.username)}** ${waiting(e.updatedAt)}.\n\n${clip(text, LONG)}${cutShort(text)}`)
+    .addFields({ name: `${plain(e.era.name)}, years ${years(e.era)}`, value: [e.before ? `after *${plain(e.before.title)}*` : "at the start of the era", `**${plain(e.title)}**${e.dateLabel ? `, ${plain(e.dateLabel)}` : ""}`, e.after ? `before *${plain(e.after.title)}*` : "with nothing after it yet"].join("\n") });
+  if (e.characters.length) card.addFields({ name: "Characters", value: clip(e.characters.map((c) => plain(c.name)).join(", "), 1024) });
+  if (e.causedBy) card.addFields({ name: "Caused by", value: `[${plain(e.causedBy.title)}](${at(`/timeline#event-${e.causedBy.id}`)})` });
+  if (e.thread) card.addFields({ name: "Told in", value: `[${plain(e.thread.title)}](${at(`/threads/${e.thread.id}`)})` });
+  if (e.fixedPoints.length) card.addFields({ name: "⚠️ Anomaly detected", value: clip(plain(fixedPointWarning(e.fixedPoints)), 1024) });
+  if (e.lastRequest) card.addFields({ name: "What was asked for last time", value: clip(plain(e.lastRequest), 700) });
+  return { embeds: [withPicture(card, e.characters[0]?.portraitUrl)], components: [reviewButtons("TIMELINE_EVENT", e.id, e.updatedAt, "/moderation?tab=timeline")] };
+}
+
+/** For the news channel: a Fixed Point is on the line. */
+export function fixedPointCard(e: { id: string; title: string; description: string; dateLabel: string | null; era: Pick<StreamEra, "name" | "startYear" | "endYear">; author: { username: string } }) {
+  return {
+    embeds: [
+      embed(`⭐ ${plain(e.title)}`, COLOR.gold)
+        .setURL(at(`/timeline#event-${e.id}`))
+        .setAuthor({ name: FIXED_POINT_WORDS })
+        .setDescription(excerpt(e.description, 600))
+        .setFooter({ text: [`${e.era.name}, years ${years(e.era)}`, e.dateLabel, `Written by ${e.author.username}`].filter(Boolean).join(" · ") }),
+    ],
+    components: [row(link(`/timeline#event-${e.id}`, "See it on the Time Stream"))],
+  };
 }
 
 // ---- Threads and fights
