@@ -9,6 +9,7 @@ import Link from "@/components/link";
 import { placeToSend, readPlace, ThreadPlace, type Place } from "@/components/timeline/thread-place";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useDraft, type DraftKind } from "@/components/use-draft";
 import { bySection } from "@/lib/board-sections";
@@ -50,6 +51,7 @@ export function ThreadForm({ speakers, boards, initialBoard, initialFaction }: {
   const { keeper, back } = draft;
   const { title, board, text, theme, speaker, faction, place } = draft.data;
   const [firstEvents, setFirstEvents] = useState<Record<string, string>>({});
+  const [share, setShare] = useState(false);
   const setPlace = useCallback((place: Place | null) => keeper.set({ place }), [keeper]);
   const inCharacter = getBoard(board)?.inCharacter ?? true;
   const elsewhere = boards.find((b) => !b.inCharacter)?.name;
@@ -85,7 +87,13 @@ export function ThreadForm({ speakers, boards, initialBoard, initialFaction }: {
           const event = made.event && "status" in made.event ? (made.event.status === "PENDING" ? " Its event is with the moderators." : " Its event is on the Time Stream.") : "";
           toast.success("Your thread is up", { description: `It earned you ${made.coins} coins.${event}` });
           if (made.event && "problem" in made.event) toast.error("It is not on the Time Stream yet", { description: made.event.problem });
-          router.push(`/threads/${made.id}`);
+          if (share && speaker) {
+            // The thread is where putting the phone away brings them.
+            try {
+              sessionStorage.setItem("hyper-phone-from", `/threads/${made.id}`);
+            } catch {}
+            router.push(`/phone/pulse/compose?thread=${made.id}`);
+          } else router.push(`/threads/${made.id}`);
           router.refresh();
         });
       }}
@@ -132,6 +140,15 @@ export function ThreadForm({ speakers, boards, initialBoard, initialFaction }: {
         <Input id="theme" value={theme} onChange={(e) => keeper.set({ theme: e.target.value })} placeholder="https://" aria-describedby="theme-note" />
       </Field>
       {inCharacter && <ThreadPlace value={place} onChange={setPlace} title={title} onFirst={setFirstEvents} />}
+      {speaker && (
+        <label className="flex cursor-pointer items-start gap-4 rounded-md bg-card p-4 sm:p-5">
+          <Switch checked={share} onCheckedChange={setShare} className="mt-0.5" />
+          <span>
+            <span className="block font-bold">Share it on Pulse (optional)</span>
+            <span className="block text-muted-foreground">Your phone opens once the thread is up, with the thread attached to a new post.</span>
+          </span>
+        </label>
+      )}
       <FormError>{error}</FormError>
       <Button type="submit" size="lg" disabled={pending || !title.trim() || !text.trim()}>
         {pending ? "Starting" : "Start the thread"}

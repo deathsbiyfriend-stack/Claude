@@ -448,7 +448,14 @@ const DID: Record<string, string> = {
   APPROVE: "approved", DENY: "sent back", PUT_BACK: "put back up", RELEASE_COMMENT: "showed the comment on", HIDE_COMMENT: "hid the comment on", LOCK: "locked", UNLOCK: "unlocked", PIN: "pinned", UNPIN: "unpinned",
   END_FIGHT: "called off the fight in", BAN: "banned", UNBAN: "lifted the ban on", RESET_LINK: "made a password link for", SET_STATS: "set the attributes of", UNRANK: "took the ranking place of", RANK: "gave a ranking place back to", REMOVE_BANNER: "removed the banner of", REMOVE_POST: "removed a post in", REMOVE_THREAD: "removed the thread", REJECT: "took back the approval of", REMOVE_WANTED: "took a wish off the wanted list for",
   TIMELINE_EVENT_CREATE: "added to the Time Stream", TIMELINE_EVENT_APPROVE: "approved the event", TIMELINE_EVENT_DENY: "sent back the event", TIMELINE_EVENT_DELETE: "took this off the Time Stream:", TIMELINE_FIXED_POINT_CREATE: "made a Fixed Point of", TIMELINE_FIXED_POINT_EDIT: "changed the Fixed Point", TIMELINE_ERA_EDIT: "changed the era", TIMELINE_FLASHPOINT_CREATE: "added the Flashpoint", TIMELINE_BRANCH_CREATE: "opened the branch", TIMELINE_BRANCH_ARCHIVE: "archived the branch",
+  PULSE_UP: "let onto Pulse", PULSE_DOWN: "took off Pulse", PULSE_BACK: "put back on Pulse", PHONE_VERIFY: "gave the tick on Pulse to", PHONE_UNVERIFY: "took the tick on Pulse from", PHONE_RESERVE: "kept back a handle:", PHONE_RELEASE: "freed up a handle:", PHONE_DESK: "added a news desk:", PHONE_DESK_EDIT: "changed the news desk", PHONE_DESK_CLOSE: "closed the news desk",
   DISCORD_CONFIG_SET: "chose the Discord", SWAP_WEAKNESS: "approved new weaknesses for", GRANT_IMMUNITY: "gave a first yes to an immunity for", CONFIRM_IMMUNITY: "confirmed an immunity for", DENY_IMMUNITY: "turned down an immunity for", END_IMMUNITY: "ended the immunity of", BOOSTER_ADJUST: "changed the booster perks of",
+};
+
+/** What came of a report from the phone, whatever it was about. */
+const reportWords = (action: string) => {
+  const end = /_REPORT_(WARN|BAN|REMOVE|DISMISS)$/.exec(action)?.[1];
+  return end && { WARN: "gave a warning over", BAN: "gave a ban over", REMOVE: "took down what was reported:", DISMISS: "dismissed a report about" }[end];
 };
 
 async function log() {
@@ -459,7 +466,7 @@ async function log() {
   await db.moderationAction.updateMany({ where: { id: { in: entries.map((e) => e.id) } }, data: { relayedAt: new Date() } });
   const lines = entries.map((e) => {
     const target = e.target ? `[${plain(clip(e.target.title, 100))}](${at(e.target.href)})` : "something since deleted";
-    return `<t:${Math.floor(e.createdAt.getTime() / 1000)}:t> **${plain(e.moderator)}** ${DID[e.action] ?? e.action.toLowerCase().replace(/_/g, " ")} ${target}${e.comment ? `\n> ${clip(plain(e.comment), 300)}` : ""}`;
+    return `<t:${Math.floor(e.createdAt.getTime() / 1000)}:t> **${plain(e.moderator)}** ${DID[e.action] ?? reportWords(e.action) ?? e.action.toLowerCase().replace(/_/g, " ")} ${target}${e.comment ? `\n> ${clip(plain(e.comment), 300)}` : ""}`;
   });
   for (let i = 0; i < lines.length; i += 6) await channel.send({ allowedMentions: SILENT, embeds: [new EmbedBuilder().setColor(COLOR.quiet).setDescription(stack(lines.slice(i, i + 6)))] });
 }
@@ -477,7 +484,7 @@ export async function logFault(where: string, error: unknown) {
 
 // ---- Players: direct messages and roles
 
-const MAIN = ["MODERATION", "COMBAT", "THREAD", "WANTED", "BOOSTER"];
+const MAIN = ["MODERATION", "COMBAT", "THREAD", "WANTED", "BOOSTER", "PHONE"];
 
 async function messages() {
   const links = await db.discordLink.findMany({ where: { alerts: { not: "OFF" }, user: { bans: { none: activeBan() } } }, include: { user: { select: { sessionVersion: true } } } });
@@ -492,7 +499,7 @@ async function messages() {
     const card: MessageCreateOptions = {
       content: (voice.dm[n.type] ?? voice.dm.QUEUE)(),
       embeds: [embed(plain(n.title), n.type === "COMBAT" ? COLOR.red : COLOR.gold).setDescription(n.body ? clip(plain(n.body), 3000) : null)],
-      components: n.href ? [row(link(n.href, "Open the forum"))] : [],
+      components: n.href ? [row(link(n.href, n.type === "PHONE" ? "Open your phone" : "Open the forum"))] : [],
     };
     await dm(to.discordId, card);
   }

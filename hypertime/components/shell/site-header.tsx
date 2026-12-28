@@ -1,6 +1,7 @@
 import Link from "@/components/link";
 import { db } from "@/lib/db";
 import { pendingCounts } from "@/lib/moderation";
+import { unreadForUser } from "@/lib/phone/accounts";
 import { isMod } from "@/lib/roles";
 import { SITE } from "@/lib/site";
 import { getViewer } from "@/lib/viewer";
@@ -9,11 +10,13 @@ import { Button } from "../ui/button";
 import { CoinBalance, MobileNav, MusicButton, UserMenu } from "./header-tools";
 import { NavLinks } from "./nav-links";
 import { NotificationsMenu } from "./notifications-menu";
+import { PhoneButton } from "./phone-button";
 
 export async function SiteHeader() {
   const viewer = await getViewer();
-  const [unread, pending] = await Promise.all([
+  const [unread, onPhone, pending] = await Promise.all([
     viewer ? db.notification.count({ where: { userId: viewer.id, readAt: null } }) : 0,
+    viewer ? unreadForUser(viewer.id) : 0,
     isMod(viewer) ? pendingCounts().then((c) => c.total) : 0,
   ]);
 
@@ -33,6 +36,7 @@ export async function SiteHeader() {
           </span>
           {viewer ? (
             <>
+              <PhoneButton initialUnread={onPhone} />
               <NotificationsMenu initialUnread={unread} />
               <UserMenu pending={pending} />
             </>

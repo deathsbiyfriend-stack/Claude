@@ -66,7 +66,20 @@ export async function getModerationLog(take = 60, where?: Prisma.ModerationActio
     db.timelineEra.findMany({ where: { id: { in: ids("TIMELINE_ERA") } }, select: { id: true, name: true, order: true } }),
     db.timelineBranch.findMany({ where: { id: { in: ids("TIMELINE_BRANCH") } }, select: { id: true, name: true } }),
   ]);
+  const byWhom = { select: { handle: true } } as const;
+  const [posted, commented, statuses, reports, phones] = await Promise.all([
+    db.pulsePost.findMany({ where: { id: { in: ids("PULSE_POST") } }, select: { id: true, author: byWhom } }),
+    db.pulseComment.findMany({ where: { id: { in: ids("PULSE_COMMENT") } }, select: { id: true, postId: true, author: byWhom } }),
+    db.pulseStatus.findMany({ where: { id: { in: ids("PULSE_STATUS") } }, select: { id: true, account: byWhom } }),
+    db.phoneReport.findMany({ where: { id: { in: ids("PHONE_REPORT") } }, select: { id: true, kind: true, reported: { select: { username: true } } } }),
+    db.phoneAccount.findMany({ where: { id: { in: ids("PHONE_ACCOUNT") } }, select: { id: true, handle: true } }),
+  ]);
   const targets = new Map<string, { title: string; href: string }>([
+    ...posted.map((p) => [p.id, { title: `a post by @${p.author.handle}`, href: `/phone/pulse/${p.id}` }] as const),
+    ...commented.map((c) => [c.id, { title: `a comment by @${c.author.handle}`, href: `/phone/pulse/${c.postId}` }] as const),
+    ...statuses.map((s) => [s.id, { title: `a status by @${s.account.handle}`, href: `/phone/pulse/${s.account.handle}` }] as const),
+    ...reports.map((r) => [r.id, { title: `${{ DM_REPORT: "a message", GROUP_REPORT: "a group", WALLPAPER_REPORT: "a wallpaper", PULSE_REPORT: "a Pulse post" }[r.kind]}${r.reported ? ` of ${r.reported.username}` : ""}`, href: r.reported ? `/u/${r.reported.username}` : "/moderation?tab=phone" }] as const),
+    ...phones.map((p) => [p.id, { title: `@${p.handle}`, href: `/phone/pulse/${p.handle}` }] as const),
     ...characters.map((c) => [c.id, { title: c.alias || c.name, href: `/characters/${c.id}` }] as const),
     ...posts.map((p) => [p.id, { title: `${p.author.username} in “${p.thread.title}”`, href: `/threads/${p.thread.id}#post-${p.id}` }] as const),
     ...threads.map((t) => [t.id, { title: t.title, href: `/threads/${t.id}` }] as const),
@@ -84,7 +97,7 @@ export async function getModerationLog(take = 60, where?: Prisma.ModerationActio
   ]);
   return actions.map((a) => {
     // An event that was deleted leaves its title in the comment.
-    const deleted = a.action === "TIMELINE_EVENT_DELETE" ? { title: a.comment ?? "an event", href: "/timeline" } : null;
+    const deleted = a.action === "TIMELINE_EVENT_DELETE" ? { title: a.comment ?? "an event", href: "/timeline" } : a.action === "PHONE_RESERVE" || a.action === "PHONE_RELEASE" ? { title: a.comment ?? "a handle", href: "/admin?tab=phone" } : null;
     return { id: a.id, action: a.action, targetType: a.targetType, comment: deleted ? null : a.comment, createdAt: a.createdAt, moderator: a.moderator.username, target: deleted ?? targets.get(a.targetId) ?? null };
   });
 }

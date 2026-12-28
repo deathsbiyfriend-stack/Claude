@@ -14,6 +14,7 @@ import { GRACE_DAYS, tierInfo, WELCOME_COINS } from "@/lib/boosters/perks";
 import { readSwitches } from "@/lib/boosters/state";
 import { DRAFT_DAYS } from "@/lib/draft-sync";
 import { FONTS, PAID_FONTS } from "@/lib/fonts";
+import { GROUP, LIMITS } from "@/lib/phone/words";
 import { RULES } from "@/lib/rules";
 import { unlocksAt } from "@/lib/unlocks";
 import { attributeCeiling } from "@/lib/stats";
@@ -38,6 +39,7 @@ const CONTENTS = [
   ["fights", "Fights"],
   ["posting", "Posting"],
   ["timeline", "The Time Stream"],
+  ["phone", "The phone"],
   ["coins", "Coins"],
   ["boosting", "Boosting"],
 ];
@@ -329,6 +331,36 @@ export default async function RulesPage() {
               <li>The last era is Now, the present that threads are written in. That one never changes.</li>
             </ul>
             <p>It is all story. An event never changes anybody’s attributes, cards, claims or fights.</p>
+          </Section>
+
+          <Section id="phone" title="The phone">
+            <p>
+              Every approved character carries a phone, and the button at the top of the forum opens yours. It is part of the story: the characters post and write to each other there, not their players. If you play more than one, switch between them at the top of the home screen. Each has their own handle, followers and messages.
+            </p>
+            <ul className="list-disc space-y-1.5 pl-6">
+              <li>
+                <strong>Pulse</strong> is where everybody posts. A post can hold {LIMITS.post} characters, up to {LIMITS.images} pictures, a poll, and a thread or an event from the Time Stream. It goes up straight away. Moderators can take down what should not be there, and the comment says why.
+              </li>
+              <li>
+                <strong>Statuses</strong> are gone after 24 hours. Posts and statuses can be for everybody or only for friends, who are people that follow each other.
+              </li>
+              <li>
+                <strong>Messages</strong> are between two characters, or in a group of up to {GROUP.max}. You can correct what you wrote for as long as you like, and it says so. Taking a message back leaves a note that there was one.
+              </li>
+              <li>Turning a chat with two into a group lets the new people read what was said before. The phone warns you first.</li>
+              <li>The three news desks are run by the staff, and report on new stories, fights and Fixed Points by themselves.</li>
+              <li>
+                <strong>Your phone, your look.</strong> Choose a handle, a wallpaper and a colour in its settings, or get a different phone from the{" "}
+                <Link className="inline-link" href="/shop#phones">
+                  shop
+                </Link>
+                .
+              </li>
+            </ul>
+            <p>
+              The rules of the forum hold on the phone as well, in private messages too. If something is wrong, hold or right-click a message and report it, or use the three dots on a post. Moderators cannot open anybody’s messages. They only see the ones in a report, exactly as they were when it was sent in. You can also block a player, and then none of your characters see or hear from theirs.
+            </p>
+            <p>When a character is dropped, their phone goes dark and their handle is free again. Nothing on a phone changes attributes, cards, claims or fights, and it does not earn coins.</p>
           </Section>
 
           <Section id="coins" title="Coins">

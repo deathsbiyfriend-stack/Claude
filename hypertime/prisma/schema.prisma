@@ -28,6 +28,7 @@ enum CosmeticType {
   SCENE
   CARD
   FONT
+  PHONE
 }
 
 enum ItemType {
@@ -40,7 +41,7 @@ enum ItemType {
   RESISTANCE
 }
 
-/// Someone from DC, or the player's own creation. Each has its own limit: see RULES.canonFree and canonMax.
+// Someone from DC, or the player's own creation. Each has its own limit: see RULES.canonFree and canonMax.
 enum CharacterKind {
   CANON
   ORIGINAL
@@ -109,6 +110,8 @@ model User {
   boosterGiftUntil DateTime?
   // How many of their coins came with a boost. Those buy anything that does not make a character stronger.
   boostCoins       Int       @default(0)
+  // Whose phone they are holding. Empty until they first open it.
+  activePhoneId    String?   @db.Uuid
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt
 
@@ -133,11 +136,19 @@ model User {
   stipends           BoosterStipend[]
   timelineEvents     TimelineEvent[]
   timelineBranches   TimelineBranch[]
+  activePhone        PhoneAccount?      @relation("activePhone", fields: [activePhoneId], references: [id], onDelete: SetNull)
+  pulseWritten       PulsePost[]
+  phoneBlocks        PhoneBlock[]       @relation("blocks")
+  phoneBlockedBy     PhoneBlock[]       @relation("blockedBy")
+  phoneReports       PhoneReport[]      @relation("reported")
+  phoneReportsMade   PhoneReport[]      @relation("reporter")
+  phoneReportsClosed PhoneReport[]      @relation("closedReports")
 
+  @@index([activePhoneId])
   @@map("users")
 }
 
-/// Kept after they end, so moderators can see a player's history.
+// Kept after they end, so moderators can see a player's history.
 model Ban {
   id        String    @id @default(uuid(7)) @db.Uuid
   userId    String    @db.Uuid
@@ -160,7 +171,7 @@ enum TokenKind {
   CONFIRM
 }
 
-/// One-time links. Only a hash is stored, so reading the database is not enough to use one.
+// One-time links. Only a hash is stored, so reading the database is not enough to use one.
 model AccountToken {
   id        String    @id @default(uuid(7)) @db.Uuid
   userId    String    @db.Uuid
@@ -222,6 +233,7 @@ model Character {
   looks       CardLook[]
   pictures    CardPicture[]
   threadLooks ThreadLook[]
+  phone       PhoneAccount?
   purchases   Purchase[]
 
   @@index([userId])
@@ -287,8 +299,8 @@ model CharacterCosmetic {
   @@map("character_cosmetics")
 }
 
-/// One way a character's card can look. `use` says where it shows by itself: MAIN everywhere, FIGHT while they
-/// are in a fight, or nowhere until their player picks it for a thread. The design is described in lib/cards/design.ts.
+// One way a character's card can look. `use` says where it shows by itself: MAIN everywhere, FIGHT while they
+// are in a fight, or nowhere until their player picks it for a thread. The design is described in lib/cards/design.ts.
 model CardLook {
   id          String   @id @default(uuid(7)) @db.Uuid
   characterId String   @db.Uuid
@@ -307,7 +319,7 @@ model CardLook {
   @@map("card_looks")
 }
 
-/// A picture a player uploaded for their character's card. Only they and the moderators see it until it is approved.
+// A picture a player uploaded for their character's card. Only they and the moderators see it until it is approved.
 model CardPicture {
   id               String           @id @default(uuid(7)) @db.Uuid
   characterId      String           @db.Uuid
@@ -329,7 +341,7 @@ model CardPicture {
   @@map("card_pictures")
 }
 
-/// The look a player picked for one of their characters in one thread.
+// The look a player picked for one of their characters in one thread.
 model ThreadLook {
   threadId    String @db.Uuid
   characterId String @db.Uuid
@@ -360,7 +372,7 @@ model Faction {
   @@map("factions")
 }
 
-/// Writing somebody has not sent yet, so that it is there on their other devices too. Nobody else can see it: see lib/drafts.ts.
+// Writing somebody has not sent yet, so that it is there on their other devices too. Nobody else can see it: see lib/drafts.ts.
 model Draft {
   userId  String   @db.Uuid
   // What it is for: "new-thread", or "thread:", "fight:" or "edit:" and an id.
@@ -376,7 +388,7 @@ model Draft {
   @@map("drafts")
 }
 
-/// A place to post. Threads point here by slug, so a board can be renamed without touching them.
+// A place to post. Threads point here by slug, so a board can be renamed without touching them.
 model Board {
   id          String   @id @default(uuid(7)) @db.Uuid
   slug        String   @unique
@@ -428,6 +440,7 @@ model Thread {
   faction    Faction?     @relation(fields: [factionId], references: [id], onDelete: SetNull)
   posts      Post[]
   encounters Encounter[]
+  pulse      PulsePost[]
   looks      ThreadLook[]
 
   @@index([authorId])
@@ -640,7 +653,7 @@ model Inventory {
   @@map("inventory")
 }
 
-/// One thing bought with coins, and what came back if it was returned. The rules are in lib/refunds.ts.
+// One thing bought with coins, and what came back if it was returned. The rules are in lib/refunds.ts.
 model Purchase {
   id          String    @id @default(uuid(7)) @db.Uuid
   userId      String    @db.Uuid
@@ -725,7 +738,7 @@ enum TimelineEventType {
   RUN_EVENT
 }
 
-/// A stretch of the shared past. The years are names for it, and nothing is ever worked out from them.
+// A stretch of the shared past. The years are names for it, and nothing is ever worked out from them.
 model TimelineEra {
   id          String  @id @default(uuid(7)) @db.Uuid
   name        String
@@ -742,7 +755,7 @@ model TimelineEra {
   @@map("timeline_eras")
 }
 
-/// Something that happened, written by a player. Only a record: it changes nothing about a character, a fight or a team.
+// Something that happened, written by a player. Only a record: it changes nothing about a character, a fight or a team.
 model TimelineEvent {
   id               String            @id @default(uuid(7)) @db.Uuid
   eraId            String            @db.Uuid
@@ -774,6 +787,7 @@ model TimelineEvent {
   author        User            @relation(fields: [authorId], references: [id], onDelete: Cascade)
   causedBy      TimelineEvent?  @relation("EventCausality", fields: [causedByEventId], references: [id], onDelete: SetNull)
   effects       TimelineEvent[] @relation("EventCausality")
+  pulse         PulsePost[]
   spawnedBranch TimelineBranch? @relation("FlashpointBranch")
 
   @@index([eraId, sortOrder])
@@ -784,7 +798,7 @@ model TimelineEvent {
   @@map("timeline_events")
 }
 
-/// A second course of history. Asleep until an admin turns FEATURE_TIMELINE_BRANCHES on. Archived, never deleted.
+// A second course of history. Asleep until an admin turns FEATURE_TIMELINE_BRANCHES on. Archived, never deleted.
 model TimelineBranch {
   id             String   @id @default(uuid(7)) @db.Uuid
   name           String
@@ -824,7 +838,7 @@ model Notification {
   @@map("notifications")
 }
 
-/// Portraits and avatars, when UPLOAD_DIR is not set. One database is then the only thing to host and back up.
+// Portraits and avatars, when UPLOAD_DIR is not set. One database is then the only thing to host and back up.
 model Upload {
   name      String   @id
   data      Bytes
@@ -833,7 +847,7 @@ model Upload {
   @@map("uploads")
 }
 
-/// One Discord account for one forum account. What the player may do from Discord is decided by the forum account.
+// One Discord account for one forum account. What the player may do from Discord is decided by the forum account.
 // Somebody a player hopes another player will take on. Gone once they are claimed, or after two months.
 model WantedCharacter {
   id        String   @id @default(uuid(7)) @db.Uuid
@@ -868,8 +882,8 @@ model DiscordLink {
   @@map("discord_links")
 }
 
-/// Everybody who boosts the Discord server, connected to the forum or not. Discord only says who and since when,
-/// so the number of boosts is Skeets' own count: see lib/boosters/count.ts.
+// Everybody who boosts the Discord server, connected to the forum or not. Discord only says who and since when,
+// so the number of boosts is Skeets' own count: see lib/boosters/count.ts.
 model Booster {
   id        String    @id @default(uuid(7)) @db.Uuid
   discordId String    @unique
@@ -884,7 +898,7 @@ model Booster {
   @@map("boosters")
 }
 
-/// What a booster was paid for one month. One row for each month, however often it is looked at.
+// What a booster was paid for one month. One row for each month, however often it is looked at.
 model BoosterStipend {
   id        String   @id @default(uuid(7)) @db.Uuid
   userId    String   @db.Uuid
@@ -902,7 +916,7 @@ model BoosterStipend {
   @@map("booster_stipends")
 }
 
-/// Codes from /link. Only a hash is stored, and each Discord account has one at a time.
+// Codes from /link. Only a hash is stored, and each Discord account has one at a time.
 model DiscordCode {
   discordId String   @id
   codeHash  String   @unique
@@ -912,7 +926,7 @@ model DiscordCode {
   @@map("discord_codes")
 }
 
-/// Messages Skeets has posted, by what each is about, so it can update them and never posts one twice.
+// Messages Skeets has posted, by what each is about, so it can update them and never posts one twice.
 model DiscordPost {
   key       String   @id
   channelId String?
@@ -927,7 +941,7 @@ model DiscordPost {
   @@map("discord_posts")
 }
 
-/// Which role, channel or message on Discord is which, so that renaming one there changes nothing here. See lib/skeets/teams.ts.
+// Which role, channel or message on Discord is which, so that renaming one there changes nothing here. See lib/skeets/teams.ts.
 model DiscordConfig {
   id            String   @id @default(uuid(7)) @db.Uuid
   guildId       String
@@ -942,10 +956,423 @@ model DiscordConfig {
   @@map("discord_configs")
 }
 
-/// Skeets' own settings: which server, which channels, saved wiki links.
+// Skeets' own settings: which server, which channels, saved wiki links.
 model DiscordState {
   key   String @id
   value Json
 
   @@map("discord_state")
+}
+
+// The phone: lib/phone and components/phone. It is something characters use inside the story, and only ever links to the rest.
+
+// One for every character who is in play, and one for each news desk, which belongs to no character.
+model PhoneAccount {
+  id               String    @id @default(uuid(7)) @db.Uuid
+  characterId      String?   @unique @db.Uuid
+  handle           String
+  // The same handle while the phone is in service, and empty once it is not, so that somebody else can have it.
+  handleNorm       String?   @unique
+  displayName      String
+  bio              String?
+  // Only for a news desk. A character always shows their portrait.
+  avatarUrl        String?
+  isVerified       Boolean   @default(false)
+  isPrivate        Boolean   @default(false)
+  handleChanged    Boolean   @default(false)
+  skinKey          String?
+  wallpaperImageId String?   @unique @db.Uuid
+  accentColor      String?
+  settings         Json      @default("{}")
+  closedAt         DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  character     Character?                 @relation(fields: [characterId], references: [id], onDelete: Cascade)
+  wallpaper     PulseImage?                @relation("wallpaper", fields: [wallpaperImageId], references: [id], onDelete: SetNull)
+  heldBy        User[]                     @relation("activePhone")
+  images        PulseImage[]               @relation("owner")
+  posts         PulsePost[]
+  comments      PulseComment[]
+  likes         PulseLike[]
+  statuses      PulseStatus[]
+  statusViews   PulseStatusView[]
+  followers     PulseFollow[]              @relation("FollowTarget")
+  following     PulseFollow[]              @relation("FollowSource")
+  pollVotes     PulsePollVote[]
+  dmThreads     PhoneDMThreadParticipant[]
+  dmMessages    PhoneMessage[]
+  reactions     PhoneMessageReaction[]
+  notifications PhoneNotification[]        @relation("notified")
+  caused        PhoneNotification[]        @relation("actor")
+
+  @@map("phone_accounts")
+}
+
+// Handles nobody can take for a character. Staff can give them to a news desk.
+model ReservedHandle {
+  handleNorm  String   @id
+  reservedFor String?
+  createdAt   DateTime @default(now())
+
+  @@map("reserved_handles")
+}
+
+// Blocking is between players, so that changing character does not get around it.
+model PhoneBlock {
+  userId    String   @db.Uuid
+  blockedId String   @db.Uuid
+  createdAt DateTime @default(now())
+
+  user    User @relation("blocks", fields: [userId], references: [id], onDelete: Cascade)
+  blocked User @relation("blockedBy", fields: [blockedId], references: [id], onDelete: Cascade)
+
+  @@id([userId, blockedId])
+  @@index([blockedId])
+  @@map("phone_blocks")
+}
+
+enum PulsePostVisibility {
+  PUBLIC
+  FRIENDS
+}
+
+model PulseFollow {
+  followerId  String   @db.Uuid
+  followingId String   @db.Uuid
+  createdAt   DateTime @default(now())
+
+  follower  PhoneAccount @relation("FollowSource", fields: [followerId], references: [id], onDelete: Cascade)
+  following PhoneAccount @relation("FollowTarget", fields: [followingId], references: [id], onDelete: Cascade)
+
+  @@id([followerId, followingId])
+  @@index([followingId])
+  @@map("pulse_follows")
+}
+
+model PulsePost {
+  id               String              @id @default(uuid(7)) @db.Uuid
+  authorId         String              @db.Uuid
+  // The person behind it. Empty for a headline that wrote itself.
+  writtenById      String?             @db.Uuid
+  content          String              @db.Text
+  visibility       PulsePostVisibility @default(PUBLIC)
+  tags             String[]            @default([])
+  threadId         String?             @db.Uuid
+  timelineEventId  String?             @db.Uuid
+  // What a headline is about, so that nothing is reported twice.
+  newsKey          String?             @unique
+  moderationStatus ModerationStatus    @default(APPROVED)
+  modComment       String?
+  createdAt        DateTime            @default(now())
+  updatedAt        DateTime            @updatedAt
+
+  author        PhoneAccount   @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  writtenBy     User?          @relation(fields: [writtenById], references: [id], onDelete: SetNull)
+  thread        Thread?        @relation(fields: [threadId], references: [id], onDelete: SetNull)
+  timelineEvent TimelineEvent? @relation(fields: [timelineEventId], references: [id], onDelete: SetNull)
+  images        PulseImage[]
+  comments      PulseComment[]
+  likes         PulseLike[]
+  poll          PulsePoll?
+
+  @@index([authorId, createdAt])
+  @@index([moderationStatus, createdAt])
+  @@index([threadId])
+  @@index([timelineEventId])
+  @@index([writtenById])
+  @@index([tags], type: Gin)
+  @@map("pulse_posts")
+}
+
+// Every picture on the phone. One belongs to whoever uploaded it, and to at most one thing they put it in.
+model PulseImage {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  accountId String   @db.Uuid
+  slot      String // PHOTO | PHONE_WALLPAPER
+  file      String
+  width     Int
+  height    Int
+  focalX    Float    @default(0.5)
+  focalY    Float    @default(0.5)
+  blur      String
+  alt       String   @default("")
+  place     Int      @default(0)
+  postId    String?  @db.Uuid
+  commentId String?  @unique @db.Uuid
+  statusId  String?  @unique @db.Uuid
+  messageId String?  @unique @db.Uuid
+  threadId  String?  @unique @db.Uuid
+  createdAt DateTime @default(now())
+
+  account     PhoneAccount   @relation("owner", fields: [accountId], references: [id], onDelete: Cascade)
+  wallpaperOf PhoneAccount?  @relation("wallpaper")
+  post        PulsePost?     @relation(fields: [postId], references: [id], onDelete: Cascade)
+  comment     PulseComment?  @relation(fields: [commentId], references: [id], onDelete: Cascade)
+  status      PulseStatus?   @relation(fields: [statusId], references: [id], onDelete: Cascade)
+  message     PhoneMessage?  @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  // A group's picture.
+  thread      PhoneDMThread? @relation(fields: [threadId], references: [id], onDelete: Cascade)
+
+  @@index([accountId, createdAt])
+  @@index([postId])
+  @@map("pulse_images")
+}
+
+model PulseComment {
+  id               String           @id @default(uuid(7)) @db.Uuid
+  postId           String           @db.Uuid
+  authorId         String           @db.Uuid
+  content          String           @db.Text
+  moderationStatus ModerationStatus @default(APPROVED)
+  modComment       String?
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+
+  post   PulsePost    @relation(fields: [postId], references: [id], onDelete: Cascade)
+  author PhoneAccount @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  image  PulseImage?
+
+  @@index([postId, createdAt])
+  @@index([authorId, createdAt])
+  @@index([moderationStatus, createdAt])
+  @@map("pulse_comments")
+}
+
+model PulseLike {
+  postId    String   @db.Uuid
+  accountId String   @db.Uuid
+  createdAt DateTime @default(now())
+
+  post    PulsePost    @relation(fields: [postId], references: [id], onDelete: Cascade)
+  account PhoneAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@id([postId, accountId])
+  @@index([accountId, createdAt])
+  @@map("pulse_likes")
+}
+
+// Open until `expiresAt`. Nothing has to close it.
+model PulsePoll {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  postId    String   @unique @db.Uuid
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  post    PulsePost         @relation(fields: [postId], references: [id], onDelete: Cascade)
+  options PulsePollOption[]
+  votes   PulsePollVote[]
+
+  @@map("pulse_polls")
+}
+
+model PulsePollOption {
+  id        String @id @default(uuid(7)) @db.Uuid
+  pollId    String @db.Uuid
+  label     String
+  order     Int
+  voteCount Int    @default(0)
+
+  poll  PulsePoll       @relation(fields: [pollId], references: [id], onDelete: Cascade)
+  votes PulsePollVote[]
+
+  @@index([pollId, order])
+  @@map("pulse_poll_options")
+}
+
+model PulsePollVote {
+  pollId    String   @db.Uuid
+  accountId String   @db.Uuid
+  optionId  String   @db.Uuid
+  createdAt DateTime @default(now())
+
+  poll    PulsePoll       @relation(fields: [pollId], references: [id], onDelete: Cascade)
+  option  PulsePollOption @relation(fields: [optionId], references: [id], onDelete: Cascade)
+  account PhoneAccount    @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@id([pollId, accountId])
+  @@index([optionId])
+  @@index([accountId])
+  @@map("pulse_poll_votes")
+}
+
+// Gone from the phone a day after it was posted. The row stays for a while, in case somebody reported it.
+model PulseStatus {
+  id               String              @id @default(uuid(7)) @db.Uuid
+  accountId        String              @db.Uuid
+  content          String              @db.Text
+  visibility       PulsePostVisibility @default(PUBLIC)
+  moderationStatus ModerationStatus    @default(APPROVED)
+  modComment       String?
+  createdAt        DateTime            @default(now())
+  updatedAt        DateTime            @updatedAt
+  expiresAt        DateTime
+
+  account PhoneAccount      @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  image   PulseImage?
+  views   PulseStatusView[]
+
+  @@index([accountId, expiresAt])
+  @@index([moderationStatus, createdAt])
+  @@map("pulse_statuses")
+}
+
+// One for each account that looked, so that looking twice does not count twice.
+model PulseStatusView {
+  statusId  String   @db.Uuid
+  accountId String   @db.Uuid
+  liked     Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  status  PulseStatus  @relation(fields: [statusId], references: [id], onDelete: Cascade)
+  account PhoneAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@id([statusId, accountId])
+  @@index([accountId])
+  @@map("pulse_status_views")
+}
+
+enum DMThreadKind {
+  DIRECT
+  GROUP
+}
+
+enum PhoneMessageType {
+  TEXT
+  SYSTEM
+}
+
+model PhoneDMThread {
+  id            String       @id @default(uuid(7)) @db.Uuid
+  kind          DMThreadKind @default(DIRECT)
+  // The two accounts of a direct chat, so that there is never more than one between the same two.
+  pair          String?      @unique
+  name          String?
+  createdById   String?      @db.Uuid
+  archivedAt    DateTime?
+  lastMessageAt DateTime     @default(now())
+  createdAt     DateTime     @default(now())
+
+  participants PhoneDMThreadParticipant[]
+  messages     PhoneMessage[]
+  picture      PulseImage?
+
+  @@index([lastMessageAt])
+  @@map("phone_dm_threads")
+}
+
+model PhoneDMThreadParticipant {
+  id         String    @id @default(uuid(7)) @db.Uuid
+  threadId   String    @db.Uuid
+  accountId  String    @db.Uuid
+  role       String    @default("MEMBER") // OWNER | MEMBER
+  muted      Boolean   @default(false)
+  joinedAt   DateTime  @default(now())
+  lastReadAt DateTime?
+  leftAt     DateTime?
+
+  thread  PhoneDMThread @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  account PhoneAccount  @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@unique([threadId, accountId])
+  @@index([accountId, leftAt])
+  @@map("phone_dm_participants")
+}
+
+model PhoneMessage {
+  id          String           @id @default(uuid(7)) @db.Uuid
+  threadId    String           @db.Uuid
+  senderId    String           @db.Uuid
+  type        PhoneMessageType @default(TEXT)
+  content     String           @db.Text
+  systemEvent Json?
+  editedAt    DateTime?
+  editCount   Int              @default(0)
+  // The words and the picture stay in the database, for a report. Nobody in the chat sees them again.
+  deletedAt   DateTime?
+  createdAt   DateTime         @default(now())
+
+  thread    PhoneDMThread          @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  sender    PhoneAccount           @relation(fields: [senderId], references: [id], onDelete: Cascade)
+  image     PulseImage?
+  edits     PhoneMessageEdit[]
+  reactions PhoneMessageReaction[]
+
+  @@index([threadId, createdAt])
+  @@index([senderId])
+  @@map("phone_messages")
+}
+
+model PhoneMessageReaction {
+  messageId String   @db.Uuid
+  accountId String   @db.Uuid
+  emoji     String
+  createdAt DateTime @default(now())
+
+  message PhoneMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  account PhoneAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@id([messageId, accountId])
+  @@index([accountId])
+  @@map("phone_message_reactions")
+}
+
+// What a message said before each change.
+model PhoneMessageEdit {
+  id              String   @id @default(uuid(7)) @db.Uuid
+  messageId       String   @db.Uuid
+  previousContent String   @db.Text
+  editedAt        DateTime @default(now())
+
+  message PhoneMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
+
+  @@index([messageId, editedAt])
+  @@map("phone_message_edits")
+}
+
+model PhoneNotification {
+  id        String    @id @default(uuid(7)) @db.Uuid
+  accountId String    @db.Uuid
+  actorId   String?   @db.Uuid
+  type      String // LIKE | COMMENT | FOLLOW | DM | STATUS_LIKE | POST_APPROVED | POST_DENIED | MENTION
+  payload   Json      @default("{}")
+  // The post, status or chat it is about, for finding it again.
+  aboutId   String?   @db.Uuid
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  account PhoneAccount  @relation("notified", fields: [accountId], references: [id], onDelete: Cascade)
+  actor   PhoneAccount? @relation("actor", fields: [actorId], references: [id], onDelete: Cascade)
+
+  @@index([accountId, readAt, createdAt])
+  @@index([actorId])
+  @@index([aboutId])
+  @@map("phone_notifications")
+}
+
+// What somebody sent to the moderators. The snapshot is what it said at that moment, and nothing changes it afterwards.
+model PhoneReport {
+  id             String    @id @default(uuid(7)) @db.Uuid
+  kind           String // DM_REPORT | GROUP_REPORT | WALLPAPER_REPORT | PULSE_REPORT
+  // The message, group, account or post it is about.
+  aboutId        String    @db.Uuid
+  reporterId     String?   @db.Uuid
+  reportedUserId String?   @db.Uuid
+  reason         String    @db.Text
+  snapshot       Json
+  createdAt      DateTime  @default(now())
+  closedAt       DateTime?
+  closedById     String?   @db.Uuid
+  outcome        String? // WARN | BAN | REMOVE | DISMISS
+
+  reporter User? @relation("reporter", fields: [reporterId], references: [id], onDelete: SetNull)
+  reported User? @relation("reported", fields: [reportedUserId], references: [id], onDelete: SetNull)
+  closedBy User? @relation("closedReports", fields: [closedById], references: [id], onDelete: SetNull)
+
+  @@index([closedAt, createdAt])
+  @@index([aboutId])
+  @@index([reporterId])
+  @@index([reportedUserId])
+  @@index([closedById])
+  @@map("phone_reports")
 }

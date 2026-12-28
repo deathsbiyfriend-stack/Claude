@@ -11,7 +11,7 @@ import { count, plain } from "../text";
 import { voice } from "../voice";
 
 const ALERT_TEXT: Record<Alerts, string> = {
-  MAIN: "I will message you about reviews, fights, your own threads, your wanted list and your boost.",
+  MAIN: "I will message you about reviews, fights, your own threads, new messages on your phone, your wanted list and your boost.",
   ALL: "I will message you about everything, replies and coins included.",
   OFF: "I will not message you at all. Silence noted.",
 };
@@ -23,6 +23,7 @@ const COMMANDS: [string, string][] = [
   ["Writing", "`/forum post`, `/forum reply`, `/forum search`\nHold or right-click your own message, then Apps, to send it to the forum\n`/bump` revives a quiet thread"],
   ["Fights and dice", "`/combat show` plays your turn\n`/combat start` challenges someone\n`/combat log` replays a fight\n`/immunity list` says who is immune to what\n`/roll 2d6+3`, `/roll strength`"],
   ["The Time Stream", "`/timeline now`, `/timeline era`\n`/timeline add` writes into history"],
+  ["Pulse", "`/pulse recent` shows what the characters are posting\n`/pulse profile` looks somebody up"],
   ["Lore", "`/codex search`, `/codex random`\n`/ask` answers questions\n`/wiki` links saved pages"],
   ["Boosting", "`/boosters me` shows your perks and your coins\n`/boosters list` shows everybody who boosts the server"],
   ["Staff", "Approve and deny from the review queue\n`/event` schedules an event\n`/setup everything` posts the welcome, the rules, the guide and the role menus\n`/setup rules` and `/welcome edit` change the words\n`/setup channels` says where I post\n`/boosters thanks` posts the monthly thank-you, and `/boosters setup` makes their roles and channel\n`/wiki save`, `/status`"],

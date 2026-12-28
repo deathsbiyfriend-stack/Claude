@@ -38,6 +38,7 @@ export const voice = {
     COINS: () => pick(["Good news for your balance.", "Funds received."]),
     BOOSTER: () => pick(["About your boost.", "Your support has been logged.", "A note about your booster perks."]),
     WANTED: () => pick(["A wish of yours is on record.", "About that character you were hoping for."]),
+    PHONE: () => pick(["Your phone is buzzing.", "One new message.", "Somebody is trying to reach you."]),
     QUEUE: () => pick(["The queue is waiting.", "Moderator attention requested."]),
   } as Record<string, () => string>,
 };

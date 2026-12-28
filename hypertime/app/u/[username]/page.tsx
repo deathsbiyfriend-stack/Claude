@@ -11,6 +11,7 @@ import Link from "@/components/link";
 import { EmptyState, StatusTag } from "@/components/page-header";
 import { BanButton, LiftBanButton } from "@/components/moderation/ban-tools";
 import { TakeDownBanner } from "@/components/moderation/banner-tools";
+import { SkinPicture } from "@/components/phone/skin-picture";
 import { ProfileCover } from "@/components/profile/cover";
 import { accentProps, Backdrop, ProfileHeading } from "@/components/profile/look";
 import { Scene } from "@/components/profile/scene";
@@ -23,6 +24,7 @@ import { TimeAgo } from "@/components/time-ago";
 import { Button } from "@/components/ui/button";
 import { itemName, piecesLent } from "@/lib/cards/catalog";
 import { banLength, whyNotBan } from "@/lib/ban-rules";
+import { skinOf } from "@/lib/phone/skins";
 import { getProfile } from "@/lib/profile";
 import { isScene } from "@/lib/scenes";
 import { sharedScale } from "@/lib/stats";
@@ -229,7 +231,7 @@ export default async function ProfilePage({ params }: PageProps<"/u/[username]">
                   ) : (
                     <ul className="space-y-1.5">
                       {user.inventory.map((i) => {
-                        const design = i.item.design as { art?: string; position?: string; scene?: string };
+                        const design = i.item.design as { art?: string; position?: string; scene?: string; skin?: string };
                         const art = i.art ?? design.art;
                         return (
                           <li key={i.id} className="flex min-h-14 items-center gap-3 rounded-md bg-card px-3 py-2">
@@ -240,7 +242,9 @@ export default async function ProfilePage({ params }: PageProps<"/u/[username]">
                             ) : i.item.cosmeticType === "SCENE" ? (
                               <span className="relative h-10 w-16 shrink-0 overflow-hidden rounded-sm">{isScene(design.scene) && <Scene scene={design.scene} accent={user.style.accent} />}</span>
                             ) : (
-                              i.item.cosmeticType && (
+                              i.item.cosmeticType === "PHONE" ? (
+                                <span className="flex w-10 shrink-0 justify-center text-[0.26rem]">{skinOf(design.skin) && <SkinPicture skin={skinOf(design.skin)!} dark />}</span>
+                              ) : i.item.cosmeticType && (
                                 <span className="flex w-10 shrink-0 justify-center">
                                   <CosmeticPreview type={i.item.cosmeticType} design={i.item.design} className="h-10 w-auto" />
                                 </span>
@@ -255,6 +259,10 @@ export default async function ProfilePage({ params }: PageProps<"/u/[username]">
                               <BannerButton itemId={i.itemId} name={i.item.name} equipped={i.equipped} />
                             ) : i.item.cosmeticType === "SCENE" ? (
                               <BannerButton itemId={i.itemId} name={i.item.name} equipped={i.equipped} kind="Scene" />
+                            ) : i.item.cosmeticType === "PHONE" ? (
+                              <Button asChild variant="outline">
+                                <Link href="/phone/settings">Use it</Link>
+                              </Button>
                             ) : !i.item.cosmeticType && <span className="num font-bold">×{i.quantity}</span>}
                           </li>
                         );

@@ -119,6 +119,7 @@ export function Card({ view, design = view.design, variant = "full", live = null
             <div className="hc-words">
               {plate}
               {under && <p className="hc-under">{under}</p>}
+              {!small && view.handle && <p className="hc-handle">@{view.handle}</p>}
               {design.title && <p className="hc-title">{design.title}</p>}
               <p className="hc-line">
                 {rank}

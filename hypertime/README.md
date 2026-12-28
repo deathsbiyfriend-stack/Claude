@@ -119,6 +119,18 @@ A character has one main team and up to four sub-teams, all optional. The order 
 - **Run events** are for collected editions, which do not exist yet. `addRunEvent` is what those should call when a run becomes canon.
 - **Hundreds of events stay quick.** `layout.ts` works out where everything goes from set heights, so the page only draws what is near the screen once there are more than 200.
 
+## The phone
+
+`/phone` is a phone that every approved character carries, with Pulse (a social feed), Messages, Photos and Settings. The rules are in `lib/phone` and the screens in `components/phone`:
+
+- **It is only a story too.** A post can point at a thread or an event. Nothing on a phone touches attributes, fights, cards, claims, boosters or the Time Stream.
+- **One phone per character.** `settlePhone` in `accounts.ts` hands one out when a character is approved, closes it when they are dropped or rejected, and opens it again if they come back. Every request says which phone it is from in the `x-phone` header, and `me.ts` checks that the player holds it. News desks are phones without a character, held by every admin.
+- **Pulse goes up at once.** Admins can switch on "Moderators read Pulse posts first" in Admin, Phone. Then only moderators and players with twenty posts on the forum skip the queue.
+- **Messages are private.** There is no page or address where staff can read them. A report copies the message and the ones around it as they were (`reports.ts`), and that copy is all a moderator sees. Taking a message back keeps the row, and edits keep what was there before.
+- **Live updates use the socket the forum already has** (`push.ts`). When it is down the phone asks again every 30 seconds, and shows no signal.
+- **Phones in the shop** are items like any other, so prices, purchases and returns work the same. Their looks are in `skins.ts` and `components/phone/phone.css`. A new one needs a migration for databases that are already running, like `20270110100100_phone_os`, and a test checks that the two agree.
+- **The news desks write by themselves** (`newsroom.ts`): new stories, finished fights, Fixed Points and new characters, at most six an hour. A headline goes away with the story behind it.
+
 ## Writing
 
 Posts are Markdown, with buttons for people who would rather not type it. A few things are added to it: `[u]underline[/u]`, `[color=#3355ff]colour[/color]`, `[size=small|big|huge|giant]`, `[font=typewriter]`, and `[left]`, `[center]`, `[right]` or `[justify]` around whole paragraphs. A font from the shop has to be owned by whoever writes with it. Colours keep their hue but are made lighter or darker to stay readable on each theme. Only pictures uploaded here are shown in posts. Links to pictures elsewhere stay links, so another site cannot track or swap them.
@@ -148,6 +160,7 @@ Skeets runs inside the website, so there is nothing extra to host. He stays off 
 - **Setting a server up.** `/setup everything` posts the welcome, the rules, a guide with a button for each topic, and the role menus, each in its own channel. Using it again updates those messages where they are. `/setup rules` and `/welcome edit` change the words, and `/setup channels` says where he posts. Anyone can read `/rules` and `/guide` in private. The words he comes with are in `lib/skeets/guide.ts`.
 - **The immunity registry.** `/immunity list` shows it, and requests join the review queue. In a channel called `immunity-registry`, if there is one, he keeps a message for each.
 - **The Time Stream.** `/timeline now`, `add` and `era`. Events join the review queue, and new Fixed Points go to the news channel.
+- **Pulse.** `/pulse profile` and `/pulse recent` read it. New messages on a phone reach people through `/alerts`, once until they have looked.
 - **The wanted list.** `/wanted add` puts a character on it. In a channel called `wanted`, if there is one, he keeps a message for each.
 - **New members.** He greets each one with a link to register and a button for choosing roles. `/welcome edit` changes the words, and `/welcome post` leaves a message that stays. For this he turns on Server Members Intent for himself. If Discord refuses, he works without greeting anybody, and the admin page says how to turn it on by hand.
 - **The Player role.** Everyone who connects with `/link` gets it, so staff can ping them all, and it goes away with `/unlink` or a ban. A role called Forum User works too. Skeets makes Player himself if the server has neither. Team roles still come with an approved character.

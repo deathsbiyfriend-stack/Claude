@@ -5,6 +5,7 @@ import { award, coinsChanged, MILESTONE_REPLIES, REWARDS, settlePost, takeBack }
 import { finishDraft } from "./drafts";
 import { assertFonts } from "./font-shop";
 import { notify, queueChanged, threadChanged } from "./notify";
+import { newStory } from "./phone/newsroom";
 import { readSettings } from "./settings";
 import { isMod, type Viewer } from "./roles";
 import type { Prisma } from "../generated/prisma/client";
@@ -80,6 +81,7 @@ export async function createThread(
     include: { posts: true },
   });
   await finishDraft(viewer.id, "new-thread");
+  await newStory(thread.id);
   return { id: thread.id, coins: await onPosted(thread.posts[0].id) };
 }
 

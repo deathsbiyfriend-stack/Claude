@@ -7,18 +7,21 @@ import type { ClientEvents, ServerEvents } from "@/lib/realtime";
 import { useViewer } from "../viewer-context";
 
 type Client = Socket<ServerEvents, ClientEvents>;
-const SocketContext = createContext<{ socket: Client | null; online: number | null }>({ socket: null, online: null });
+const SocketContext = createContext<{ socket: Client | null; online: number | null; ready: boolean }>({ socket: null, online: null, ready: false });
 
 export function SocketProvider({ children }: { children: ReactNode }) {
   const viewer = useViewer();
   const router = useRouter();
   const [socket, setSocket] = useState<Client | null>(null);
   const [online, setOnline] = useState<number | null>(null);
+  const [ready, setReady] = useState(false);
 
   // One connection per signed-in user. Signing in or out reconnects with the new cookie.
   useEffect(() => {
     const client: Client = io({ path: "/api/socket", transports: ["websocket", "polling"] });
     client.on("presence", (p) => setOnline(p.online));
+    client.on("ready", () => setReady(true));
+    client.on("disconnect", () => setReady(false));
     client.on("moderation:result", (r) => {
       const approved = r.status === "APPROVED";
       const show = approved ? toast.success : toast.error;
@@ -47,10 +50,11 @@ export function SocketProvider({ children }: { children: ReactNode }) {
       client.removeAllListeners();
       client.disconnect();
       setSocket(null);
+      setReady(false);
     };
   }, [viewer?.id, router]);
 
-  return <SocketContext.Provider value={{ socket, online }}>{children}</SocketContext.Provider>;
+  return <SocketContext.Provider value={{ socket, online, ready }}>{children}</SocketContext.Provider>;
 }
 
 export const useOnline = () => useContext(SocketContext).online;
@@ -68,6 +72,26 @@ export function useSocketEvent<E extends keyof ServerEvents>(event: E, handler: 
     socket.on(event, listener as never);
     return () => void socket.off(event, listener as never);
   }, [socket, event]);
+}
+
+/** Whether the live connection is up right now. Everything it brings can also be asked for, only less often. */
+export const useConnected = () => useContext(SocketContext).ready;
+
+/** Tells the server that somebody is looking at their phone, so that it does not ring the bell on the forum as well. */
+export function usePhoneOpen() {
+  const { socket } = useContext(SocketContext);
+  useEffect(() => {
+    if (!socket) return;
+    const tell = () => void (socket.connected && socket.emit(document.visibilityState === "visible" ? "phone:open" : "phone:close"));
+    tell();
+    socket.on("connect", tell);
+    document.addEventListener("visibilitychange", tell);
+    return () => {
+      socket.off("connect", tell);
+      document.removeEventListener("visibilitychange", tell);
+      socket.emit("phone:close");
+    };
+  }, [socket]);
 }
 
 /** Joins a thread's room and refreshes the page when anything in it changes. */

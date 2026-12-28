@@ -1,3 +1,4 @@
+import { MessageSquare, Smartphone } from "lucide-react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { cache } from "react";
@@ -16,6 +17,7 @@ import { RejectCharacter } from "@/components/moderation/reject-character";
 import { ReviewCharacter } from "@/components/moderation/review-character";
 import { StatusTag } from "@/components/page-header";
 import { RankBadge } from "@/components/rank-badge";
+import { PhoneLink } from "@/components/shell/phone-button";
 import { StatPanels } from "@/components/stat-panels";
 import { Story } from "@/components/story";
 import { TimeAgo } from "@/components/time-ago";
@@ -26,6 +28,7 @@ import { showcase } from "@/lib/cards/cards";
 import { getCharacter } from "@/lib/characters";
 import { forStrength } from "@/lib/boosters/purse";
 import { db } from "@/lib/db";
+import { phoneOf } from "@/lib/phone/home";
 import { readMake } from "@/lib/powers";
 import { cn } from "@/lib/utils";
 import { welcomeAtStake } from "@/lib/forum";
@@ -47,7 +50,7 @@ export default async function CharacterPage({ params }: PageProps<"/characters/[
   const loadout = toLoadout(c.cosmetics);
   const teams = c.memberships.map((m) => m.faction);
 
-  const [looks, posts, inventory, factions, rankItem, power, welcome, appearances] = await Promise.all([
+  const [looks, posts, inventory, factions, rankItem, power, welcome, appearances, phone] = await Promise.all([
     showcase(c.id),
     db.post.findMany({
       where: { characterId: c.id, moderationStatus: "APPROVED" },
@@ -62,6 +65,7 @@ export default async function CharacterPage({ params }: PageProps<"/characters/[
     c.mine && c.approved ? forStrength(viewer!) : 0,
     c.mine ? welcomeAtStake(db, c.id) : 0,
     appearancesOf(c.id),
+    phoneOf(c.id),
   ]);
   const shown = looks.length > 0;
   const wearables = inventory.filter((i) => ["OUTFIT", "EMBLEM", "WEAPON"].includes(i.item.cosmeticType ?? "")).map((i): Wearable => ({ id: i.itemId, name: i.item.name, type: i.item.cosmeticType as Wearable["type"], design: i.item.design as Record<string, string> }));
@@ -116,6 +120,13 @@ export default async function CharacterPage({ params }: PageProps<"/characters/[
                     <Link href={`/characters/${c.id}/edit`}>{c.moderationStatus === "DENIED" ? "Make changes" : "Edit sheet"}</Link>
                   </Button>
                 )}
+                {!c.mine && phone && viewer && (
+                  <Button asChild variant="outline">
+                    <PhoneLink href={`/phone/messages/new?to=${phone.handle}`}>
+                      <MessageSquare /> Message
+                    </PhoneLink>
+                  </Button>
+                )}
               </div>
             </div>
             <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2.5">
@@ -132,6 +143,12 @@ export default async function CharacterPage({ params }: PageProps<"/characters/[
                 <Link href="/roster#beyond" className="font-bold hover:underline">
                   Beyond the ranking
                 </Link>
+              )}
+              {phone && (
+                <PhoneLink href={`/phone/pulse/${phone.handle}`} className="inline-flex min-w-0 items-center gap-1.5 hover:underline" title="On Pulse">
+                  <Smartphone className="size-4.5 shrink-0 text-muted-foreground" aria-hidden />
+                  <span className="truncate font-semibold">@{phone.handle}</span>
+                </PhoneLink>
               )}
               {c.record.wins + c.record.losses > 0 && (
                 <span>

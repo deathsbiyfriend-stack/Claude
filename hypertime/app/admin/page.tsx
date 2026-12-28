@@ -6,6 +6,7 @@ import { Announcements, Players, RankTable, StockList } from "@/components/admin
 import { BoosterPanel } from "@/components/admin/booster-panel";
 import { DiscordPanel } from "@/components/admin/discord-panel";
 import { EmailPanel } from "@/components/admin/email-panel";
+import { PhonePanel } from "@/components/admin/phone-panel";
 import { BoardEditor, FactionEditor } from "@/components/admin/places";
 import Link from "@/components/link";
 import { PageHeader } from "@/components/page-header";
@@ -18,6 +19,7 @@ import { TROPHIES } from "@/lib/cards/catalog";
 import { db } from "@/lib/db";
 import { getRanks } from "@/lib/economy";
 import { emailEnabled } from "@/lib/email";
+import { phoneOffice } from "@/lib/phone/admin";
 import { risesWithRank } from "@/lib/pricing";
 import { getSkeets } from "@/lib/skeets/handle";
 import { pictureSpace } from "@/lib/uploads";
@@ -28,7 +30,7 @@ export const metadata: Metadata = { title: "Admin" };
 
 
 const KIND = { CANON_SLOT: "Characters", OC_TOKEN: "Characters", ATTRIBUTE_UP: "Power", RANK_UP: "Power", CONSUMABLE: "Fight supplies", RESISTANCE: "Power" };
-const COSMETIC = { OUTFIT: "Outfits", EMBLEM: "Emblems", WEAPON: "Weapons", SCENE: "Animated scene", BANNER: "Banners", CARD: "Card decorations", FONT: "Fonts" };
+const COSMETIC = { OUTFIT: "Outfits", EMBLEM: "Emblems", WEAPON: "Weapons", SCENE: "Animated scene", BANNER: "Banners", CARD: "Card decorations", FONT: "Fonts", PHONE: "Phones" };
 
 export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
   const viewer = await getViewer();
@@ -47,6 +49,7 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
       {tab === "email" && <EmailPanel from={emailEnabled() ? process.env.EMAIL_FROM! : null} to={viewer.email} />}
       {tab === "discord" && <DiscordPanel report={(await getSkeets()?.report()) ?? null} />}
       {tab === "boosters" && <BoosterPanel desk={await boosterDesk()} />}
+      {tab === "phone" && <PhonePanel office={await phoneOffice()} />}
       {tab === "announcements" && <Announcements items={await db.announcement.findMany({ orderBy: [{ pinned: "desc" }, { publishedAt: "desc" }], select: { id: true, title: true, content: true, pinned: true, publishedAt: true } })} />}
       {tab === "ranks" && <RankTable ranks={await getRanks()} />}
       {tab === "shop" && (

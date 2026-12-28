@@ -28,6 +28,7 @@ const picturesOn = (d: Design) => [d.portrait.picture, d.banner.picture, d.post.
 const cardInclude = {
   user: { select: { username: true, boosterTier: true } },
   stats: true,
+  phone: { select: { handle: true, closedAt: true } },
   // A card has room for the main one.
   memberships: { orderBy: byPlace, take: 1, select: { faction: { select: { name: true, slug: true, color: true } } } },
   cosmetics: { select: { type: true, item: { select: { design: true } } } },
@@ -52,6 +53,7 @@ function toView(row: Row, ranks: Rank[], look: CardLookView | null): CardView | 
     name: row.name,
     alias: row.alias,
     player: row.user.username,
+    handle: row.phone && !row.phone.closedAt ? row.phone.handle : null,
     team,
     rank: { name: rank.rankName, order: rank.order },
     total: row.stats.total,

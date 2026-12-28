@@ -17,10 +17,12 @@ const SIZES = {
   banner: { width: 1600, height: 600, fit: "cover" },
   post: { width: 1200, height: 1200, fit: "inside" },
   card: { width: 1200, height: 1200, fit: "inside" },
+  phone: { width: 1080, height: 1080, fit: "inside" },
+  wallpaper: { width: 720, height: 1280, fit: "cover" },
 } as const;
 export type UploadKind = keyof typeof SIZES;
-/** What anybody may upload by itself. Card pictures go through lib/cards/pictures.ts, because they belong to a character. */
-export const UPLOAD_KINDS = Object.keys(SIZES).filter((k) => k !== "card") as [UploadKind, ...UploadKind[]];
+/** What anybody may upload by itself. Pictures for cards and phones belong to a character: see lib/cards/pictures.ts and lib/phone/images.ts. */
+export const UPLOAD_KINDS = Object.keys(SIZES).filter((k) => !["card", "phone", "wallpaper"].includes(k)) as [UploadKind, ...UploadKind[]];
 
 /** A database that runs out of disk takes the whole forum down with it, so pictures stop well before that. */
 const LIMIT_MB = Number(process.env.PICTURE_LIMIT_MB) || 250;
@@ -50,7 +52,7 @@ export async function storeImage(file: File, kind: UploadKind, check?: (found: {
     output = await input
       .rotate()
       .resize({ ...SIZES[kind], position: "attention", withoutEnlargement: SIZES[kind].fit === "inside" })
-      .webp({ quality: kind === "post" ? 80 : 86 })
+      .webp({ quality: kind === "post" || kind === "phone" ? 80 : 86 })
       .toBuffer({ resolveWithObject: true });
   } catch (e) {
     if (e instanceof ApiError) throw e;

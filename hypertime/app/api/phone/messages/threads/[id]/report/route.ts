@@ -1,0 +1,5 @@
+import { readBody, uuidOr404 } from "@/lib/api";
+import { phone } from "@/lib/phone/me";
+import { phoneReportSchema, reportGroup } from "@/lib/phone/reports";
+
+export const POST = phone<"id">(async ({ me, req, params }) => reportGroup(me, uuidOr404(params.id), (await readBody(req, phoneReportSchema)).reason));

@@ -1,4 +1,4 @@
-import { Clapperboard, FlaskConical, HeartPulse, ImagePlus, PenLine, ShieldCheck, ShieldPlus, UserPlus } from "lucide-react";
+import { Check, Clapperboard, FlaskConical, HeartPulse, ImagePlus, PenLine, ShieldCheck, ShieldPlus, UserPlus } from "lucide-react";
 import type { Metadata } from "next";
 import Image from "next/image";
 import type { ReactNode } from "react";
@@ -9,6 +9,7 @@ import { RankUpCard } from "@/components/characters/rank-up";
 import { Coin } from "@/components/coins";
 import { toLoadout } from "@/components/cosmetics";
 import Link from "@/components/link";
+import { SkinPicture } from "@/components/phone/skin-picture";
 import { Scene } from "@/components/profile/scene";
 import { PageHeader } from "@/components/page-header";
 import { RankInsignia } from "@/components/rank-badge";
@@ -32,6 +33,7 @@ import { db } from "@/lib/db";
 import { getRanks, MILESTONE_REPLIES, onSaleTo, REWARDS } from "@/lib/economy";
 import { WRITING_PAY } from "@/lib/writing-coins";
 import { fontOf, FONTS, PAID_FONTS } from "@/lib/fonts";
+import { skinOf } from "@/lib/phone/skins";
 import { priceAtRank } from "@/lib/pricing";
 import { readResistances, readWeaknesses } from "@/lib/powers";
 import { REFUNDS } from "@/lib/refunds";
@@ -70,6 +72,10 @@ export default async function ShopPage() {
     const { part, key } = (i.cosmeticType === "CARD" ? i.design : {}) as { part?: string; key?: string };
     const piece = PART_KEYS.find((p) => p === part);
     return piece && key && pieceOf(piece, key) ? [{ id: i.id, name: i.name, cost: priceFor(i, tier), full: tier > 0 ? i.cost : undefined, early: soon(i.earlyUntil), part: piece, key, owned: mine.has(i.id) }] : [];
+  });
+  const phones = items.flatMap((i) => {
+    const skin = i.cosmeticType === "PHONE" ? skinOf((i.design as { skin?: string }).skin) : undefined;
+    return skin ? [{ item: i, skin }] : [];
   });
   const fonts = items.flatMap((i) => {
     const font = i.cosmeticType === "FONT" ? fontOf((i.design as { font?: string }).font) : undefined;
@@ -205,7 +211,7 @@ export default async function ShopPage() {
         <p className="mb-5 text-muted-foreground">Press anything to try it on. Once it is yours, any of your characters can wear it.</p>
         <Wardrobe
           coins={viewer?.coins ?? null}
-          items={items.flatMap((i) => (i.cosmeticType && i.cosmeticType !== "BANNER" && i.cosmeticType !== "SCENE" && i.cosmeticType !== "CARD" && i.cosmeticType !== "FONT" ? [{ id: i.id, name: i.name, type: i.cosmeticType, cost: i.cost, design: i.design as Record<string, string>, owned: mine.has(i.id) }] : []))}
+          items={items.flatMap((i) => (i.cosmeticType && i.cosmeticType !== "BANNER" && i.cosmeticType !== "SCENE" && i.cosmeticType !== "CARD" && i.cosmeticType !== "FONT" && i.cosmeticType !== "PHONE" ? [{ id: i.id, name: i.name, type: i.cosmeticType, cost: i.cost, design: i.design as Record<string, string>, owned: mine.has(i.id) }] : []))}
         />
       </section>
 
@@ -231,6 +237,45 @@ export default async function ShopPage() {
             For a word, a line or everything one of your characters says. You start with {FONTS.length - PAID_FONTS.length} of them, under the font button wherever you write. These are the extras, and once you own one it is yours in every post.
           </p>
           <FontWindow items={fonts} coins={viewer?.coins ?? null} />
+          {!viewer && <div className="mt-6">{signIn}</div>}
+        </section>
+      )}
+
+      {phones.length > 0 && (
+        <section aria-labelledby="phones" className="mt-16 scroll-mt-24">
+          <h2 id="phones" className="text-3xl">
+            Phones
+          </h2>
+          <p className="mb-6 max-w-3xl text-muted-foreground">
+            Every character carries one. A new phone changes the case, the icons, the lettering and the wallpaper, and once you own it all of your characters can use it. The first three are free, and boosters at the highest tier are lent a golden one.{" "}
+            {viewer && (
+              <Link href="/phone/settings" className="inline-link">
+                Change yours in its settings
+              </Link>
+            )}
+          </p>
+          <ul className="grid grid-cols-2 gap-x-4 gap-y-9 sm:grid-cols-3 lg:grid-cols-4">
+            {phones.map(({ item, skin }) => (
+              <li key={item.id} className="flex min-w-0 flex-col items-center gap-3 text-center">
+                <span className="text-[1.7rem] sm:text-[1.9rem]">
+                  <SkinPicture skin={skin} dark={(viewer?.settings.theme ?? "dark") !== "light"} />
+                </span>
+                <div className="flex-1">
+                  <h3 className="text-xl leading-tight">{skin.name}</h3>
+                  <p className="mt-0.5 text-sm text-balance text-muted-foreground">{skin.about}</p>
+                </div>
+                {mine.has(item.id) ? (
+                  <p className="flex h-10 items-center gap-1.5 font-bold">
+                    <Check className="size-5 text-good" aria-hidden /> Yours
+                  </p>
+                ) : viewer ? (
+                  <BuyButton item={item} coins={viewer.coins} />
+                ) : (
+                  <p className="num flex h-10 items-center font-bold">{item.cost} coins</p>
+                )}
+              </li>
+            ))}
+          </ul>
           {!viewer && <div className="mt-6">{signIn}</div>}
         </section>
       )}

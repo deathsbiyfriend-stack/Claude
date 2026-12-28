@@ -2,7 +2,7 @@ import { db } from "./db";
 import { getIO, rooms } from "./realtime";
 import { wakeSkeets } from "./skeets/handle";
 
-type NotificationInput = { type: "MODERATION" | "REPLY" | "COMBAT" | "COINS" | "THREAD" | "WANTED" | "BOOSTER"; title: string; body?: string | null; href?: string | null };
+type NotificationInput = { type: "MODERATION" | "REPLY" | "COMBAT" | "COINS" | "THREAD" | "WANTED" | "BOOSTER" | "PHONE"; title: string; body?: string | null; href?: string | null };
 
 /** Saves a notification and pushes it to any open tab. Saved first, so nobody misses one by being offline. */
 export async function notify(userId: string, input: NotificationInput) {

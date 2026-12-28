@@ -4,6 +4,9 @@ import { award, REWARDS, settlePost } from "./economy";
 import { backUp, hideFromDiscord } from "./forum";
 import { queueChanged, threadChanged } from "./notify";
 import { getIO, rooms } from "./realtime";
+import { phoneWaiting } from "./phone/state";
+import { settlePhone } from "./phone/accounts";
+import { newFace } from "./phone/newsroom";
 import { readSettings } from "./settings";
 import type { Viewer } from "./roles";
 import { readWeaknesses, weaknessKey, weaknessName, type Weakness } from "./powers";
@@ -53,6 +56,8 @@ export async function review(viewer: Viewer, input: Review) {
     if (status === "APPROVED") {
       await award(owner, REWARDS.characterApproved, `${character.name} approved`, `character:${character.id}:approved`);
       await wantedPlayed(character);
+      await settlePhone(character.id);
+      await newFace(character.id);
     }
   } else if (input.targetType === "POST") {
     const post = await db.post.findUnique({ where: { id: input.targetId }, include: { thread: { select: { id: true, title: true } }, author: { select: { role: true } } } });
@@ -133,11 +138,12 @@ export async function setThreadFlags(viewer: Viewer, threadId: string, flags: { 
 }
 
 export async function pendingCounts() {
-  const [characters, codex, immunities, events] = await Promise.all([
+  const [characters, codex, immunities, events, phone] = await Promise.all([
     db.character.count({ where: { moderationStatus: "PENDING" } }),
     db.codexEntry.count({ where: { moderationStatus: "PENDING" } }),
     db.immunity.count({ where: { status: { in: ["ASKED", "GRANTED"] } } }),
     db.timelineEvent.count({ where: { moderationStatus: "PENDING" } }),
+    phoneWaiting(),
   ]);
-  return { characters, codex, immunities, events, total: characters + codex + immunities + events };
+  return { characters, codex, immunities, events, phone, total: characters + codex + immunities + events + phone };
 }

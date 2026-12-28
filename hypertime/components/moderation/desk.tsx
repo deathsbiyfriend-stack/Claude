@@ -7,6 +7,7 @@ import Link from "@/components/link";
 import { api, errorMessage } from "@/lib/client";
 import { categoryLabel } from "@/lib/codex-labels";
 import type { LogEntry, Queue } from "@/lib/moderation-queue";
+import type { PhoneQueue } from "@/lib/phone/desk";
 import { cn } from "@/lib/utils";
 import { Portrait } from "../avatar";
 import { BoosterMark } from "../boosters/mark";
@@ -16,6 +17,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "../ui/tabs";
 import { useViewer } from "../viewer-context";
 import { EventReview } from "./event-review";
 import { ImmunityDesk } from "./immunity-desk";
+import { PhoneDesk } from "./phone-desk";
 import { ReviewForm, type ReviewAction } from "./review-form";
 import { SheetReview } from "./sheet-review";
 
@@ -24,7 +26,7 @@ type Item = { key: string; id: string; seen?: Date; title: string; by: string; o
 
 const DONE: Record<ReviewAction, string> = { APPROVE: "Approved", DENY: "Sent back" };
 
-export function Desk({ queue, log, tab }: { queue: Queue; log: LogEntry[]; tab: string }) {
+export function Desk({ queue, phone, log, tab }: { queue: Queue; phone: { queue: PhoneQueue; count: number }; log: LogEntry[]; tab: string }) {
   const characters: Item[] = queue.characters.map((c) => ({
     key: `${c.id}:${+new Date(c.updatedAt)}`,
     id: c.id,
@@ -76,6 +78,7 @@ export function Desk({ queue, log, tab }: { queue: Queue; log: LogEntry[]; tab: 
     { value: "timeline", label: "Time Stream", count: queue.totals.events },
     { value: "codex", label: "Codex", count: queue.totals.codex },
     { value: "immunity", label: "Immunity", count: queue.totals.immunities },
+    { value: "phone", label: "Phone", count: phone.count },
     { value: "log", label: "Log", count: 0 },
   ];
   const start = tabs.some((t) => t.value === tab) ? tab : (tabs.find((t) => t.count > 0)?.value ?? "characters");
@@ -101,6 +104,9 @@ export function Desk({ queue, log, tab }: { queue: Queue; log: LogEntry[]; tab: 
       </TabsContent>
       <TabsContent value="immunity">
         <ImmunityDesk requests={queue.immunities} />
+      </TabsContent>
+      <TabsContent value="phone">
+        <PhoneDesk queue={phone.queue} />
       </TabsContent>
       <TabsContent value="log">
         <Log log={log} />
@@ -223,6 +229,24 @@ const VERB: Record<string, string> = {
   TIMELINE_BRANCH_CREATE: "opened the branch",
   TIMELINE_BRANCH_ARCHIVE: "archived the branch",
   DISCORD_CONFIG_SET: "chose the Discord",
+  PULSE_UP: "let onto Pulse",
+  PULSE_DOWN: "took off Pulse",
+  PULSE_BACK: "put back on Pulse",
+  ...Object.fromEntries(
+    (["DM", "GROUP", "WALLPAPER", "PULSE"] as const).flatMap((k) => [
+      [`${k}_REPORT_WARN`, "gave a warning over"],
+      [`${k}_REPORT_BAN`, "gave a ban over"],
+      [`${k}_REPORT_REMOVE`, "took down what was reported:"],
+      [`${k}_REPORT_DISMISS`, "dismissed a report about"],
+    ]),
+  ),
+  PHONE_VERIFY: "gave the tick on Pulse to",
+  PHONE_UNVERIFY: "took the tick on Pulse from",
+  PHONE_RESERVE: "kept back a handle:",
+  PHONE_RELEASE: "freed up a handle:",
+  PHONE_DESK: "added a news desk:",
+  PHONE_DESK_EDIT: "changed the news desk",
+  PHONE_DESK_CLOSE: "closed the news desk",
 };
 
 function Log({ log }: { log: LogEntry[] }) {

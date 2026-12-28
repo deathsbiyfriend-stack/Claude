@@ -1,4 +1,4 @@
-import { History, Lock, Pin } from "lucide-react";
+import { History, Lock, MessagesSquare, Pin, Smartphone } from "lucide-react";
 import type { Metadata } from "next";
 import Image from "next/image";
 import { notFound } from "next/navigation";
@@ -16,6 +16,7 @@ import Link from "@/components/link";
 import { StatusTag } from "@/components/page-header";
 import { ThreadTheme } from "@/components/providers/music-provider";
 import { RankBadge } from "@/components/rank-badge";
+import { PhoneLink } from "@/components/shell/phone-button";
 import { TimeAgo } from "@/components/time-ago";
 import { Button } from "@/components/ui/button";
 import { getBoard } from "@/lib/boards";
@@ -23,6 +24,7 @@ import { cardsFor, looksFor } from "@/lib/cards/cards";
 import type { CardLive } from "@/lib/cards/view";
 import { getOpenEncounter } from "@/lib/combat";
 import { db } from "@/lib/db";
+import { talkOf } from "@/lib/phone/home";
 import { getThread, type ThreadPost } from "@/lib/thread-view";
 import { eventsOfThread } from "@/lib/timeline/read";
 import { getViewer, isMod } from "@/lib/viewer";
@@ -41,11 +43,12 @@ export default async function ThreadPage({ params }: PageProps<"/threads/[id]">)
   const mod = isMod(viewer);
   const board = await getBoard(thread.category);
 
-  const [encounter, speakers, items, events] = await Promise.all([
+  const [encounter, speakers, items, events, talk] = await Promise.all([
     getOpenEncounter(thread.id),
     viewer ? db.character.findMany({ where: { userId: viewer.id, approved: true }, orderBy: { stats: { total: "desc" } }, select: { id: true, name: true, alias: true, portraitUrl: true } }) : [],
     viewer ? db.inventory.findMany({ where: { userId: viewer.id, item: { type: "CONSUMABLE" } }, include: { item: true } }) : [],
     eventsOfThread(viewer, thread),
+    viewer ? talkOf(thread.id) : 0,
   ]);
 
   const flat = thread.posts.flatMap((p) => [p, ...p.replies]);
@@ -104,6 +107,11 @@ export default async function ThreadPage({ params }: PageProps<"/threads/[id]">)
                 <span className="inline-flex items-center gap-1.5">
                   <Lock className="size-4" aria-hidden /> Locked
                 </span>
+              )}
+              {talk > 0 && (
+                <PhoneLink href={`/phone/pulse/explore?thread=${thread.id}`} className="inline-flex items-center gap-1.5 hover:underline">
+                  <MessagesSquare className="size-4" aria-hidden /> <span className="num">{talk}</span> {talk === 1 ? "post" : "posts"} on Pulse
+                </PhoneLink>
               )}
               {opening && opening.status !== "APPROVED" && <StatusTag status={opening.status} />}
             </div>
@@ -174,6 +182,13 @@ export default async function ThreadPage({ params }: PageProps<"/threads/[id]">)
         <aside className="space-y-8 max-lg:order-first">
           <div className="flex flex-wrap gap-2 lg:flex-col lg:[&_button]:w-full">
             <PlayTheme />
+            {speakers.length > 0 && opening?.status === "APPROVED" && (
+              <Button asChild variant="outline">
+                <PhoneLink href={`/phone/pulse/compose?thread=${thread.id}`}>
+                  <Smartphone /> Share on Pulse
+                </PhoneLink>
+              </Button>
+            )}
             {!encounter && !thread.locked && <ChallengeButton threadId={thread.id} mine={speakers} others={others} />}
             <ThreadTools thread={{ id: thread.id, locked: thread.locked, pinned: thread.pinned, themeSongUrl: thread.themeSongUrl }} canModerate={mod} canEditTheme={mod || thread.author.id === viewer?.id} />
           </div>

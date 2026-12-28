@@ -1,0 +1,115 @@
+import type { Prisma } from "../../generated/prisma/client";
+import type { SkinKey } from "./skins";
+import type { PhoneSettings } from "./state";
+
+/** What the phone shows. The server fills these in and the screens in components/phone read them. */
+
+/** Whoever is behind an account, wherever they turn up. */
+export type Face = { id: string; handle: string; name: string; avatar: string | null; verified: boolean; /** A news desk, not a character. */ desk: boolean; /** False once the character has left the story. */ live: boolean };
+export const faceSelect = { id: true, handle: true, handleNorm: true, displayName: true, avatarUrl: true, isVerified: true, closedAt: true, characterId: true, character: { select: { portraitUrl: true } } } satisfies Prisma.PhoneAccountSelect;
+type FaceRow = Prisma.PhoneAccountGetPayload<{ select: typeof faceSelect }>;
+export const toFace = (a: FaceRow): Face => ({ id: a.id, handle: a.handle, name: a.displayName, avatar: a.character?.portraitUrl ?? a.avatarUrl, verified: a.isVerified, desk: a.characterId === null, live: a.closedAt === null });
+
+export type Picture = { id: string; src: string; width: number; height: number; focalX: number; focalY: number; blur: string; alt: string };
+export const pictureSelect = { id: true, file: true, width: true, height: true, focalX: true, focalY: true, blur: true, alt: true } satisfies Prisma.PulseImageSelect;
+export const toPicture = ({ file, ...p }: Prisma.PulseImageGetPayload<{ select: typeof pictureSelect }>): Picture => ({ ...p, src: file });
+
+export type Unread = { pulse: number; messages: number };
+/** One of your own phones. */
+export type Mine = Face & {
+  characterId: string | null;
+  bio: string;
+  isPrivate: boolean;
+  handleChanged: boolean;
+  settings: PhoneSettings;
+  skin: SkinKey;
+  accent: string | null;
+  wallpaper: Picture | null;
+  /** How much energy the character has left in the fight they are in, out of 100. Full when they are not in one. */
+  battery: number;
+  fighting: boolean;
+  team: { name: string; slug: string; color: string } | null;
+  unread: Unread;
+};
+
+export type Attached = { kind: "thread" | "event"; id: string; title: string; about: string; href: string };
+export type PollView = { id: string; closesAt: string; closed: boolean; mine: string | null; total: number; /** Without numbers until you have voted, or it is over. */ options: { id: string; label: string; votes: number | null }[] };
+export type Standing = { status: "PENDING" | "APPROVED" | "DENIED"; comment: string | null };
+export type PostView = Standing & {
+  id: string;
+  author: Face;
+  text: string;
+  at: string;
+  friends: boolean;
+  images: Picture[];
+  poll: PollView | null;
+  attached: Attached | null;
+  likes: number;
+  liked: boolean;
+  comments: number;
+  mine: boolean;
+};
+export type CommentView = Standing & { id: string; postId: string; author: Face; text: string; image: Picture | null; at: string; mine: boolean };
+export type StatusView = Standing & { id: string; text: string; image: Picture | null; at: string; until: string; friends: boolean; seen: boolean; liked: boolean; /** Only for your own. */ seenBy: { face: Face; liked: boolean }[] | null };
+export type StatusReel = { face: Face; mine: boolean; statuses: StatusView[] };
+
+export type ProfileView = {
+  face: Face;
+  bio: string;
+  since: string;
+  character: { id: string; name: string } | null;
+  team: { name: string; slug: string; color: string } | null;
+  counts: { posts: number; followers: number; following: number; mutuals: number };
+  mine: boolean;
+  following: boolean;
+  followsMe: boolean;
+  /** You blocked the player behind it, so that they cannot reach you. */
+  blocked: boolean;
+  /** Only their friends see what they post. */
+  closed: boolean;
+  hasStatus: boolean;
+};
+
+export type NoteType = "LIKE" | "COMMENT" | "FOLLOW" | "DM" | "STATUS_LIKE" | "POST_APPROVED" | "POST_DENIED" | "MENTION";
+export type NoteView = { id: string; type: NoteType; actor: Face | null; text: string | null; href: string; at: string; read: boolean };
+
+export type Reaction = { emoji: string; by: string[] };
+export type MessageView = {
+  id: string;
+  threadId: string;
+  senderId: string;
+  system: boolean;
+  /** Empty once it is deleted: what it said never leaves the server again. */
+  text: string;
+  image: Picture | null;
+  at: string;
+  edits: number;
+  deleted: boolean;
+  reactions: Reaction[];
+};
+export type Member = Face & { role: "OWNER" | "MEMBER"; readAt: string | null };
+export type ChatView = {
+  id: string;
+  kind: "DIRECT" | "GROUP";
+  name: string | null;
+  picture: Picture | null;
+  members: Member[];
+  /** Anybody who wrote something here and has left since. */
+  gone: Face[];
+  owner: string | null;
+  muted: boolean;
+  /** Why nothing can be sent, or null when it can. */
+  silent: string | null;
+};
+export type ChatLine = { id: string; kind: "DIRECT" | "GROUP"; title: string; picture: Picture | null; faces: Face[]; members: number; muted: boolean; unread: number; at: string; last: { text: string; mine: boolean } | null };
+
+/** What the live connection tells a phone. `for` are the accounts of this person that it is about. */
+export type PhoneEvent = { for: string[] } & (
+  | { type: "note"; note: NoteView }
+  | { type: "dm:message" | "dm:edit" | "dm:delete" | "dm:react"; threadId: string; message: MessageView; from?: Face; /** You muted this chat. Nobody else is told that. */ quiet?: true }
+  | { type: "dm:typing"; threadId: string; from: Face }
+  | { type: "dm:read"; threadId: string; accountId: string; at: string }
+  | { type: "dm:member_added" | "dm:member_removed" | "dm:member_left" | "dm:ownership_transferred" | "dm:name_changed" | "dm:avatar_changed" | "dm:upgraded_to_group"; threadId: string; message?: MessageView; /** You are not in it any more. */ out?: boolean }
+);
+/** What makes two phones agree on the day and the hour, whatever language the browser is in. */
+export const clock = (at: string | Date) => new Date(at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });

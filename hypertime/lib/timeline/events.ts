@@ -9,6 +9,7 @@ import { assertFonts } from "../font-shop";
 import { visibleThreads } from "../forum";
 import { audit } from "../moderation";
 import { notify, queueChanged } from "../notify";
+import { fixedPoint } from "../phone/newsroom";
 import { takeToken } from "../rate-limit";
 import { isMod, type Viewer } from "../roles";
 import { eventSchema, type branchSchema, type eraPatchSchema, type eventPatchSchema, type threadPlaceSchema } from "../schemas";
@@ -91,6 +92,7 @@ async function create(viewer: Viewer, input: EventInput, type: Exclude<TimelineE
   if (staff) {
     await audit(viewer.id, { targetType: "TIMELINE_EVENT", targetId: event.id, action: LOGGED[type] });
     await tellCause(event);
+    if (type === "FIXED_POINT") await fixedPoint(event.id);
     wakeSkeets();
   } else queueChanged();
   return { id: event.id, status: event.moderationStatus, era: event.era.name };
@@ -174,6 +176,7 @@ export async function fixEvent(viewer: Viewer, id: string) {
   if (!rightsOver(viewer, event).fix) throw new ApiError(409, "That is one already.");
   await db.timelineEvent.update({ where: { id }, data: { type: "FIXED_POINT", pinned: true, moderationStatus: "APPROVED", modComment: null } });
   await audit(viewer.id, { targetType: "TIMELINE_EVENT", targetId: id, action: "TIMELINE_FIXED_POINT_CREATE" });
+  await fixedPoint(id);
   if (event.authorId !== viewer.id) await notify(event.authorId, { type: "MODERATION", title: `“${event.title}” is a Fixed Point now`, body: "Whatever else is written, this always happened.", href: eventLink(id) });
   queueChanged();
   return { id, status: "APPROVED" as const, era: event.era.name };

@@ -1,4 +1,5 @@
 import type { Server } from "socket.io";
+import type { PhoneEvent } from "./phone/view";
 
 /** Events the server sends. The client half is components/providers/socket-provider.tsx. */
 export type ServerEvents = {
@@ -8,9 +9,14 @@ export type ServerEvents = {
   "thread:changed": (t: { threadId: string }) => void;
   "coins:changed": () => void;
   presence: (p: { online: number }) => void;
+  /** The connection knows who it belongs to, so nothing meant for them is missed from here on. */
+  ready: () => void;
   "session:changed": () => void;
+  phone: (e: PhoneEvent) => void;
+  /** Somebody posted on Pulse, for everybody to see. */
+  "pulse:new": (p: { postId: string; authorId: string }) => void;
 };
-export type ClientEvents = { "thread:join": (id: string) => void; "thread:leave": (id: string) => void };
+export type ClientEvents = { "thread:join": (id: string) => void; "thread:leave": (id: string) => void; "phone:open": () => void; "phone:close": () => void };
 
 type IO = Server<ClientEvents, ServerEvents>;
 const holder = globalThis as unknown as { io?: IO };
@@ -20,7 +26,7 @@ export const setIO = (io: IO) => void (holder.io = io);
 /** Undefined when the app runs without server.ts, for example under `next start` or in scripts. */
 export const getIO = () => holder.io;
 
-export const rooms = { user: (id: string) => `user:${id}`, thread: (id: string) => `thread:${id}`, mods: "mods" };
+export const rooms = { user: (id: string) => `user:${id}`, thread: (id: string) => `thread:${id}`, mods: "mods", /** Everybody with their phone open. */ phones: "phones", /** The open phones of one person. */ phoneOf: (id: string) => `phone:${id}` };
 
 /**
  * Stops private events reaching this account's open tabs and has them reload. Each tab then finds out
@@ -29,5 +35,5 @@ export const rooms = { user: (id: string) => `user:${id}`, thread: (id: string) 
 export function endSessions(userId: string) {
   const io = getIO();
   io?.to(rooms.user(userId)).emit("session:changed");
-  io?.in(rooms.user(userId)).socketsLeave([rooms.mods, rooms.user(userId)]);
+  io?.in(rooms.user(userId)).socketsLeave([rooms.mods, rooms.phones, rooms.phoneOf(userId), rooms.user(userId)]);
 }

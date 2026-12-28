@@ -1,4 +1,4 @@
-import { ArrowRight, Swords, Wrench } from "lucide-react";
+import { ArrowRight, Newspaper, Swords, Wrench } from "lucide-react";
 import Image from "next/image";
 import { Portrait, UserAvatar } from "@/components/avatar";
 import { toLoadout } from "@/components/cosmetics";
@@ -9,12 +9,14 @@ import { OnlineCount } from "@/components/online-count";
 import { RankBadge } from "@/components/rank-badge";
 import { StatusTag } from "@/components/page-header";
 import { Story } from "@/components/story";
+import { PhoneLink } from "@/components/shell/phone-button";
 import { Star } from "@/components/timeline/star";
 import { TimeAgo } from "@/components/time-ago";
 import { Button } from "@/components/ui/button";
 import { listRoster } from "@/lib/characters";
 import { freeToClaim } from "@/lib/claims";
 import { boardOverview, deskFor, latestNews, latestPosts } from "@/lib/home";
+import { latestPosts as latestOnPulse } from "@/lib/phone/pulse";
 import type { Viewer } from "@/lib/roles";
 import { latestEvents } from "@/lib/timeline/read";
 import { years } from "@/lib/timeline/stream";
@@ -22,13 +24,14 @@ import { getViewer } from "@/lib/viewer";
 
 export default async function HomePage() {
   const viewer = await getViewer();
-  const [boards, announcements, dropped, posts, history, top] = await Promise.all([
+  const [boards, announcements, dropped, posts, history, top, pulse] = await Promise.all([
     boardOverview(viewer),
     latestNews(),
     freeToClaim(),
     latestPosts(6),
     latestEvents(3),
     listRoster({ ranked: true, take: 5 }),
+    viewer ? latestOnPulse(3) : [],
   ]);
 
   return (
@@ -92,6 +95,37 @@ export default async function HomePage() {
                       </Link>
                       <TimeAgo date={p.createdAt} className="mt-0.5 block text-sm text-muted-foreground" />
                     </p>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+          {pulse.length > 0 && (
+            <section data-testid="home-pulse">
+              <h2 className="mb-3 text-2xl">
+                <PhoneLink href="/phone/pulse" className="hover:underline">
+                  On Pulse
+                </PhoneLink>
+              </h2>
+              <ul className="space-y-1.5">
+                {pulse.map((p) => (
+                  <li key={p.id}>
+                    <PhoneLink href={`/phone/pulse/${p.id}`} className="flex gap-3 rounded-md bg-card px-3 py-2.5 hover:bg-accent">
+                      {p.author.avatar ? (
+                        <Portrait src={p.author.avatar} name={p.author.name} className="w-9 self-start" sizes="36px" />
+                      ) : (
+                        <span className="flex size-9 shrink-0 items-center justify-center rounded-md bg-primary text-primary-foreground" aria-hidden>
+                          <Newspaper className="size-5" />
+                        </span>
+                      )}
+                      <span className="min-w-0 flex-1 leading-snug">
+                        <span className="flex items-baseline justify-between gap-3">
+                          <span className="min-w-0 truncate font-bold">{p.author.name}</span>
+                          <TimeAgo date={p.at} className="shrink-0 text-sm text-muted-foreground" />
+                        </span>
+                        <span className="line-clamp-2 text-[0.9375rem] [overflow-wrap:anywhere]">{p.text || (p.poll ? "Asked a question" : p.images.length > 0 ? "Posted a picture" : (p.attached?.title ?? ""))}</span>
+                      </span>
+                    </PhoneLink>
                   </li>
                 ))}
               </ul>

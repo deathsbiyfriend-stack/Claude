@@ -114,6 +114,20 @@ Once you agree, start the thread on ${page("/boards", "the website")}. If it goe
 It is all story. An event never changes anybody's stats, claims or fights.`,
     links: [["/timeline", "Open the Time Stream"], ["/rules#timeline", "How it works"]],
   },
+  phone: {
+    label: "The phone",
+    emoji: "📱",
+    words: () => `Every approved character carries a phone. ${page("/phone", "Pick yours up")} with the phone button at the top of the website.
+
+- **Pulse** is where characters post, like, follow each other and run polls. A status is gone after 24 hours.
+- **Messages** are private, between characters, one to one or in a group of up to 15. You can fix or take back what you sent.
+- **You play several characters?** Switch at the top of the phone. Each has their own handle, followers and messages.
+- **Make it yours** in its settings: the handle, a wallpaper, a color, and phones from the shop.
+- \`/pulse recent\` shows the latest posts here, and \`/pulse profile\` looks somebody up.
+
+What happens on a phone is part of the story, and the rules hold there too. Moderators only read a private message when somebody in the chat reports it.`,
+    links: [["/phone", "Open your phone"], ["/rules#phone", "How it works"]],
+  },
   fights: {
     label: "Fights and coins",
     emoji: "⚔️",

@@ -10,6 +10,8 @@ import { returnWelcome } from "./forum";
 import { leaveRegistry } from "./immunity";
 import { audit } from "./moderation";
 import { notify, queueChanged } from "./notify";
+import { settlePhone } from "./phone/accounts";
+import { phoneFiles } from "./phone/images";
 import type { Viewer } from "./roles";
 
 const OPEN = { in: ["ACTIVE" as const, "CHALLENGED" as const] };
@@ -49,7 +51,7 @@ export async function dropCharacter(viewer: Viewer, id: string) {
   if (character.combatants.length > 0) throw new ApiError(409, `${character.name} is in a fight. Finish it or yield first.`);
 
   const unused = !character.claimedAs && character._count.posts === 0 && character._count.combatants === 0;
-  const files = unused ? await pictureFiles(id) : [];
+  const files = unused ? [...(await pictureFiles(id)), ...(await phoneFiles(id))] : [];
   const lost = await db.$transaction(async (tx) => {
     await lockPlayer(tx, viewer.id);
     if (unused) {
@@ -68,6 +70,7 @@ export async function dropCharacter(viewer: Viewer, id: string) {
     return returnWelcome(tx, character);
   });
   if (lost > 0) coinsChanged(viewer.id);
+  await settlePhone(id);
   await Promise.all(files.map(removeImage));
   queueChanged();
   return { deleted: unused, lost };
@@ -88,6 +91,7 @@ export async function rejectCharacter(viewer: Viewer, id: string, reason: string
     await leaveRegistry(tx, id, viewer.id, "The character was rejected");
     await tx.character.update({ where: { id }, data: { approved: false, moderationStatus: "DENIED", modComment: reason } });
   });
+  await settlePhone(id);
   for (const fight of character.combatants) await endFight(viewer, fight.encounterId).catch((error) => void (error instanceof ApiError || console.error(error)));
   await audit(viewer.id, { targetType: "CHARACTER", targetId: id, action: "REJECT", comment: reason });
   if (character.userId !== viewer.id) await notify(character.userId, { type: "MODERATION", title: `${character.name} was rejected`, body: reason, href: `/characters/${id}` });

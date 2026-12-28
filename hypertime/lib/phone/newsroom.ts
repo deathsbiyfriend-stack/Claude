@@ -1,0 +1,112 @@
+import { db } from "../db";
+import { calledBy } from "../cards/view";
+import { published } from "./pulse";
+import { readPhoneSwitches } from "./state";
+import { tagsIn } from "./words";
+
+/**
+ * The three news desks report what really happens on the forum: fights, new stories, Fixed Points and new faces. A
+ * headline carries no names of threads, because those can change: the link under it always shows the title as it is now.
+ */
+const HOUR = 60 * 60_000;
+/** News is only news while there is not too much of it. */
+export const HEADLINES_AN_HOUR = 6;
+
+type Desk = "dailyplanet" | "gothamgazette" | "wgbsofficial";
+type Story = { key: string; desk: Desk; text: string; threadId?: string; timelineEventId?: string };
+
+/** The same event always gets the same line, and two in a row rarely do. */
+export function pick(lines: string[], key: string) {
+  let sum = 0;
+  for (const c of key) sum = (sum * 31 + c.charCodeAt(0)) >>> 0;
+  return lines[sum % lines.length];
+}
+
+async function report(story: Story) {
+  if (!(await readPhoneSwitches()).newsroom) return null;
+  const desk = await db.phoneAccount.findFirst({ where: { handleNorm: story.desk, characterId: null, closedAt: null }, select: { id: true } });
+  if (!desk) return null;
+  if ((await db.pulsePost.count({ where: { newsKey: { not: null }, NOT: { newsKey: { startsWith: "welcome:" } }, createdAt: { gt: new Date(Date.now() - HOUR) } } })) >= HEADLINES_AN_HOUR) return null;
+  const { count } = await db.pulsePost.createMany({ data: [{ authorId: desk.id, content: story.text, tags: tagsIn(story.text), newsKey: story.key, threadId: story.threadId, timelineEventId: story.timelineEventId }], skipDuplicates: true });
+  if (count === 0) return null;
+  const { id } = await db.pulsePost.findUniqueOrThrow({ where: { newsKey: story.key }, select: { id: true } });
+  await published(id);
+  return id;
+}
+/** The news must never get in the way of what it is about. */
+const quietly = (work: Promise<unknown>) => work.then(() => undefined, (e) => console.error("The newsroom:", e));
+
+const named = { select: { name: true, alias: true, phone: { select: { handle: true, closedAt: true } } } } as const;
+/** By their handle, so that the headline leads to them, and they hear about it. */
+const onRecord = (c: { name: string; alias: string | null; phone: { handle: string; closedAt: Date | null } | null }) => (c.phone && !c.phone.closedAt ? `@${c.phone.handle}` : calledBy(c));
+
+export const LINES = {
+  thread: {
+    gothamgazette: (who: string, place: string) => [
+      `Something has started in ${place} tonight. Witnesses name ${who}.`,
+      `${who} was seen in ${place} after dark. The Gazette has sent somebody who runs quickly.`,
+      `One name in the night editor’s notebook: ${who}. Location: ${place}. The rest is still being written.`,
+      `Police scanners are busy in ${place}, and ${who} is in the middle of it.`,
+    ],
+    dailyplanet: (who: string, place: string) => [
+      `Reports are coming in from ${place}. At the centre of them: ${who}.`,
+      `On the record: ${who} was in ${place} today, and something has begun.`,
+      `Our newsroom is following events in ${place}, where ${who} has been sighted. More as we get it.`,
+      `${place} has a new story, and ${who} is on the front page of it.`,
+    ],
+  },
+  won: (winner: string, loser: string, round: number) => [
+    `It is over. ${winner} has beaten ${loser}${round > 1 ? ` in round ${round}` : ""}. #FightNight`,
+    `Our viewers are still calling in: ${winner} stood, ${loser} did not. #FightNight`,
+    `Final result: ${winner} defeats ${loser}. We have the pictures. #FightNight`,
+    `Down goes ${loser}. ${winner} walks away, and our helicopter pilot would like the rest of the day off. #FightNight`,
+  ],
+  yielded: (winner: string, loser: string) => [`${loser} has yielded to ${winner}. Knowing when to stop is a power too. #FightNight`, `No knockout tonight: ${loser} gave way, and ${winner} takes it. #FightNight`],
+  drew: (a: string, b: string) => [`${a} and ${b} fought until the clock ran out. Neither of them went down. #FightNight`, `Nobody won, and nobody would say they lost: ${a} against ${b} ends in a draw. #FightNight`],
+  fixed: () => [
+    "The history books have a new line, and it is written in ink. This always happened, and it always will. #TimeStream",
+    "For the record, and for every version of it: this is a Fixed Point now. #TimeStream",
+    "Our archive has checked twice. However you tell the story, this is in it. #TimeStream",
+  ],
+  face: (who: string, name: string) => [`A new face in the story: ${name}. Find them on Pulse as ${who}. #NewInTown`, `Remember the name ${name}. You can say hello to ${who} from today. #NewInTown`, `${name} has arrived, and ${who} is online. Our style guide has been updated. #NewInTown`],
+};
+
+export const newStory = (threadId: string) =>
+  quietly(
+    (async () => {
+      const thread = await db.thread.findUnique({ where: { id: threadId }, select: { category: true, posts: { where: { isOpening: true, moderationStatus: "APPROVED" }, take: 1, select: { character: named } } } });
+      const speaker = thread?.posts[0]?.character;
+      const board = thread && speaker && (await db.board.findUnique({ where: { slug: thread.category }, select: { name: true, inCharacter: true } }));
+      if (!thread || !speaker || !board?.inCharacter) return;
+      const desk = thread.category === "gotham" ? "gothamgazette" : "dailyplanet";
+      const key = `thread:${threadId}`;
+      await report({ key, desk, threadId, text: `${pick(LINES.thread[desk](onRecord(speaker), board.name), key)} #${board.name.replace(/[^\p{L}\p{N}]+/gu, "")}` });
+    })(),
+  );
+
+export const fightOver = (encounterId: string, how: "won" | "yielded" | "drew") =>
+  quietly(
+    (async () => {
+      const fight = await db.encounter.findUnique({ where: { id: encounterId }, select: { threadId: true, winnerId: true, round: true, combatants: { orderBy: { challenger: "desc" }, select: { characterId: true, character: named } } } });
+      if (!fight || fight.combatants.length < 2) return;
+      const key = `fight:${encounterId}`;
+      const [a, b] = fight.combatants;
+      const winner = fight.winnerId === b.characterId ? b : a;
+      const loser = winner === a ? b : a;
+      const names = [onRecord(winner.character), onRecord(loser.character)] as const;
+      await report({ key, desk: "wgbsofficial", threadId: fight.threadId, text: pick(fight.winnerId === null || how === "drew" ? LINES.drew(...names) : how === "yielded" ? LINES.yielded(...names) : LINES.won(...names, fight.round), key) });
+    })(),
+  );
+
+export const fixedPoint = (eventId: string) => quietly(report({ key: `fixed:${eventId}`, desk: "dailyplanet", timelineEventId: eventId, text: pick(LINES.fixed(), eventId) }));
+
+export const newFace = (characterId: string) =>
+  quietly(
+    (async () => {
+      const c = await db.character.findUnique({ where: { id: characterId }, select: { ...named.select, memberships: { orderBy: { place: "asc" }, take: 1, select: { faction: { select: { slug: true } } } } } });
+      if (!c?.phone || c.phone.closedAt) return;
+      const key = `face:${characterId}`;
+      const gotham = ["gotham-knights", "birds-of-prey", "red-hood-outlaws", "league-of-assassins"].includes(c.memberships[0]?.faction.slug ?? "");
+      await report({ key, desk: gotham ? "gothamgazette" : "dailyplanet", text: pick(LINES.face(`@${c.phone.handle}`, calledBy(c)), key) });
+    })(),
+  );

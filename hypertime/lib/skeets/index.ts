@@ -17,6 +17,7 @@ import { economy, economyPages } from "./commands/economy";
 import { faction } from "./commands/faction";
 import { guide } from "./commands/guide";
 import { lore } from "./commands/lore";
+import { pulse } from "./commands/pulse";
 import { setup } from "./commands/setup";
 import { staff } from "./commands/staff";
 import { immunity, immunityPages } from "./commands/immunity";
@@ -38,7 +39,7 @@ import { voice } from "./voice";
  * who is asking, and hands each request to lib/skeets/commands.
  */
 
-const MODULES: Module[] = [account, characters, economy, combat, lore, timeline, writingCommands, wanted, immunity, faction, boosterCommands, guide, setup, staff, welcome];
+const MODULES: Module[] = [account, characters, economy, combat, lore, timeline, pulse, writingCommands, wanted, immunity, faction, boosterCommands, guide, setup, staff, welcome];
 const commands = new Map<string, Command>(MODULES.flatMap((m) => m.commands.map((c) => [c.data.name, c] as const)));
 const presses: Record<string, Press> = Object.assign({}, ...MODULES.map((m) => m.presses));
 const forms: Record<string, Filled> = Object.assign({}, ...MODULES.map((m) => m.forms));

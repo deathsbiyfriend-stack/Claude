@@ -10,11 +10,12 @@ import { SHOP } from "../lib/shop-stock";
 import { DEFAULT_RANKS } from "../lib/stats";
 import type { CodexCategory } from "../generated/prisma/enums";
 import { CARD_STOCK, FONT_STOCK } from "../lib/cards/stock";
+import { PHONE_STOCK } from "../lib/phone/stock";
 import type { Prisma } from "../generated/prisma/client";
 
 export async function seedCore() {
   if ((await db.rankThreshold.count()) === 0) await db.rankThreshold.createMany({ data: DEFAULT_RANKS });
-  await db.shopItem.createMany({ data: [...SHOP, ...CARD_STOCK, ...FONT_STOCK], skipDuplicates: true });
+  await db.shopItem.createMany({ data: [...SHOP, ...CARD_STOCK, ...FONT_STOCK, ...PHONE_STOCK], skipDuplicates: true });
   await db.faction.createMany({ data: starterRows(), skipDuplicates: true });
 
   type Entry = { title: string; category: CodexCategory; summary: string; content: string; infobox: Prisma.InputJsonValue; imageUrl: string | null; sourceUrl: string };

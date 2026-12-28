@@ -49,7 +49,13 @@ export async function runJobs() {
   const [posted, locked] = [await postWaiting(), await lockQuietThreads()];
   await expireWanted();
   await settleBoosters();
+  // Everybody in play gets a phone, whoever missed out on theirs included. After that it is only tidying up.
+  const { settlePhones } = await import("./phone/accounts");
+  const phones = await settlePhones();
+  await (await import("./phone/statuses")).sweepStatuses();
+  await (await import("./phone/images")).sweepPhotos();
   await db.draft.deleteMany({ where: { savedAt: { lt: new Date(Date.now() - DRAFT_DAYS * DAY) } } });
+  if (phones) console.log(`Jobs: switched ${phones} phones on or off.`);
   if (posted || locked) console.log(`Jobs: put up ${posted} waiting posts and pictures, locked ${locked} quiet threads.`);
   return { posted, locked };
 }

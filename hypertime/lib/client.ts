@@ -8,7 +8,7 @@ export class ClientError extends Error {
   }
 }
 
-type Init = { method?: "GET" | "POST" | "PATCH" | "PUT" | "DELETE"; json?: unknown; form?: FormData; signal?: AbortSignal; /** Finishes even if the page is being closed. Browsers only allow it for small requests. */ keepalive?: boolean };
+type Init = { method?: "GET" | "POST" | "PATCH" | "PUT" | "DELETE"; json?: unknown; form?: FormData; headers?: Record<string, string>; signal?: AbortSignal; /** Finishes even if the page is being closed. Browsers only allow it for small requests. */ keepalive?: boolean };
 
 export async function api<T = { ok: true }>(path: string, init: Init = {}): Promise<T> {
   const method = init.method ?? (init.json !== undefined || init.form ? "POST" : "GET");
@@ -18,7 +18,7 @@ export async function api<T = { ok: true }>(path: string, init: Init = {}): Prom
       method,
       signal: init.signal,
       keepalive: init.keepalive,
-      headers: init.json !== undefined ? { "Content-Type": "application/json" } : undefined,
+      headers: { ...init.headers, ...(init.json !== undefined && { "Content-Type": "application/json" }) },
       body: init.json !== undefined ? JSON.stringify(init.json) : init.form,
     });
   } catch (error) {

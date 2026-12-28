@@ -58,12 +58,21 @@ async function main() {
   io.on("connection", async (socket) => {
     socket.on("thread:join", (id) => typeof id === "string" && id.length <= 40 && void socket.join(rooms.thread(id)));
     socket.on("thread:leave", (id) => typeof id === "string" && void socket.leave(rooms.thread(id)));
+    // A page that opens on the phone says so at once, which is before we know who it is. So this is kept until we do.
+    let looking = false;
+    let phone: string[] = [];
+    const seat = () => (looking ? void socket.join(phone) : phone.forEach((room) => void socket.leave(room)));
+    socket.on("phone:open", () => ((looking = true), seat()));
+    socket.on("phone:close", () => ((looking = false), seat()));
     socket.emit("presence", { online: online.size });
 
     const user = await userFromCookies(socket.handshake.headers.cookie);
     if (!user || !socket.connected) return;
     await socket.join(rooms.user(user.id));
     if (user.role !== "USER") await socket.join(rooms.mods);
+    phone = [rooms.phones, rooms.phoneOf(user.id)];
+    seat();
+    socket.emit("ready");
     online.set(user.id, (online.get(user.id) ?? 0) + 1);
     broadcastPresence();
     socket.on("disconnect", () => {

@@ -1,5 +1,6 @@
 "use client";
 import dynamic from "next/dynamic";
+import { usePathname } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AMBIENT_TRACKS, type Track } from "@/lib/tracks";
 import { youtubeVideo, type Video } from "@/lib/youtube";
@@ -36,12 +37,17 @@ export function useMusic(): Music {
 export const THEME_TRACK_ID = 100;
 
 export function MusicProvider({ children, dark }: { children: ReactNode; dark: boolean }) {
-  const [open, setOpenState] = useState(false);
+  // The phone has the screen to itself. Music plays on out of sight, but YouTube does not allow that for a video.
+  const onPhone = usePathname().startsWith("/phone");
+  const [wanted, setOpenState] = useState(false);
+  const open = wanted && !onPhone;
   const [mounted, setMounted] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [theme, setTheme] = useState<Track | null>(null);
   const [request, setRequest] = useState<PlayRequest | null>(null);
   const [video, setVideo] = useState<Video | null>(null);
+
+  if (onPhone && video) setVideo(null);
 
   const setOpen = useCallback((next: boolean) => {
     if (next) setMounted(true);

@@ -1,16 +1,18 @@
 "use client";
-import { ArrowDown, ArrowUp, ArrowUpRight, Flag, GitBranch, Link2, Pencil, Route, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpRight, Flag, GitBranch, Link2, Pencil, Route, Smartphone, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { UserAvatar } from "@/components/avatar";
 import { Field, FormError } from "@/components/field";
 import Link from "@/components/link";
+import { PhoneLink } from "@/components/shell/phone-button";
 import { Story } from "@/components/story";
 import { TimeAgo } from "@/components/time-ago";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { useViewer } from "@/components/viewer-context";
 import { api, errorMessage, useRequest } from "@/lib/client";
 import type { EventDetail } from "@/lib/timeline/read";
 import { FIXED_POINT_WORDS, kindLabel, years, type StreamEra, type StreamEvent, type StreamFace, type StreamTeam } from "@/lib/timeline/stream";
@@ -40,6 +42,7 @@ type Props = {
 
 /** Everything about one event. In the middle of a large screen, and from the bottom on a phone. */
 export function TimelineEventCard({ event, id, turn, eras, teams, faces, earlier, later, canBranch, onOpen, onClose, onFollow, onEdit, onChanged }: Props) {
+  const viewer = useViewer();
   const [read, setRead] = useState<{ key: string; detail?: EventDetail; problem?: string } | null>(null);
   const [asking, setAsking] = useState<"delete" | "fix" | "unfix" | "report" | "branch" | null>(null);
   const key = `${id}:${turn}`;
@@ -231,6 +234,13 @@ export function TimelineEventCard({ event, id, turn, eras, teams, faces, earlier
                   <Button variant="outline" onClick={() => void share()}>
                     <Link2 /> Copy link
                   </Button>
+                  {viewer && detail.status === "APPROVED" && (
+                    <Button asChild variant="outline">
+                      <PhoneLink href={`/phone/pulse/compose?event=${id}`}>
+                        <Smartphone /> Share on Pulse
+                      </PhoneLink>
+                    </Button>
+                  )}
                   {detail.rights.edit && (
                     <Button variant="outline" onClick={() => onEdit(detail)}>
                       <Pencil /> {detail.status === "DENIED" ? "Make changes" : "Edit"}

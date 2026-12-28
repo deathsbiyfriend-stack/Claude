@@ -8,6 +8,7 @@ import { assertFonts } from "./font-shop";
 import { assertSpeaker, onPosted, visibleThreads } from "./forum";
 import { audit } from "./moderation";
 import { notify, threadChanged } from "./notify";
+import { fightOver } from "./phone/newsroom";
 import { powersOf, readMake, readStatuses } from "./powers";
 import { RULES } from "./rules";
 import { getRank, maxEnergy, maxHp, type AbilitySpec, type Rank } from "./stats";
@@ -167,6 +168,7 @@ export async function resolve(viewer: Viewer, input: ResolveInput) {
   });
 
   const { post, log, thread } = result;
+  if (result.over) await fightOver(input.encounterId, !log.winnerId ? "drew" : input.action.type === "yield" ? "yielded" : "won");
   if (input.narration) await finishDraft(viewer.id, `fight:${input.encounterId}`);
   const coins = input.narration ? await onPosted(post.id) : 0; // the usual coins; a turn with no writing earns none
 

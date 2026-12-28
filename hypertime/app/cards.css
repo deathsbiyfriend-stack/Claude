@@ -201,6 +201,7 @@
 [data-lettering="horror"] { font-family: Creepster, var(--font-heading); font-weight: 400; letter-spacing: 0.03em; }
 [data-lettering="pixel"] { font-family: Silkscreen, monospace; font-weight: 400; letter-spacing: -0.03em; line-height: 1.05; }
 .hc-under { margin-top: -0.2em; font-weight: 600; color: var(--c-quiet); }
+.hc-handle { margin-top: -0.35em; font-size: 0.86em; color: var(--c-quiet); overflow-wrap: anywhere; }
 .hc-title { font-size: 0.93em; font-weight: 650; color: var(--c-accent-ink); overflow-wrap: anywhere; }
 .hc-line { display: flex; flex-wrap: wrap; align-items: center; gap: 0.2em 0.8em; font-size: max(0.86em, 11px); font-weight: 600; }
 .hc[data-align="center"] .hc-words .hc-line { justify-content: center; }

@@ -11,6 +11,7 @@ import { MotionProvider } from "@/components/providers/motion-provider";
 import { MusicProvider } from "@/components/providers/music-provider";
 import { SocketProvider } from "@/components/providers/socket-provider";
 import { RanksProvider } from "@/components/ranks-context";
+import { Chrome } from "@/components/shell/chrome";
 import { ProgressBar } from "@/components/shell/progress";
 import { SiteFooter } from "@/components/shell/site-footer";
 import { SiteHeader } from "@/components/shell/site-header";
@@ -53,12 +54,16 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
               <TooltipProvider>
                 <SocketProvider>
                   <MusicProvider dark={dark}>
-                    <SiteHeader />
-                    {viewer?.needsConfirm && <ConfirmBanner />}
+                    <Chrome>
+                      <SiteHeader />
+                      {viewer?.needsConfirm && <ConfirmBanner />}
+                    </Chrome>
                     <main id="main" className="flex-1">
                       {children}
                     </main>
-                    <SiteFooter />
+                    <Chrome>
+                      <SiteFooter />
+                    </Chrome>
                   </MusicProvider>
                 </SocketProvider>
               </TooltipProvider>
