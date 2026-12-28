@@ -11,7 +11,7 @@ import type { Prisma } from "../generated/prisma/client";
 
 export const PAGE_SIZE = 20;
 
-/** Threads whose opening post is still in the queue show only to their author and moderators. */
+/** Threads whose first post was sent back show only to their author and moderators. */
 export function visibleThreads(viewer: Pick<Viewer, "id" | "role"> | null): Prisma.ThreadWhereInput {
   if (isMod(viewer)) return {};
   const approved: Prisma.ThreadWhereInput = { posts: { some: { isOpening: true, moderationStatus: "APPROVED" } } };
@@ -57,8 +57,6 @@ export async function assertSpeaker(authorId: string, characterId: string | null
   return character;
 }
 
-const statusFor = (viewer: Viewer) => (isMod(viewer) ? ("APPROVED" as const) : ("PENDING" as const));
-
 export async function createThread(
   viewer: Viewer,
   input: { title: string; category: string; content: string; characterId?: string | null; factionId?: string | null; themeSongUrl?: string | null },
@@ -77,15 +75,12 @@ export async function createThread(
       authorId: viewer.id,
       factionId: input.factionId ?? null,
       themeSongUrl: input.themeSongUrl ?? null,
-      posts: { create: { authorId: viewer.id, characterId: speaker?.id ?? null, content: input.content, isOpening: true, moderationStatus: statusFor(viewer) } },
+      posts: { create: { authorId: viewer.id, characterId: speaker?.id ?? null, content: input.content, isOpening: true, moderationStatus: "APPROVED" } },
     },
     include: { posts: true },
   });
   await finishDraft(viewer.id, "new-thread");
-  const post = thread.posts[0];
-  if (post.moderationStatus === "APPROVED") await onPostApproved(post.id);
-  else queueChanged();
-  return { id: thread.id, status: post.moderationStatus };
+  return { id: thread.id, coins: await onPosted(thread.posts[0].id) };
 }
 
 export async function createPost(viewer: Viewer, input: { threadId: string; content: string; characterId?: string | null; parentId?: string | null }) {
@@ -104,27 +99,22 @@ export async function createPost(viewer: Viewer, input: { threadId: string; cont
   }
 
   const post = await db.post.create({
-    data: { threadId: thread.id, authorId: viewer.id, characterId: speaker?.id ?? null, content: input.content, parentId, moderationStatus: statusFor(viewer) },
+    data: { threadId: thread.id, authorId: viewer.id, characterId: speaker?.id ?? null, content: input.content, parentId, moderationStatus: "APPROVED" },
   });
   await finishDraft(viewer.id, `thread:${thread.id}`);
-  if (post.moderationStatus === "APPROVED") await onPostApproved(post.id);
-  else {
-    queueChanged();
-    threadChanged(thread.id);
-  }
-  return { id: post.id, status: post.moderationStatus };
+  return { id: post.id, coins: await onPosted(post.id) };
 }
 
 const MENTION = /(^|[^\w@/])@([A-Za-z0-9_-]{3,24})/g;
 export const findMentions = (text: string) => [...new Set([...text.matchAll(MENTION)].map((m) => m[2].toLowerCase()))].slice(0, 10);
 
-/** Everything that happens when a post becomes public: coins, the milestone, and telling people. Returns what its author earned. */
-export async function onPostApproved(postId: string) {
+/** Everything that happens when a post goes up: coins, the milestone, and telling people. Returns what its author earned. */
+export async function onPosted(postId: string) {
   const post = await db.post.findUnique({
     where: { id: postId },
     include: { author: { select: { id: true, username: true } }, thread: { select: { id: true, title: true, authorId: true } }, parent: { select: { authorId: true } }, character: { select: { name: true } } },
   });
-  // Its author deleted it while a moderator was pressing the button.
+  // Its author deleted it in the same moment.
   if (!post) return 0;
   const { thread } = post;
   await db.thread.update({ where: { id: thread.id }, data: { lastPostAt: new Date() } });
@@ -162,23 +152,39 @@ export async function onPostApproved(postId: string) {
   return earned;
 }
 
+/** Puts a post back up after a moderator sent it back. Nobody is told about it a second time, unless this is its first time up. */
+export async function backUp(post: { id: string; threadId: string }) {
+  if (!(await db.coinTransaction.findUnique({ where: { dedupeKey: `post:${post.id}:approved` }, select: { id: true } }))) return onPosted(post.id);
+  const earned = await settlePost(post.id);
+  threadChanged(post.threadId);
+  return earned;
+}
+
+/** Posts used to wait for a moderator. Whatever was still waiting when that changed goes up here, and pays like any other. */
+export async function postWaiting() {
+  const posts = await db.post.findMany({ where: { moderationStatus: "PENDING" }, orderBy: { createdAt: "asc" }, select: { id: true, authorId: true, threadId: true, thread: { select: { title: true } } } });
+  for (const post of posts) {
+    const { count } = await db.post.updateMany({ where: { id: post.id, moderationStatus: "PENDING" }, data: { moderationStatus: "APPROVED" } });
+    if (count === 0) continue;
+    const earned = await backUp(post);
+    await notify(post.authorId, { type: "MODERATION", title: `Your post in "${post.thread.title}" is up`, body: `Posts no longer wait for a moderator.${earned > 0 ? ` This one earned you ${earned} coins.` : ""}`, href: `/threads/${post.threadId}#post-${post.id}` });
+  }
+  const pictures = await db.cardPicture.updateMany({ where: { moderationStatus: "PENDING" }, data: { moderationStatus: "APPROVED" } });
+  if (posts.length + pictures.count > 0) queueChanged();
+  return posts.length + pictures.count;
+}
+
 export async function editPost(viewer: Viewer, postId: string, content: string) {
   const post = await db.post.findUnique({ where: { id: postId }, include: { thread: { select: { locked: true, title: true } } } });
   if (!post) throw new ApiError(404, "That post does not exist.");
   if (post.authorId !== viewer.id) throw new ApiError(403, "You can only edit your own posts.");
   if (post.thread.locked && !isMod(viewer)) throw new ApiError(409, "This thread is locked.");
   await assertFonts(viewer.id, content, post.content);
-  // An edit goes back through review. Otherwise approval would only cover the first draft.
-  const updated = await db.post.update({
-    where: { id: postId },
-    data: { content, editedAt: new Date(), moderationStatus: statusFor(viewer), modComment: null, modCommentPublic: false, staleNotifiedAt: null },
-  });
+  // One that was sent back goes up again with this, and the comment about it goes away.
+  await db.post.update({ where: { id: postId }, data: { content, editedAt: new Date(), moderationStatus: "APPROVED", modComment: null, modCommentPublic: false } });
   await finishDraft(viewer.id, `edit:${postId}`);
-  if (updated.moderationStatus === "PENDING") queueChanged();
-  // What they cut goes back at once. What they added is paid for when it is approved.
-  await settlePost(updated.id);
-  threadChanged(updated.threadId);
-  return { id: updated.id, status: updated.moderationStatus };
+  // What they cut goes back, and what they added is paid for.
+  return { id: postId, coins: await backUp(post) };
 }
 
 /** Which posts go when this one does, or why it has to stay. */
@@ -196,6 +202,9 @@ async function removal(tx: Tx, viewer: Viewer, post: { id: string; authorId: str
   if (all.some((p) => p.kind === "COMBAT") || (await tx.encounter.count({ where: { threadId: post.threadId, status: { in: ["ACTIVE", "ENDED"] } } })) > 0) throw new ApiError(409, "There was a fight in this thread, so it stays. You can still edit this post.");
   return { ids: all.map((p) => p.id), whole: true };
 }
+
+/** Skeets takes his message about this thread down. If it comes back, he posts a new one. */
+export const hideFromDiscord = (tx: Tx | typeof db, threadId: string) => tx.$executeRaw`UPDATE discord_posts SET key = 'gone:' || key WHERE key = ${`thread:${threadId}`}`;
 
 const removable = { author: { select: { role: true, username: true } }, thread: { select: { id: true, title: true, authorId: true, category: true, locked: true } } } satisfies Prisma.PostInclude;
 
@@ -240,7 +249,7 @@ export type BeforeDelete = Awaited<ReturnType<typeof beforeDelete>>;
 export async function deletePost(viewer: Viewer, postId: string, reason: string | null) {
   const done = await db.$transaction(async (tx) => {
     const { threadId } = (await tx.post.findUnique({ where: { id: postId }, select: { threadId: true } })) ?? {};
-    // Locked before counting: a reply that comes in now waits, or is counted. Then every post, so that an approval cannot pay in between.
+    // Locked before counting: a reply that comes in now waits, or is counted. Then every post, so that nothing can pay in between.
     if (threadId) await tx.$queryRaw`SELECT 1 FROM threads WHERE id = ${threadId}::uuid FOR UPDATE`;
     if (threadId) await tx.$queryRaw`SELECT 1 FROM posts WHERE "threadId" = ${threadId}::uuid ORDER BY id FOR UPDATE`;
     const post = await tx.post.findUnique({ where: { id: postId }, include: removable });
@@ -268,15 +277,13 @@ export async function deletePost(viewer: Viewer, postId: string, reason: string 
     let welcomes = 0;
     for (const character of gaveUp) welcomes += await returnWelcome(tx, character);
     if (!mine) await tx.moderationAction.create({ data: { moderatorId: viewer.id, targetType: "THREAD", targetId: thread.id, action: whole ? "REMOVE_THREAD" : "REMOVE_POST", comment: `${whole ? `"${thread.title}" by ${post.author.username}` : `By ${post.author.username}`}. ${reason}` } });
-    // Skeets takes his message about the thread down as well.
-    if (whole) await tx.$executeRaw`UPDATE discord_posts SET key = 'gone:' || key WHERE key = ${`thread:${thread.id}`}`;
+    if (whole) await hideFromDiscord(tx, thread.id);
     return { authorId: post.authorId, mine, whole, thread, coins: coins + (bonus?.amount ?? 0) + welcomes };
   });
   const { authorId, mine, whole, thread, coins } = done;
   await finishDraft(viewer.id, `edit:${postId}`);
   if (coins > 0) coinsChanged(authorId);
   if (!mine) await notify(authorId, { type: "MODERATION", title: whole ? `Your thread "${thread.title}" was removed` : `Your post in "${thread.title}" was removed`, body: [reason, coins > 0 && `The ${coins} coins it earned went with it.`].filter(Boolean).join("\n\n"), href: whole ? `/boards/${thread.category}` : `/threads/${thread.id}` });
-  queueChanged();
   threadChanged(thread.id);
   return { whole, coins, board: thread.category };
 }

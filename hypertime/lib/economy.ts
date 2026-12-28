@@ -41,23 +41,23 @@ export async function takeBack(tx: Tx, userId: string, amount: number, reason: s
 export const coinsChanged = (userId: string) => void getIO()?.to(rooms.user(userId)).emit("coins:changed");
 
 /**
- * Brings what a post has paid in line with what it says right now, and returns the difference. An approved post pays for
- * all of it. One that is waiting never pays more than before, and one that was sent back holds its coins until it is approved.
+ * Brings what a post has paid in line with what it says right now, and returns the difference. A post that is up pays for
+ * all of it, and one that was sent back holds its coins until it is up again.
  */
 export async function settlePost(postId: string): Promise<number> {
   const done = await db.$transaction(async (tx) => {
-    // An approval, an edit and a delete at the same moment take turns here, so none of them pays for what is already gone.
+    // Two edits, or an edit and a delete, at the same moment take turns here, so none of them pays for what is already gone.
     await tx.$queryRaw`SELECT 1 FROM posts WHERE id = ${postId}::uuid FOR UPDATE`;
     const post = await tx.post.findUnique({ where: { id: postId }, select: { authorId: true, content: true, moderationStatus: true, paidLength: true, paidFor: true, paidCoins: true, thread: { select: { title: true } } } });
     if (!post) return null;
     const { authorId, paidLength, paidCoins, moderationStatus: status, thread: { title } } = post;
     const length = writtenLength(post.content);
     const worth = worthNow(post, length);
-    const due = status === "APPROVED" ? worth : status === "DENIED" ? 0 : Math.min(paidCoins, worth);
+    const due = status === "APPROVED" ? worth : 0;
     await tx.post.update({ where: { id: postId }, data: { paidCoins: due, ...(status === "APPROVED" && length > paidLength && { paidLength: length, paidFor: worth }) } });
     if (due < paidCoins) await takeBack(tx, authorId, paidCoins - due, status === "DENIED" ? `Sent back for changes: a post in "${title}"` : `Shortened a post in "${title}"`);
     if (due > paidCoins) await tx.coinTransaction.create({ data: { userId: authorId, amount: due - paidCoins, reason: `Wrote ${length.toLocaleString("en-US")} characters in "${title}"` } });
-    const first = status === "APPROVED" ? (await tx.coinTransaction.createMany({ data: [{ userId: authorId, amount: REWARDS.postApproved, reason: `Post approved in "${title}"`, dedupeKey: `post:${postId}:approved` }], skipDuplicates: true })).count * REWARDS.postApproved : 0;
+    const first = status === "APPROVED" ? (await tx.coinTransaction.createMany({ data: [{ userId: authorId, amount: REWARDS.postApproved, reason: `Posted in "${title}"`, dedupeKey: `post:${postId}:approved` }], skipDuplicates: true })).count * REWARDS.postApproved : 0;
     const paid = first + Math.max(0, due - paidCoins);
     if (paid > 0) await tx.user.update({ where: { id: authorId }, data: { coins: { increment: paid } } });
     return { authorId, change: first + due - paidCoins };

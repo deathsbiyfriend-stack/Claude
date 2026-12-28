@@ -38,10 +38,9 @@ export function ReplyBox({ threadId, speakers, looks, defaultSpeaker }: { thread
       onSubmit={(e) => {
         e.preventDefault();
         void run(async () => {
-          const { status } = await keeper.send(() => api<{ status: string }>("/api/posts", { json: { threadId, content: text, characterId: speaker, parentId: replyTo?.id ?? null } }), { text: "", speaker });
+          const { coins } = await keeper.send(() => api<{ coins: number }>("/api/posts", { json: { threadId, content: text, characterId: speaker, parentId: replyTo?.id ?? null } }), { text: "", speaker });
           clearReply();
-          if (status === "PENDING") toast.success("Sent to the moderators", { description: "You can see your post now. Everyone else will once it is approved." });
-          else toast.success("Posted");
+          toast.success("Posted", { description: `It earned you ${coins} coins.` });
           router.refresh();
         });
       }}

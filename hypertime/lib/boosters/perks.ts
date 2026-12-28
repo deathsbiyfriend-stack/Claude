@@ -85,7 +85,7 @@ export const PERKS: { title: string; rows: Perk[] }[] = [
     rows: [
       { what: "Places for more characters", about: "Canon or original, on top of what everybody has.", tiers: each((t) => `${t.places} more`) },
       { what: "Looks for each character", about: `Everybody else can have ${TIERS[0].looks}.`, tiers: each((t) => String(t.looks)) },
-      { what: "Your sheets and card pictures are read first", about: "Sooner, not more kindly. Every rule stays the same.", tiers: [true, true, true] },
+      { what: "Your character sheets are read first", about: "Sooner, not more kindly. Every rule stays the same.", tiers: [true, true, true] },
       { what: "A private boosters’ channel on Discord", tiers: [true, true, true] },
     ],
   },

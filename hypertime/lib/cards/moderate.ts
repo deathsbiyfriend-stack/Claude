@@ -5,7 +5,7 @@ import { notify } from "../notify";
 import type { Viewer } from "../roles";
 import { calledBy } from "./view";
 
-/** Words go up without a review, and so do the pictures of players with a good record. This takes either one back down. */
+/** Words and pictures go up without a review. This takes either one back down. */
 export async function cleanCard(viewer: Viewer, characterId: string, { reason, pictures, words }: { reason: string; pictures: string[]; words: boolean }) {
   const character = await db.character.findUnique({ where: { id: characterId }, select: { id: true, name: true, alias: true, userId: true, looks: { select: { id: true, design: true } } } });
   if (!character) throw new ApiError(404, "That character does not exist.");
@@ -13,7 +13,6 @@ export async function cleanCard(viewer: Viewer, characterId: string, { reason, p
     if (pictures.length > 0) {
       const { count } = await tx.cardPicture.updateMany({ where: { id: { in: pictures }, characterId, moderationStatus: { not: "DENIED" } }, data: { moderationStatus: "DENIED", modComment: reason } });
       if (count === 0) throw new ApiError(409, "Those pictures are already down.");
-      await tx.user.update({ where: { id: character.userId }, data: { pictureDeniedAt: new Date() } });
     }
     if (words) for (const { id, design } of character.looks) await tx.cardLook.update({ where: { id }, data: { design: { ...(design as object), title: "", status: "", quote: "", song: "" } } });
   });

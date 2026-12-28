@@ -179,8 +179,8 @@ function TurnForm({ encounter, me, them, items, myTurn }: { encounter: OpenEncou
 
   const act = (action: Move["action"]) =>
     run(async () => {
-      const { status } = await keeper.send(() => api<{ status: string }>("/api/combat/resolve", { json: { encounterId: encounter.id, attackerId: me.characterId, defenderId: them.characterId, action, narration: text } }));
-      if (status === "PENDING") toast.success("Turn played", { description: "The result is live. Your writing shows once a moderator approves it." });
+      const { coins } = await keeper.send(() => api<{ coins: number }>("/api/combat/resolve", { json: { encounterId: encounter.id, attackerId: me.characterId, defenderId: them.characterId, action, narration: text } }));
+      if (coins > 0) toast.success("Turn played", { description: `Your writing earned ${coins} coins.` });
       router.refresh();
     });
 

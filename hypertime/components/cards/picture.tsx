@@ -84,7 +84,6 @@ export function CardPortrait({ view, design, px, preload }: { view: CardView; de
           <Figure loadout={view.loadout} bust className="absolute inset-0" />
         )}
         {design.aura !== "none" && <span className="hc-over" aria-hidden />}
-        {picture?.status === "PENDING" && <span className="hc-review">Under review</span>}
       </span>
       <Lines h={h} marks={[...(frame.bare || design.line === "none" ? [] : [{ d: outline, stroke: "accent" as const, width: WIDTH[design.line] }]), ...marks.filter((m) => !m.under)]} />
       {frame.lit && <span className="hc-rim" style={rimOf(outline, h, frame.lit)} aria-hidden />}

@@ -1,7 +1,7 @@
 import { ApiError } from "./api";
 import { db } from "./db";
 import { award, REWARDS, settlePost } from "./economy";
-import { onPostApproved } from "./forum";
+import { backUp, hideFromDiscord } from "./forum";
 import { queueChanged, threadChanged } from "./notify";
 import { getIO, rooms } from "./realtime";
 import { readSettings } from "./settings";
@@ -10,7 +10,7 @@ import { readWeaknesses, weaknessKey, weaknessName, type Weakness } from "./powe
 import { toSheet } from "./sheet-diff";
 import { wantedPlayed } from "./wanted";
 
-type Review = { targetType: "CHARACTER" | "POST" | "CODEX" | "CARD_PICTURE"; targetId: string; action: "APPROVE" | "DENY" | "RELEASE_COMMENT" | "HIDE_COMMENT"; comment?: string; seen?: Date };
+type Review = { targetType: "CHARACTER" | "POST" | "CODEX"; targetId: string; action: "APPROVE" | "DENY" | "RELEASE_COMMENT" | "HIDE_COMMENT"; comment?: string; seen?: Date };
 
 export const audit = (moderatorId: string, r: { targetType: string; targetId: string; action: string; comment?: string | null }) =>
   db.moderationAction.create({ data: { moderatorId, targetType: r.targetType, targetId: r.targetId, action: r.action, comment: r.comment ?? null } });
@@ -22,6 +22,7 @@ function assertNotOwn(viewer: Viewer, ownerId: string | null) {
 
 const alreadyHandled = () => new ApiError(409, "This one was already handled, or its author changed it while you were reading. Reload to see where it stands.");
 
+/** Sheets and Codex drafts wait here for a decision. Posts are up already: this sends one back to its author, or puts it up again. */
 export async function review(viewer: Viewer, input: Review) {
   if (input.action === "RELEASE_COMMENT" || input.action === "HIDE_COMMENT") return releaseComment(viewer, input);
   const status = input.action === "APPROVE" ? ("APPROVED" as const) : ("DENIED" as const);
@@ -53,33 +54,24 @@ export async function review(viewer: Viewer, input: Review) {
       await wantedPlayed(character);
     }
   } else if (input.targetType === "POST") {
-    const post = await db.post.findUnique({ where: { id: input.targetId }, include: { thread: { select: { id: true, title: true } } } });
+    const post = await db.post.findUnique({ where: { id: input.targetId }, include: { thread: { select: { id: true, title: true } }, author: { select: { role: true } } } });
     if (!post) throw new ApiError(404, "That post no longer exists.");
+    if (post.author.role === "ADMIN" && viewer.role !== "ADMIN") throw new ApiError(403, "Only an admin can send back an admin’s post.");
     assertNotOwn(viewer, post.authorId);
     // A comment already released to the thread stays there unless this review replaces it.
     const released = post.modCommentPublic && (comment === null || comment === post.modComment);
     const kept = released ? {} : { modComment: comment, modCommentPublic: false };
-    const { count } = await db.post.updateMany({ where: { id: post.id, moderationStatus: "PENDING", updatedAt: input.seen }, data: { moderationStatus: status, ...kept } });
+    const { count } = await db.post.updateMany({ where: { id: post.id, moderationStatus: status === "DENIED" ? "APPROVED" : "DENIED", updatedAt: input.seen }, data: { moderationStatus: status, ...kept } });
     if (count === 0) throw alreadyHandled();
     owner = post.authorId;
     title = post.isOpening ? post.thread.title : `Your post in "${post.thread.title}"`;
     href = `/threads/${post.thread.id}#post-${post.id}`;
-    if (status === "APPROVED") earned = await onPostApproved(post.id);
+    if (status === "APPROVED") earned = await backUp(post);
     else {
       earned = await settlePost(post.id);
+      if (post.isOpening) await hideFromDiscord(db, post.thread.id);
       threadChanged(post.thread.id);
     }
-  } else if (input.targetType === "CARD_PICTURE") {
-    const picture = await db.cardPicture.findUnique({ where: { id: input.targetId }, include: { character: { select: { id: true, name: true, alias: true, userId: true } } } });
-    if (!picture) throw new ApiError(404, "That picture no longer exists.");
-    assertNotOwn(viewer, picture.character.userId);
-    const { count } = await db.cardPicture.updateMany({ where: { id: picture.id, moderationStatus: "PENDING" }, data: { moderationStatus: status, modComment: comment } });
-    if (count === 0) throw alreadyHandled();
-    owner = picture.character.userId;
-    title = `A picture for ${picture.character.alias || picture.character.name}’s card`;
-    href = `/characters/${picture.character.id}/card`;
-    // A turned down picture means the next ones wait for a review again, however good their record was.
-    if (status === "DENIED") await db.user.update({ where: { id: owner }, data: { pictureDeniedAt: new Date() } });
   } else {
     const entry = await db.codexEntry.findUnique({ where: { id: input.targetId } });
     if (!entry) throw new ApiError(404, "That entry no longer exists.");
@@ -90,9 +82,9 @@ export async function review(viewer: Viewer, input: Review) {
     href = `/codex/${entry.id}`;
   }
 
-  const action = await audit(viewer.id, input);
-  await award(viewer.id, REWARDS.moderationAction, "Reviewed a submission", `moderation:${action.id}`);
-  if (owner && owner !== viewer.id) await tellOwner(owner, { targetType: input.targetType, targetId: input.targetId, status, title, comment: [comment, earned > 0 ? `You earned ${earned} coins.` : earned < 0 && `The ${-earned} coins it earned are on hold until it is approved again.`].filter(Boolean).join("\n\n") || null, href });
+  const action = await audit(viewer.id, input.targetType === "POST" && status === "APPROVED" ? { ...input, action: "PUT_BACK" } : input);
+  if (input.targetType !== "POST") await award(viewer.id, REWARDS.moderationAction, "Reviewed a submission", `moderation:${action.id}`);
+  if (owner && owner !== viewer.id) await tellOwner(owner, { targetType: input.targetType, targetId: input.targetId, status, title, comment: [comment, earned > 0 ? `You earned ${earned} coins.` : earned < 0 && `The ${-earned} coins it earned are on hold until it is up again.`].filter(Boolean).join("\n\n") || null, href });
   queueChanged();
   return { status };
 }
@@ -103,7 +95,7 @@ async function tellOwner(userId: string, r: { targetType: string; targetId: stri
   const live = readSettings(user.settings).notifications.modApproval;
   if (live) getIO()?.to(rooms.user(userId)).emit("moderation:result", r);
   await db.notification.create({
-    data: { userId, type: "MODERATION", title: r.status === "APPROVED" ? `Approved: ${r.title}` : `Needs changes: ${r.title}`, body: r.comment, href: r.href },
+    data: { userId, type: "MODERATION", title: r.status === "DENIED" ? `Needs changes: ${r.title}` : r.targetType === "POST" ? `Up again: ${r.title}` : `Approved: ${r.title}`, body: r.comment, href: r.href },
   });
   getIO()?.to(rooms.user(userId)).emit("coins:changed");
 }
@@ -129,12 +121,10 @@ export async function setThreadFlags(viewer: Viewer, threadId: string, flags: { 
 }
 
 export async function pendingCounts() {
-  const [characters, posts, codex, immunities, pictures] = await Promise.all([
+  const [characters, codex, immunities] = await Promise.all([
     db.character.count({ where: { moderationStatus: "PENDING" } }),
-    db.post.count({ where: { moderationStatus: "PENDING" } }),
     db.codexEntry.count({ where: { moderationStatus: "PENDING" } }),
     db.immunity.count({ where: { status: { in: ["ASKED", "GRANTED"] } } }),
-    db.cardPicture.count({ where: { moderationStatus: "PENDING" } }),
   ]);
-  return { characters, posts, codex, immunities, pictures, total: characters + posts + codex + immunities + pictures };
+  return { characters, codex, immunities, total: characters + codex + immunities };
 }

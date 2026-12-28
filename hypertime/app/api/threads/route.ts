@@ -1,6 +1,7 @@
 import { z } from "zod";
-import { readBody, route } from "@/lib/api";
+import { ApiError, readBody, route } from "@/lib/api";
 import { createThread, listThreads } from "@/lib/forum";
+import { takeToken } from "@/lib/rate-limit";
 import { threadSchema } from "@/lib/schemas";
 import { checkSong } from "@/lib/song-check";
 import { getViewer, requireMember } from "@/lib/viewer";
@@ -17,5 +18,7 @@ export const POST = route(async (req) => {
   const viewer = await requireMember();
   const input = await readBody(req, threadSchema);
   await checkSong(input.themeSongUrl);
+  // Shared with replies, so that nobody can fill the boards in a minute.
+  if (!takeToken(`post:${viewer.id}`, 20, 5 * 60_000)) throw new ApiError(429, "You are posting very quickly. Take a breath and try again in a few minutes.");
   return createThread(viewer, input);
 });

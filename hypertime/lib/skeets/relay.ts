@@ -5,14 +5,14 @@ import { listBoards } from "../boards";
 import type { CombatLog } from "../combat-engine";
 import { db } from "../db";
 import { registry } from "../immunity";
-import { boosterItems, getModerationLog, getQueue, LATE_HOURS } from "../moderation-queue";
+import { boosterSheets, getModerationLog, getQueue, LATE_HOURS } from "../moderation-queue";
 import { notify } from "../notify";
 import { takeToken } from "../rate-limit";
 import type { Sheet } from "../sheet-diff";
 import { siteUrl } from "../site-url";
 import { byPlace, teamLine } from "../teams";
 import { wantedList } from "../wanted";
-import { at, calledBy, characterReview, codexReview, COLOR, cornerField, embed, immunityReview, pictureReview, immunityWords, link, postReview, row, button, threadCard, turnLine, wantedCard, withPicture, type FeedThread } from "./cards";
+import { at, calledBy, characterReview, codexReview, COLOR, cornerField, embed, immunityReview, immunityWords, link, row, threadCard, turnLine, wantedCard, withPicture, type FeedThread } from "./cards";
 import { boosterPlaces, boosterPosts, boosters, lookSoon } from "./boosters";
 import { channelFor, edit, FORUM_ROLES, forumRole, getSettings, guild, harmless, memberOf, ping, PINGS, saveSettings, teamsHere } from "./home";
 import { makeForumRole } from "./menus";
@@ -341,9 +341,7 @@ async function review() {
   const queue = await getQueue();
   const waiting = [
     ...(await Promise.all(queue.characters.map(async (c) => ({ key: reviewKey("CHARACTER", c.id), seen: c.updatedAt, card: characterReview(c, await rivalsOf(c)) })))),
-    ...queue.posts.map((p) => ({ key: reviewKey("POST", p.id), seen: p.updatedAt, card: postReview(p) })),
     ...queue.codex.map((c) => ({ key: reviewKey("CODEX", c.id), seen: c.createdAt, card: codexReview(c) })),
-    ...queue.pictures.map((p) => ({ key: reviewKey("CARD_PICTURE", p.id), seen: p.createdAt, card: pictureReview(p) })),
     ...queue.immunities.map((r) => ({ key: reviewKey("IMMUNITY", r.id), seen: r.createdAt, card: immunityReview(r) })),
   ];
   const posted = await rowsFor(waiting.map((w) => w.key));
@@ -374,8 +372,7 @@ async function review() {
 async function stillPending(type: string, id: string) {
   if (type === "IMMUNITY") return (await db.immunity.count({ where: { id, status: { in: ["ASKED", "GRANTED"] } } })) > 0;
   const where = { id, moderationStatus: "PENDING" as const };
-  if (type === "CARD_PICTURE") return (await db.cardPicture.count({ where })) > 0;
-  return (type === "CHARACTER" ? await db.character.count({ where }) : type === "POST" ? await db.post.count({ where }) : await db.codexEntry.count({ where })) > 0;
+  return (type === "CHARACTER" ? await db.character.count({ where }) : type === "CODEX" ? await db.codexEntry.count({ where }) : 0) > 0;
 }
 
 /** How a request ended, in the shape of a line from the staff log. */
@@ -388,6 +385,9 @@ async function immunityOutcome(id: string) {
   return { action: "DENY", moderator: { username: by?.username ?? "somebody who left" }, createdAt: r.endedAt, comment: r.endedReason };
 }
 
+/** Posts and pictures used to wait here as well. A card for one of those closes by itself, because it is up now. */
+const FREE = ["POST", "CARD_PICTURE"];
+
 async function closeReview(post: { key: string; channelId: string | null; messageId: string | null; state: Prisma.JsonValue }, type: string, id: string) {
   const last = type === "IMMUNITY" ? await immunityOutcome(id) : await db.moderationAction.findFirst({ where: { targetType: type, targetId: id, action: { in: ["APPROVE", "DENY"] } }, orderBy: { createdAt: "desc" }, include: { moderator: { select: { username: true } } } });
   const [old] = JSON.parse(String((post.state as State).card ?? "[{}]"));
@@ -397,21 +397,18 @@ async function closeReview(post: { key: string; channelId: string | null; messag
     .setTitle(old.title ?? "Submission")
     .setURL(old.url ?? null)
     .setColor(!last ? COLOR.quiet : ok ? COLOR.green : COLOR.red)
-    .setDescription(clip([String(old.description ?? "").split("\n")[0], last ? `**${ok ? "Approved" : "Sent back"}** by **${plain(last.moderator.username)}** <t:${Math.floor(last.createdAt.getTime() / 1000)}:R>.` : "Withdrawn by its author.", last?.comment && `> ${clip(plain(last.comment), 900)}`].filter(Boolean).join("\n"), 4000));
-  const shown = type === "POST" && last?.comment ? [row(button(`rv:show:${id}`, "Show this comment in the thread"))] : [];
-  await edit(post, { embeds: [e], components: shown });
+    .setDescription(clip([String(old.description ?? "").split("\n")[0], last ? `**${ok ? "Approved" : "Sent back"}** by **${plain(last.moderator.username)}** <t:${Math.floor(last.createdAt.getTime() / 1000)}:R>.` : FREE.includes(type) ? "This is up now. Posts and pictures no longer wait for a moderator." : "Withdrawn by its author.", last?.comment && `> ${clip(plain(last.comment), 900)}`].filter(Boolean).join("\n"), 4000));
+  await edit(post, { embeds: [e], components: [] });
   await db.discordPost.update({ where: { key: post.key }, data: { open: false, state: {} } });
 }
 
-/** One ping for each thing that has waited two days, or one day if a booster sent it in, and never a second one for the same thing. */
+/** One ping for each character who has waited two days, or one day if a booster sent them in, and never a second one for the same character. */
 async function overdue() {
   const { channel } = channelFor("review");
   if (!channel) return;
-  const late = { moderationStatus: "PENDING" as const };
-  const before = new Date(Date.now() - 2 * DAY);
-  const [posts, characters, theirs] = await Promise.all([db.post.findMany({ where: { ...late, updatedAt: { lt: before } }, select: { id: true } }), db.character.findMany({ where: { ...late, submittedAt: { lt: before } }, select: { id: true } }), boosterItems()]);
-  const boosted = new Set(theirs.late.map((i) => reviewKey(i.type, i.id)));
-  const ids = [...new Set([...posts.map((p) => reviewKey("POST", p.id)), ...characters.map((c) => reviewKey("CHARACTER", c.id)), ...boosted])];
+  const [characters, theirs] = await Promise.all([db.character.findMany({ where: { moderationStatus: "PENDING", submittedAt: { lt: new Date(Date.now() - 2 * DAY) } }, select: { id: true } }), boosterSheets()]);
+  const boosted = new Set(theirs.late.map((id) => reviewKey("CHARACTER", id)));
+  const ids = [...new Set([...characters.map((c) => reviewKey("CHARACTER", c.id)), ...boosted])];
   const row = (await rowsFor(["overdue"])).get("overdue");
   const told = new Set(((row?.state as { ids?: string[] })?.ids ?? []) as string[]);
   const fresh = ids.filter((id) => !told.has(id));
@@ -421,7 +418,7 @@ async function overdue() {
   const cards = [...(await rowsFor(fresh)).values()].filter((c) => c.messageId).slice(0, 10);
   const call = ping("moderator");
   const first = fresh.filter((id) => boosted.has(id)).length;
-  const words = [fresh.length > first && `${count(fresh.length - first, "submission has", "submissions have")} waited more than two days.`, first > 0 && `Booster items older than ${LATE_HOURS}h: ${boosted.size}.`].filter(Boolean).join(" ");
+  const words = [fresh.length > first && `${count(fresh.length - first, "character has", "characters have")} waited more than two days.`, first > 0 && `Booster sheets older than ${LATE_HOURS}h: ${boosted.size}.`].filter(Boolean).join(" ");
   await channel.send({
     content: `${call.text}${words} ${voice.dm.QUEUE()}${cards.length ? `\n${cards.map((c) => `https://discord.com/channels/${guild()!.id}/${c.channelId}/${c.messageId}`).join("\n")}` : ""}`,
     allowedMentions: call.allowedMentions,
@@ -431,7 +428,7 @@ async function overdue() {
 // ---- The staff log
 
 const DID: Record<string, string> = {
-  APPROVE: "approved", DENY: "sent back", RELEASE_COMMENT: "showed the comment on", HIDE_COMMENT: "hid the comment on", LOCK: "locked", UNLOCK: "unlocked", PIN: "pinned", UNPIN: "unpinned",
+  APPROVE: "approved", DENY: "sent back", PUT_BACK: "put back up", RELEASE_COMMENT: "showed the comment on", HIDE_COMMENT: "hid the comment on", LOCK: "locked", UNLOCK: "unlocked", PIN: "pinned", UNPIN: "unpinned",
   END_FIGHT: "called off the fight in", BAN: "banned", UNBAN: "lifted the ban on", RESET_LINK: "made a password link for", SET_STATS: "set the attributes of", UNRANK: "took the ranking place of", RANK: "gave a ranking place back to", REMOVE_BANNER: "removed the banner of", REMOVE_POST: "removed a post in", REMOVE_THREAD: "removed the thread", REJECT: "took back the approval of", REMOVE_WANTED: "took a wish off the wanted list for",
   DISCORD_CONFIG_SET: "chose the Discord", SWAP_WEAKNESS: "approved new weaknesses for", GRANT_IMMUNITY: "gave a first yes to an immunity for", CONFIRM_IMMUNITY: "confirmed an immunity for", DENY_IMMUNITY: "turned down an immunity for", END_IMMUNITY: "ended the immunity of", BOOSTER_ADJUST: "changed the booster perks of",
 };

@@ -11,7 +11,7 @@ import type { Queue } from "../moderation-queue";
 import { siteUrl } from "../site-url";
 import { teamLine } from "../teams";
 import type { Wanted } from "../wanted";
-import { bar, clip, count, excerpt, firstPicture, plain, statBars, toDiscord } from "./text";
+import { bar, clip, count, excerpt, plain, statBars, toDiscord } from "./text";
 
 export const COLOR = { gold: 0xffc629, blue: 0x2f8bff, green: 0x26c268, red: 0xe0263f, quiet: 0x7d8bb8 } as const;
 
@@ -74,7 +74,7 @@ const LONG = 3200;
 const cutShort = (text: string) => (text.length > LONG ? "\n\n**This is cut short.** Read the rest on the website before you decide." : "");
 const waiting = (at: Date) => `<t:${Math.floor(at.getTime() / 1000)}:R>`;
 
-export const reviewButtons = (type: "CHARACTER" | "POST" | "CODEX" | "IMMUNITY" | "CARD_PICTURE", id: string, seen: Date, href: string) =>
+export const reviewButtons = (type: "CHARACTER" | "CODEX" | "IMMUNITY", id: string, seen: Date, href: string) =>
   row(button(`rv:approve:${type}:${id}:${seen.getTime()}`, "Approve", ButtonStyle.Success), button(`rv:deny:${type}:${id}:${seen.getTime()}`, "Deny", ButtonStyle.Danger), link(href, "Open on the website"));
 
 /** Boosters are read sooner, so their cards say so. */
@@ -99,33 +99,12 @@ export function characterReview(c: Queue["characters"][number], rivals: Rivals) 
   return { embeds: [withPicture(e, c.portraitUrl)], components: [reviewButtons("CHARACTER", c.id, c.updatedAt, "/moderation?tab=characters")] };
 }
 
-export function postReview(p: Queue["posts"][number]) {
-  const text = toDiscord(p.content, siteUrl());
-  const who = p.character ? calledBy(p.character) : p.author.username;
-  const e = embed(plain(p.thread.title), COLOR.blue)
-    .setURL(at(`/threads/${p.thread.id}#post-${p.id}`))
-    .setAuthor({ name: p.isOpening ? `New thread in ${p.board}` : p.kind === "COMBAT" ? `Fight turn in ${p.board}` : `Reply in ${p.board}` })
-    .setDescription(`By **${plain(p.author.username)}**${p.character ? ` as ${plain(who)}` : ""}, ${waiting(p.updatedAt)}.\n\n${clip(text, LONG)}${cutShort(text)}`);
-  const picture = firstPicture(p.content, siteUrl());
-  if (picture) e.setImage(picture);
-  return { embeds: [withPicture(e, p.character?.portraitUrl)], components: [reviewButtons("POST", p.id, p.updatedAt, "/moderation?tab=posts")] };
-}
-
 export function codexReview(c: Queue["codex"][number]) {
   const e = embed(plain(c.title), COLOR.blue)
     .setURL(at(`/codex/${c.id}`))
     .setAuthor({ name: `Codex entry, ${c.category.toLowerCase()}` })
     .setDescription(`Imported by **${plain(c.importedBy?.username ?? "someone who left")}** ${waiting(c.createdAt)}.\n\n${clip(plain(c.summary) || "No summary.", 1200)}`);
   return { embeds: [e], components: [reviewButtons("CODEX", c.id, c.createdAt, "/moderation?tab=codex")] };
-}
-
-export function pictureReview(p: Queue["pictures"][number]) {
-  const e = embed(plain(calledBy(p.character)), COLOR.blue)
-    .setURL(at(`/characters/${p.character.id}`))
-    .setAuthor({ name: fromBooster(p.character.user.boosterTier, "Picture for a character card") })
-    .setDescription(`From **${plain(p.character.user.username)}** ${waiting(p.createdAt)}.\n\n${p.alt ? `They describe it as: ${plain(p.alt)}` : "They did not describe it."}`)
-    .setImage(at(p.file));
-  return { embeds: [e], components: [reviewButtons("CARD_PICTURE", p.id, p.createdAt, "/moderation?tab=pictures")] };
 }
 
 /** The first yes leaves this waiting, with whoever said it on the card. */

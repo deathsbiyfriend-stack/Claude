@@ -129,7 +129,7 @@ export function PostStudio({ view, design, owned, prices, pictures, most, onPict
             {post.texture !== "none" && <Pills label="How strong" options={STRENGTHS} value={post.textureStrength} onChange={(textureStrength) => set({ textureStrength })} />}
           </div>
         </Section>
-        <Section title="Picture" about="Shows faintly through the background. The same pictures as on the card, and a moderator looks at new ones first.">
+        <Section title="Picture" about="Shows faintly through the background. The same pictures as on the card.">
           <div className="space-y-5">
             <PictureShelf characterId={view.id} pictures={pictures} most={most} chosen={post.picture.picture} none={{ label: "No picture", src: null }} onChoose={(id) => set({ picture: { ...DEFAULT_DESIGN.banner, y: 0.4, picture: id } })} onChange={onPictures} />
             {picture && (

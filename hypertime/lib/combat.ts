@@ -5,9 +5,9 @@ import { db, type Tx } from "./db";
 import { getRanks } from "./economy";
 import { finishDraft } from "./drafts";
 import { assertFonts } from "./font-shop";
-import { assertSpeaker, onPostApproved, visibleThreads } from "./forum";
+import { assertSpeaker, onPosted, visibleThreads } from "./forum";
 import { audit } from "./moderation";
-import { notify, queueChanged, threadChanged } from "./notify";
+import { notify, threadChanged } from "./notify";
 import { powersOf, readMake, readStatuses } from "./powers";
 import { RULES } from "./rules";
 import { getRank, maxEnergy, maxHp, type AbilitySpec, type Rank } from "./stats";
@@ -151,9 +151,6 @@ export async function resolve(viewer: Viewer, input: ResolveInput) {
       data: over ? { status: "ENDED", winnerId: log.winnerId, turnCharacterId: null } : { turnCharacterId: log.again ? mine.characterId : theirs.characterId, round },
     });
 
-    // The numbers are the server's, so they post at once and the fight never stalls. Only the
-    // player's own words wait for a moderator.
-    const needsReview = input.narration.length > 0 && !isMod(viewer);
     const post = await tx.post.create({
       data: {
         threadId: encounter.threadId,
@@ -162,17 +159,16 @@ export async function resolve(viewer: Viewer, input: ResolveInput) {
         kind: "COMBAT",
         content: input.narration,
         combatLog: log as unknown as Prisma.InputJsonValue,
-        moderationStatus: needsReview ? "PENDING" : "APPROVED",
+        moderationStatus: "APPROVED",
       },
     });
     await tx.thread.update({ where: { id: encounter.threadId }, data: { lastPostAt: new Date() } });
-    return { post, log, needsReview, over, thread: encounter.thread, opponentId: theirs.character.userId, mine, theirs };
+    return { post, log, over, thread: encounter.thread, opponentId: theirs.character.userId, mine, theirs };
   });
 
   const { post, log, thread } = result;
   if (input.narration) await finishDraft(viewer.id, `fight:${input.encounterId}`);
-  if (result.needsReview) queueChanged();
-  else if (input.narration) await onPostApproved(post.id); // pays the usual coins; a turn with no writing earns none
+  const coins = input.narration ? await onPosted(post.id) : 0; // the usual coins; a turn with no writing earns none
 
   const href = `/threads/${thread.id}#post-${post.id}`;
   await notify(result.opponentId, {
@@ -182,7 +178,7 @@ export async function resolve(viewer: Viewer, input: ResolveInput) {
     href,
   });
   threadChanged(thread.id);
-  return { postId: post.id, log, status: post.moderationStatus };
+  return { postId: post.id, log, coins };
 }
 
 async function toEngineAction(tx: Tx, userId: string, action: ResolveInput["action"]): Promise<CombatAction> {

@@ -77,12 +77,12 @@ export function WritingBox({ value, onChange, label, placeholder, rows = 8, erro
   );
 }
 
-/** The count a writer watches go up. Paid when the post is approved. */
+/** The count a writer watches go up. Paid as soon as it is posted. */
 function Worth({ text }: { text: string }) {
   const length = writtenLength(text);
   const coins = text.trim() ? coinsForPost(length) : 0;
   return (
-    <p className="num" title={`${WRITING_PAY.post} coins for a post and ${WRITING_PAY.coins} for every ${WRITING_PAY.every} characters, up to ${WRITING_PAY.longest.toLocaleString("en-US")}, when it is approved`} data-testid="worth">
+    <p className="num" title={`${WRITING_PAY.post} coins for a post and ${WRITING_PAY.coins} for every ${WRITING_PAY.every} characters, up to ${WRITING_PAY.longest.toLocaleString("en-US")}, as soon as you post it`} data-testid="worth">
       {length.toLocaleString("en-US")} characters, <span className={cn(coins > 0 && "font-bold text-foreground")}>{coins.toLocaleString("en-US")} coins</span>
       {length >= WRITING_PAY.longest && ", the most one post can earn"}
     </p>

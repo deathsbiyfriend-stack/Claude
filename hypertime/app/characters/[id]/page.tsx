@@ -46,7 +46,7 @@ export default async function CharacterPage({ params }: PageProps<"/characters/[
   const teams = c.memberships.map((m) => m.faction);
 
   const [looks, posts, inventory, factions, rankItem, power, welcome] = await Promise.all([
-    showcase(c.id, viewer),
+    showcase(c.id),
     db.post.findMany({
       where: { characterId: c.id, moderationStatus: "APPROVED" },
       orderBy: { createdAt: "desc" },

@@ -12,7 +12,6 @@ import { coinsForPost, WRITING_PAY } from "@/lib/writing-coins";
 import { DAMAGE, DAMAGE_KEYS, DRAWBACKS, EXTRA_KEYS, extraOf, WEAKNESS_KINDS, type WeaknessKind } from "@/lib/powers";
 import { GRACE_DAYS, tierInfo, WELCOME_COINS } from "@/lib/boosters/perks";
 import { readSwitches } from "@/lib/boosters/state";
-import { TRUST } from "@/lib/cards/pictures";
 import { DRAFT_DAYS } from "@/lib/draft-sync";
 import { FONTS, PAID_FONTS } from "@/lib/fonts";
 import { RULES } from "@/lib/rules";
@@ -37,7 +36,7 @@ const CONTENTS = [
   ["abilities", "Abilities"],
   ["powers", "Damage types and weaknesses"],
   ["fights", "Fights"],
-  ["posting", "Posting and review"],
+  ["posting", "Posting"],
   ["coins", "Coins"],
   ["boosting", "Boosting"],
 ];
@@ -112,7 +111,7 @@ export default async function RulesPage() {
               A character can have up to {tierInfo(0).looks} looks: a main one, one they change into for fights, and others to pick when you write in a thread.
             </p>
             <p>
-              A moderator checks each picture you upload before anyone else sees it. After {TRUST.posts} approved posts your pictures go up right away. If one is ever turned down, they are checked again until you have {TRUST.again} more approved posts. The words on a card follow the same rules as your posts.
+              The pictures you add show straight away, and so do the words. Both follow the same rules as your posts. A moderator can take down anything that breaks them, and has to tell you why.
             </p>
           </Section>
 
@@ -293,8 +292,8 @@ export default async function RulesPage() {
             <p>There are no dice. Every turn’s working is printed in the thread for both sides to check. A fight that is still going after {RULES.maxRounds} rounds goes to whoever has more of their HP left.</p>
           </Section>
 
-          <Section id="posting" title="Posting and review">
-            <p>Everything you write goes to the moderators before other players see it. In a fight, the numbers post at once and only your narration waits.</p>
+          <Section id="posting" title="Posting">
+            <p>What you write goes up straight away, in threads and in fights, and so does every edit. The only things that wait for a moderator are a character’s sheet and an immunity.</p>
             <p>
               The buttons above the writing box add bold, italics, colour, size, fonts and pictures, and put words on the left, in the middle or on the right. You can save the colours you use most, one for each character’s speech for example. Colours are adjusted slightly so they can be read on every background. There are {FONTS.length - PAID_FONTS.length} fonts to start with and more in the{" "}
               <Link className="inline-link" href="/shop#fonts">
@@ -305,7 +304,7 @@ export default async function RulesPage() {
             <p>
               What you write is saved to your account as you go, with titles, edits and character sheets, so you can start on your phone and finish on a computer. Look for the word <strong>Saved</strong> under the box. Nobody else can see it, and it is kept for {DRAFT_DAYS} days.
             </p>
-            <p>If something is sent back, the comment tells you what to change. Edit the post and it returns to the queue. Moderators can also release a comment to the whole thread when the ruling matters to everyone.</p>
+            <p>A moderator can still remove a post afterwards, or send it back to you. A post that was sent back is hidden from everyone else, and the comment says what to change. Save your edit and it is up again. Moderators can also show that comment to the whole thread when it matters to everyone.</p>
             <p>A thread nobody answers within seven days locks by itself, and its author is told.</p>
           </Section>
 
@@ -315,13 +314,13 @@ export default async function RulesPage() {
                 <span className="num font-bold">{REWARDS.characterApproved}</span> when a character is first approved
               </li>
               <li>
-                <span className="num font-bold">{REWARDS.postApproved}</span> for each approved post
+                <span className="num font-bold">{REWARDS.postApproved}</span> for each post
               </li>
               <li>
                 <span className="num font-bold">{WRITING_PAY.coins}</span> more for every {WRITING_PAY.every} characters in it, so longer posts earn more. A reply of 1,500 characters earns {coinsForPost(1500)} in all, and a solo of 4,000 earns {coinsForPost(4000)}. One post is paid for up to {WRITING_PAY.longest.toLocaleString("en-US")} characters. Formatting and pictures do not count, and an edit pays for what it adds
               </li>
               <li>
-                <span className="num font-bold">{REWARDS.threadMilestone}</span> to a thread’s author when it reaches {MILESTONE_REPLIES} approved replies
+                <span className="num font-bold">{REWARDS.threadMilestone}</span> to a thread’s author when it reaches {MILESTONE_REPLIES} replies
               </li>
             </ul>
             <p>
@@ -335,7 +334,7 @@ export default async function RulesPage() {
               <strong>Returning things.</strong> Your profile lists everything you bought, and most of it can go back. For {REFUNDS.fullDays} days you get all your coins back, up to {REFUNDS.fullTimes} times in {REFUNDS.everyDays} days. After that you get half. What you used up stays used: a health pack from a fight, a token that became a character, or a rank that has been in a fight since.
             </p>
             <p>
-              <strong>Coins stay with the writing.</strong> If you delete a post, the coins it earned go back. If you make it shorter, the difference goes back, and if a moderator sends it back, its coins for writing wait until it is approved again. If you have spent them already, your balance goes below zero, and what you earn next pays that off first. The same goes for the {REWARDS.characterApproved} coins for a character you give up without a single post.
+              <strong>Coins stay with the writing.</strong> If you delete a post, the coins it earned go back. If you make it shorter, the difference goes back, and if a moderator sends it back, its coins for writing wait until it is up again. If you have spent them already, your balance goes below zero, and what you earn next pays that off first. The same goes for the {REWARDS.characterApproved} coins for a character you give up without a single post.
             </p>
             <p>
               The rest of how your profile looks is free: a colour, name effects, frames and patterns, all on the{" "}

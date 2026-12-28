@@ -205,7 +205,7 @@ export const immunityDecisionSchema = z.object({ action: z.enum(["GRANT", "DENY"
 
 export const reviewSchema = z
   .object({
-    targetType: z.enum(["CHARACTER", "POST", "CODEX", "CARD_PICTURE"]),
+    targetType: z.enum(["CHARACTER", "POST", "CODEX"]),
     targetId: z.uuid(),
     action: z.enum(["APPROVE", "DENY", "RELEASE_COMMENT", "HIDE_COMMENT"]),
     comment: optionalText(2000, "The comment"),

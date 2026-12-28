@@ -42,7 +42,7 @@ export async function latestPosts(take = 6) {
 /** What is waiting on this player: fights, challenges and work a moderator sent back. */
 export async function deskFor(viewer: Viewer) {
   const mine = { character: { userId: viewer.id } };
-  const [encounters, characters, denied, pendingPosts] = await Promise.all([
+  const [encounters, characters, denied] = await Promise.all([
     db.encounter.findMany({
       where: { status: { in: ["ACTIVE", "CHALLENGED"] }, combatants: { some: mine } },
       orderBy: { updatedAt: "desc" },
@@ -54,7 +54,6 @@ export async function deskFor(viewer: Viewer) {
       select: { id: true, name: true, alias: true, portraitUrl: true, moderationStatus: true, modComment: true, stats: true, cosmetics: { select: { type: true, item: { select: { design: true } } } } },
     }),
     db.post.findMany({ where: { authorId: viewer.id, moderationStatus: "DENIED" }, orderBy: { updatedAt: "desc" }, take: 5, select: { id: true, modComment: true, thread: { select: { id: true, title: true } } } }),
-    db.post.count({ where: { authorId: viewer.id, moderationStatus: "PENDING" } }),
   ]);
 
   const tasks: { key: string; href: string; title: string; detail: string | null; tone: "fight" | "fix" }[] = [];
@@ -70,5 +69,5 @@ export async function deskFor(viewer: Viewer) {
   for (const c of characters) if (c.moderationStatus === "DENIED") tasks.push({ key: c.id, href: `/characters/${c.id}/edit`, title: `${c.name} needs changes`, detail: c.modComment, tone: "fix" });
   for (const p of denied) tasks.push({ key: p.id, href: `/threads/${p.thread.id}#post-${p.id}`, title: `Post needs changes: ${p.thread.title}`, detail: p.modComment, tone: "fix" });
 
-  return { tasks, characters, waiting: pendingPosts + characters.filter((c) => c.moderationStatus === "PENDING").length };
+  return { tasks, characters, waiting: characters.filter((c) => c.moderationStatus === "PENDING").length };
 }

@@ -94,6 +94,7 @@ Characters from before this keep working. To give yours a type and a weakness, e
 - Join a thread from ${room("open-scenes")}. Those are open to everyone.
 - Hoping somebody will play a certain character? \`/wanted add\` puts them on the list, and I message you when they are claimed.
 - Look at people's roles. They show time zones and how often somebody writes.
+- What you post is up straight away. Only character sheets wait for a moderator.
 - Your writing is saved as you go, so you can start on your phone and finish on a computer.
 - Every character can have their own look around their posts, with colors, a ring, a picture and fonts. Choose **Design their card** on their page.
 
@@ -109,7 +110,7 @@ Once you agree, start the thread on ${page("/boards", "the website")}. If it goe
 - Take your turn with \`/combat show\`. There are no dice: every button says exactly what it will do.
 - You win when the other side runs out of HP, or yields.
 
-**Coins** come from playing: ${REWARDS.characterApproved} for an approved character, ${REWARDS.postApproved} for each approved post plus ${WRITING_PAY.coins} for every ${WRITING_PAY.every} characters in it, and ${REWARDS.threadMilestone} when a thread you started reaches ${MILESTONE_REPLIES} replies. A reply of 1,500 characters earns ${coinsForPost(1500)}.
+**Coins** come from playing: ${REWARDS.characterApproved} for an approved character, ${REWARDS.postApproved} for each post plus ${WRITING_PAY.coins} for every ${WRITING_PAY.every} characters in it, and ${REWARDS.threadMilestone} when a thread you started reaches ${MILESTONE_REPLIES} replies. A reply of 1,500 characters earns ${coinsForPost(1500)}.
 
 Spend them in \`/shop\`: rank your character up, train them, or make them look good. Each rank costs more than the last. Changed your mind? Your profile on the website lists what you bought, and for ${REFUNDS.fullDays} days you get everything back.
 
@@ -132,7 +133,7 @@ Coins stay with the writing. Delete a post, and what it earned goes back too.`,
 - ${WELCOME_COINS.toLocaleString("en-US")} coins with your first boost, and ${tierInfo(1).stipend} on the first of every month.
 - Room for one more character, and one more look for each of them.
 - Card decorations at half price.
-- Your sheets and pictures are read first. The rules stay the same.
+- Your character sheets are read first. The rules stay the same.
 - The Booster role, with its color, and a private channel here.
 ${top > 1 ? `\nTwo boosts and three boosts bring more of everything. ${page("/boost", "The whole list")} has the details.` : ""}
 If you stop, everything on the forum stays for ${GRACE_DAYS} more days. \`/boosters me\` shows where you stand.`;

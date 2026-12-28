@@ -165,7 +165,6 @@
 .hc-photo > img, .hc-photo > svg { transition: scale 500ms ease; }
 [data-frame="nightwatch"] .hc-photo, [data-frame="construct"] .hc-photo { background: color-mix(in oklab, var(--c-glow) 22%, var(--c-paper2)); }
 [data-frame="construct"] .hc-lines { filter: drop-shadow(0 0 0.5em var(--c-glow)); }
-.hc-review { position: absolute; inset: auto 0 0; z-index: 4; padding: 0.35em 0.5em; background: rgb(0 0 0 / 0.78); color: #fff; font-size: max(0.72em, 10px); font-weight: 650; text-align: center; }
 
 [data-filter="vivid"] img { filter: saturate(1.45) contrast(1.08); }
 [data-filter="faded"] img { filter: saturate(0.6) contrast(0.88) brightness(1.08); }

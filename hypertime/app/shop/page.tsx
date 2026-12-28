@@ -99,7 +99,7 @@ export default async function ShopPage() {
           )
         }
       >
-        Coins come from playing: {REWARDS.characterApproved} for an approved character, {REWARDS.postApproved} for each approved post and {WRITING_PAY.coins} more for every {WRITING_PAY.every} characters in it, and {REWARDS.threadMilestone} when a thread you started reaches {MILESTONE_REPLIES} replies.{" "}
+        Coins come from playing: {REWARDS.characterApproved} for an approved character, {REWARDS.postApproved} for each post and {WRITING_PAY.coins} more for every {WRITING_PAY.every} characters in it, and {REWARDS.threadMilestone} when a thread you started reaches {MILESTONE_REPLIES} replies.{" "}
         {viewer ? (
           <>
             Changed your mind about something? For {REFUNDS.fullDays} days you get everything back, on{" "}

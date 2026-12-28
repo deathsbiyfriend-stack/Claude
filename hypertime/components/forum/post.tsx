@@ -10,8 +10,6 @@ import { Story } from "../story";
 import { TimeAgo } from "../time-ago";
 import { PostTools } from "./post-tools";
 
-const HELD = { PENDING: "The writing for this turn is waiting for a moderator.", DENIED: "A moderator asked for changes to this post.", APPROVED: "" };
-
 /**
  * `now` comes from the server so a turn is only "fresh", and animated, for a few minutes. `lead` is a character's
  * first post in the thread, which gets their whole card. The ones after it make do with a smaller one.
@@ -66,7 +64,7 @@ export function Post({ post, now, locked, parentId, nested, lead }: { post: Thre
             </div>
             {combat && <CombatLogCard id={post.id} log={combat} fresh={now - post.createdAt.getTime() < 5 * 60_000} />}
             {post.content && <Story className={cn(combat && "mt-4")}>{post.content}</Story>}
-            {post.held && <p className={cn("text-muted-foreground italic", combat && "mt-3")}>{HELD[post.held]}</p>}
+            {post.held && <p className={cn("text-muted-foreground italic", combat && "mt-3")}>A moderator asked for changes to this post.</p>}
             {post.modComment && (
               <div className="mt-5 rounded-md border border-gold/60 bg-gold/10 px-4 py-3">
                 <p className="font-bold">

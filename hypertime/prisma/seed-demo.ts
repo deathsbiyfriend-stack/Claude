@@ -135,20 +135,8 @@ async function main() {
   await review(mod, { targetType: "CHARACTER", targetId: vic.id, action: "DENY", comment: "Great start, and the Titans need him. Two changes, please: \"nothing can stop him\" has to go, because other players need a way to win, and I would love a second paragraph about his father. Resubmit whenever you are ready." });
   void jonn;
 
-  // Threads by players go through the queue, exactly as they would on the site.
-  const post = async (viewer: Viewer, threadId: string, characterId: string | null, content: string, parentId?: string) => {
-    const created = await createPost(viewer, { threadId, characterId, content, parentId });
-    if (created.status === "PENDING") await review(mod, { targetType: "POST", targetId: created.id, action: "APPROVE" });
-    return created.id;
-  };
-  const thread = async (viewer: Viewer, input: Parameters<typeof createThread>[1]) => {
-    const created = await createThread(viewer, input);
-    if (created.status === "PENDING") {
-      const opening = await db.post.findFirstOrThrow({ where: { threadId: created.id, isOpening: true } });
-      await review(mod, { targetType: "POST", targetId: opening.id, action: "APPROVE" });
-    }
-    return created.id;
-  };
+  const post = async (viewer: Viewer, threadId: string, characterId: string | null, content: string, parentId?: string) => (await createPost(viewer, { threadId, characterId, content, parentId })).id;
+  const thread = async (viewer: Viewer, input: Parameters<typeof createThread>[1]) => (await createThread(viewer, input)).id;
 
   const rain = await thread(narrows, {
     title: "The man who sold the Bat-Signal", category: "gotham", characterId: bruce.id, themeSongUrl: "/audio/gotham-rain.mp3",
@@ -168,8 +156,7 @@ async function main() {
   const abilities = await db.ability.findMany({ where: { characterId: { in: [flash.id, hal.id] } } });
   const ab = (name: string) => ({ type: "ability" as const, abilityId: abilities.find((a) => a.name === name)!.id });
   const turn = async (viewer: Viewer, me: string, foe: string, action: Parameters<typeof resolve>[1]["action"], narration: string) => {
-    const r = await resolve(viewer, { encounterId: fight.id, attackerId: me, defenderId: foe, action, narration });
-    if (r.status === "PENDING") await review(mod, { targetType: "POST", targetId: r.postId, action: "APPROVE" });
+    await resolve(viewer, { encounterId: fight.id, attackerId: me, defenderId: foe, action, narration });
   };
   await turn(kid, flash.id, hal.id, ab("Lightning throw"), "The bag of burgers did not have time to fall over.\n\nBarry went once around the bridge pylons, picked up everything the air would give him, and let go of it underhand.");
   await turn(lantern, hal.id, flash.id, ab("Construct strike"), "\"Ow,\" said Hal, smoking slightly, and swung the glove.");
@@ -202,7 +189,6 @@ async function main() {
   await post(kid, plot, null, "Can I pick which attribute an ability uses? I want Barry's lightning to run off Speed, not Energy.");
   await post(admin, plot, null, "Yes. You choose it when you build the ability, and the cost still comes out of Energy either way.");
 
-  // Leave work in the queue so the moderation page has something in it.
   await createPost(deep, { threadId: embassy, characterId: arthur.id, content: "Arthur had brought a gift, because one did. It was a door. It opened inward.\n\n\"From Atlantis,\" he said, straight-faced. \"With our compliments.\"" });
   await createThread(narrows, { title: "Looking for: a Two-Face with patience", category: "plotting", content: "I have a slow courtroom arc in mind, about six threads, with Harvey as counsel for the defence. Needs someone who enjoys writing dialogue and does not mind losing the first trial. Message me here and we can work out the shape of it." });
 

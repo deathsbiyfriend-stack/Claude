@@ -12,7 +12,7 @@ const postInclude = {
 type PostRow = Prisma.PostGetPayload<{ include: typeof postInclude }>;
 
 /**
- * Decides what this viewer may see of one post. Pending and denied writing is visible to its
+ * Decides what this viewer may see of one post. Writing that was sent back is visible to its
  * author and to moderators. A combat turn always shows its numbers, with the writing held back.
  */
 function present(post: PostRow, viewer: Viewer | null) {
@@ -35,7 +35,7 @@ function present(post: PostRow, viewer: Viewer | null) {
     combatLog: post.combatLog as unknown as CombatLog | null,
     content: readable ? post.content : "",
     /** Set when there is writing here that this viewer cannot read. */
-    held: !readable && post.content.length > 0 ? post.moderationStatus : null,
+    held: !readable && post.content.length > 0,
     status: post.moderationStatus,
     modComment: privileged || post.modCommentPublic ? post.modComment : null,
     modCommentPublic: post.modCommentPublic,

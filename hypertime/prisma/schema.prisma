@@ -93,7 +93,7 @@ model User {
   settings         Json      @default("{}")
   // How their public profile looks: see lib/profile-style.ts.
   style            Json      @default("{}")
-  // The last time a moderator turned down one of their card pictures: see trusted() in lib/cards/pictures.ts.
+  // No longer used: new pictures do not wait for a moderator. It can go in a later update, once no running copy of the site reads it.
   pictureDeniedAt  DateTime?
   // Goes up when the password changes, which ends every session started before.
   sessionVersion   Int       @default(0)
@@ -446,7 +446,7 @@ model Post {
   moderationStatus ModerationStatus @default(APPROVED)
   modComment       String?
   modCommentPublic Boolean          @default(false)
-  // Set once moderators have been told this post is overdue, so they are told only once.
+  // No longer used: posts do not wait for a moderator. It can go in a later update, like users.pictureDeniedAt.
   staleNotifiedAt  DateTime?
   // The longest this has been while approved, and what that length was worth to its author. An edit only pays for what it adds.
   paidLength       Int              @default(0)

@@ -198,7 +198,7 @@ async function Desk({ viewer }: { viewer: Viewer }) {
             </Button>
             {waiting > 0 && (
               <p className="text-muted-foreground">
-                {waiting} {waiting === 1 ? "submission is" : "submissions are"} with the moderators.
+                {waiting} {waiting === 1 ? "character is" : "characters are"} with the moderators.
               </p>
             )}
           </div>

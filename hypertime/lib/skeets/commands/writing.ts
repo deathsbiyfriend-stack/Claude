@@ -31,9 +31,9 @@ const speaker = (value: string | undefined) => (!value || value === "me" ? null 
 
 /** The same pace the website allows. */
 function pace(viewer: Viewer) {
-  if (!takeToken(`post:${viewer.id}`, 20, 5 * 60_000)) throw new ApiError(429, "You are writing faster than the moderators can read. Take a breath and try again in a few minutes.");
+  if (!takeToken(`post:${viewer.id}`, 20, 5 * 60_000)) throw new ApiError(429, "You are posting very quickly. Take a breath and try again in a few minutes.");
 }
-const sent = (status: string, href: string) => ({ content: status === "APPROVED" ? "Filed in the official record." : "Filed. A moderator reads it next, and I will tell you what they say.", components: [row(link(href, "Open it"))] });
+const sent = (coins: number, href: string) => ({ content: `Filed in the official record. It earned you ${count(coins, "coin")}.`, components: [row(link(href, "Open it"))] });
 
 export const writingCommands: Module = {
   commands: [
@@ -132,8 +132,8 @@ export const writingCommands: Module = {
       run: async (i, _, viewer) => {
         const input = threadSchema.parse({ title: i.fields.getTextInputValue("title"), category: chosen(i, "board"), content: i.fields.getTextInputValue("content"), characterId: speaker(chosen(i, "as")) });
         pace(viewer);
-        const { id, status } = await createThread(viewer, input);
-        return sent(status, `/threads/${id}`);
+        const { id, coins } = await createThread(viewer, input);
+        return sent(coins, `/threads/${id}`);
       },
     },
     "post:reply": {
@@ -141,8 +141,8 @@ export const writingCommands: Module = {
       run: async (i, [threadId], viewer) => {
         const input = postSchema.parse({ threadId, content: i.fields.getTextInputValue("content"), characterId: speaker(chosen(i, "as")) });
         pace(viewer);
-        const { id, status } = await createPost(viewer, input);
-        return sent(status, `/threads/${threadId}#post-${id}`);
+        const { id, coins } = await createPost(viewer, input);
+        return sent(coins, `/threads/${threadId}#post-${id}`);
       },
     },
   },

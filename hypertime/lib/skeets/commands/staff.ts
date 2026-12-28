@@ -15,8 +15,8 @@ import { BadDate, readWhen } from "../when";
 const hideButton = (id: string) => button(`rv:hide:${id}`, "Hide the comment again");
 const showButton = (id: string) => button(`rv:show:${id}`, "Show this comment in the thread");
 
-/** Codex drafts and card pictures cannot be edited while they wait, so there is nothing to compare. */
-const whenSeen = (type: string, seen: string) => (type === "CODEX" || type === "CARD_PICTURE" ? undefined : new Date(Number(seen)));
+/** Codex drafts cannot be edited while they wait, so there is nothing to compare. */
+const whenSeen = (type: string, seen: string) => (type === "CODEX" ? undefined : new Date(Number(seen)));
 
 export const staff: Module = {
   commands: [
@@ -92,6 +92,7 @@ export const staff: Module = {
       who: "mod",
       form: async (_, [targetType, targetId, seen]) => form(`rv:deny:${targetType}:${targetId}:${seen}`, "Send it back").addLabelComponents(writing("comment", "What needs to change?", { long: true, min: 3, max: 2000, hint: "The author reads this, so be clear and kind." })),
     },
+    // On messages from when posts were still reviewed here.
     "rv:show": {
       who: "mod",
       run: async (i, [targetId], viewer) => {

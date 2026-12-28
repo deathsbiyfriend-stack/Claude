@@ -19,7 +19,7 @@ const SIZES = {
   card: { width: 1200, height: 1200, fit: "inside" },
 } as const;
 export type UploadKind = keyof typeof SIZES;
-/** What anybody may upload by itself. Card pictures go through lib/cards/pictures.ts, because they are reviewed. */
+/** What anybody may upload by itself. Card pictures go through lib/cards/pictures.ts, because they belong to a character. */
 export const UPLOAD_KINDS = Object.keys(SIZES).filter((k) => k !== "card") as [UploadKind, ...UploadKind[]];
 
 /** A database that runs out of disk takes the whole forum down with it, so pictures stop well before that. */

@@ -75,11 +75,11 @@ export function ThreadForm({ speakers, boards, initialBoard, initialFaction }: {
         e.preventDefault();
         void run(async () => {
           const made = await keeper.send(() =>
-            api<{ id: string; status: string }>("/api/threads", {
+            api<{ id: string; coins: number }>("/api/threads", {
               json: { title, category: board, content: text, characterId: speaker, factionId: listed, themeSongUrl: theme },
             }),
           );
-          if (made.status === "PENDING") toast.success("Sent to the moderators", { description: "Your thread opens to everyone once it is approved." });
+          toast.success("Your thread is up", { description: `It earned you ${made.coins} coins.` });
           router.push(`/threads/${made.id}`);
           router.refresh();
         });

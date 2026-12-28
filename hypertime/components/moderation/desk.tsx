@@ -1,6 +1,5 @@
 "use client";
 import { AnimatePresence, motion } from "framer-motion";
-import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useOptimistic, useState, useTransition, type ReactNode } from "react";
 import { toast } from "sonner";
@@ -12,7 +11,6 @@ import { cn } from "@/lib/utils";
 import { Portrait } from "../avatar";
 import { BoosterMark } from "../boosters/mark";
 import { EmptyState } from "../page-header";
-import { Story } from "../story";
 import { TimeAgo } from "../time-ago";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../ui/tabs";
 import { useViewer } from "../viewer-context";
@@ -20,10 +18,10 @@ import { ImmunityDesk } from "./immunity-desk";
 import { ReviewForm, type ReviewAction } from "./review-form";
 import { SheetReview } from "./sheet-review";
 
-type Kind = "CHARACTER" | "POST" | "CODEX" | "CARD_PICTURE";
-type Item = { key: string; id: string; seen?: Date; title: string; by: string; ownerId: string | null; since: Date; image: string | null; /** The tier of whoever sent it in, which only decides how soon it is read. */ booster?: number; body: ReactNode; released?: boolean; comment?: string | null };
+type Kind = "CHARACTER" | "CODEX";
+type Item = { key: string; id: string; seen?: Date; title: string; by: string; ownerId: string | null; since: Date; image: string | null; /** The tier of whoever sent it in, which only decides how soon it is read. */ booster?: number; body: ReactNode };
 
-const DONE: Partial<Record<ReviewAction, string>> = { APPROVE: "Approved", DENY: "Sent back", RELEASE_COMMENT: "Comment is showing in the thread", HIDE_COMMENT: "Comment hidden from the thread" };
+const DONE: Record<ReviewAction, string> = { APPROVE: "Approved", DENY: "Sent back" };
 
 export function Desk({ queue, log, tab }: { queue: Queue; log: LogEntry[]; tab: string }) {
   const characters: Item[] = queue.characters.map((c) => ({
@@ -37,44 +35,6 @@ export function Desk({ queue, log, tab }: { queue: Queue; log: LogEntry[]; tab: 
     booster: c.user.boosterTier,
     image: c.portraitUrl,
     body: <SheetReview character={c} />,
-  }));
-  const posts: Item[] = queue.posts.map((p) => ({
-    key: `${p.id}:${+new Date(p.updatedAt)}`,
-    id: p.id,
-    seen: p.updatedAt,
-    title: p.thread.title,
-    by: p.character ? `${p.author.username} as ${p.character.alias || p.character.name}` : p.author.username,
-    ownerId: p.authorId,
-    since: p.createdAt,
-    image: p.character?.portraitUrl ?? null,
-    released: p.modCommentPublic,
-    comment: p.modComment,
-    body: (
-      <div>
-        <h2 className="display text-4xl [overflow-wrap:anywhere]">
-          <Link href={`/threads/${p.thread.id}#post-${p.id}`} className="hover:underline">
-            {p.thread.title}
-          </Link>
-        </h2>
-        <p className="mt-2 mb-6 text-muted-foreground">
-          {p.kind === "COMBAT" ? "Narration for a turn" : p.isOpening ? "Starts a thread" : "A reply"} on {p.board}, by{" "}
-          <Link href={`/u/${p.author.username}`} className="font-bold text-foreground hover:underline">
-            {p.author.username}
-          </Link>
-          {p.character && (
-            <>
-              {" "}
-              as{" "}
-              <Link href={`/characters/${p.character.id}`} className="font-bold text-foreground hover:underline">
-                {p.character.alias || p.character.name}
-              </Link>
-            </>
-          )}
-          .
-        </p>
-        <Story>{p.content}</Story>
-      </div>
-    ),
   }));
   const codex: Item[] = queue.codex.map((e) => ({
     key: e.id,
@@ -98,40 +58,9 @@ export function Desk({ queue, log, tab }: { queue: Queue; log: LogEntry[]; tab: 
     ),
   }));
 
-  const pictures: Item[] = queue.pictures.map((p) => ({
-    key: p.id,
-    id: p.id,
-    title: p.character.alias || p.character.name,
-    by: p.character.user.username,
-    ownerId: p.character.user.id,
-    booster: p.character.user.boosterTier,
-    since: p.createdAt,
-    image: p.file,
-    body: (
-      <div>
-        <h2 className="display text-4xl [overflow-wrap:anywhere]">
-          <Link href={`/characters/${p.character.id}`} className="hover:underline">
-            {p.character.alias || p.character.name}
-          </Link>
-        </h2>
-        <p className="mt-2 mb-5 text-muted-foreground">
-          A picture for their card, from{" "}
-          <Link href={`/u/${p.character.user.username}`} className="font-bold text-foreground hover:underline">
-            {p.character.user.username}
-          </Link>
-          .
-        </p>
-        <Image src={p.file} alt={p.alt || "No description was written"} width={p.width} height={p.height} sizes="(min-width: 1280px) 40rem, 90vw" className="max-h-[70vh] w-auto rounded-md" />
-        <p className="mt-3 text-muted-foreground">{p.alt ? `Described as: ${p.alt}` : "They did not describe it."}</p>
-      </div>
-    ),
-  }));
-
   const tabs = [
     { value: "characters", label: "Characters", count: queue.totals.characters },
-    { value: "posts", label: "Posts", count: queue.totals.posts },
     { value: "codex", label: "Codex", count: queue.totals.codex },
-    { value: "pictures", label: "Pictures", count: queue.totals.pictures },
     { value: "immunity", label: "Immunity", count: queue.totals.immunities },
     { value: "log", label: "Log", count: 0 },
   ];
@@ -150,14 +79,8 @@ export function Desk({ queue, log, tab }: { queue: Queue; log: LogEntry[]; tab: 
       <TabsContent value="characters">
         <Triage kind="CHARACTER" items={characters} empty="No characters are waiting" />
       </TabsContent>
-      <TabsContent value="posts">
-        <Triage kind="POST" items={posts} empty="No posts are waiting" />
-      </TabsContent>
       <TabsContent value="codex">
         <Triage kind="CODEX" items={codex} empty="No drafts are waiting" />
-      </TabsContent>
-      <TabsContent value="pictures">
-        <Triage kind="CARD_PICTURE" items={pictures} empty="No card pictures are waiting" />
       </TabsContent>
       <TabsContent value="immunity">
         <ImmunityDesk requests={queue.immunities} />
@@ -182,11 +105,10 @@ function Triage({ kind, items, empty }: { kind: Kind; items: Item[]; empty: stri
 
   const act = (item: Item, action: ReviewAction, comment: string) =>
     start(async () => {
-      const decides = action === "APPROVE" || action === "DENY";
-      if (decides) remove(item.key);
+      remove(item.key);
       try {
-        await api("/api/moderation/action", { json: { targetType: kind, targetId: item.id, action, comment: comment || undefined, seen: decides ? item.seen : undefined } });
-        if (decides) setHandled((keys) => [...keys, item.key]);
+        await api("/api/moderation/action", { json: { targetType: kind, targetId: item.id, action, comment: comment || undefined, seen: item.seen } });
+        setHandled((keys) => [...keys, item.key]);
         toast.success(`${DONE[action]}: ${item.title}`);
       } catch (e) {
         toast.error(errorMessage(e));
@@ -232,15 +154,7 @@ function Triage({ kind, items, empty }: { kind: Kind; items: Item[]; empty: stri
             <div className="rounded-md bg-card p-4">
               <ReviewForm
                 onReview={(action, comment) => act(current, action, comment)}
-                released={current.released}
-                startingComment={current.released ? (current.comment ?? "") : ""}
-                commentHint={
-                  kind === "CODEX"
-                    ? "Optional when you approve, required when you deny. Kept in the log."
-                    : kind === "POST"
-                      ? "Optional when you approve, required when you deny. Only the author sees it, unless you release it to the thread."
-                      : undefined
-                }
+                commentHint={kind === "CODEX" ? "Optional when you approve, required when you deny. Kept in the log." : undefined}
               />
             </div>
           )}
@@ -253,6 +167,7 @@ function Triage({ kind, items, empty }: { kind: Kind; items: Item[]; empty: stri
 const VERB: Record<string, string> = {
   APPROVE: "approved",
   DENY: "sent back",
+  PUT_BACK: "put back up",
   RELEASE_COMMENT: "released a comment on",
   HIDE_COMMENT: "hid a comment on",
   LOCK: "locked",

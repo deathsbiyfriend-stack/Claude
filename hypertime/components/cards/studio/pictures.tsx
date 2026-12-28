@@ -31,7 +31,7 @@ export function PictureShelf({ characterId, pictures, most, chosen, none, onChoo
       const picture = await api<CardPicture>(`/api/characters/${characterId}/pictures`, { form });
       onChange([picture, ...pictures]);
       onChoose(picture.id);
-      toast.success("Picture added", { description: picture.status === "PENDING" ? "A moderator looks at it first. Until then only you and the moderators see it, and everybody else sees the portrait from the sheet." : undefined });
+      toast.success("Picture added");
     });
   const remove = (id: string) =>
     run(async () => {
@@ -62,7 +62,7 @@ export function PictureShelf({ characterId, pictures, most, chosen, none, onChoo
         {pictures.map((p) => (
           <Thumb key={p.id} label={p.alt || "Picture"} checked={p.id === chosen} disabled={p.status === "DENIED"} onSelect={() => onChoose(p.id)}>
             <Image src={p.src} alt="" fill sizes="80px" className={cn("object-cover", p.status === "DENIED" && "opacity-30 grayscale")} />
-            {p.status !== "APPROVED" && <span className={cn("absolute inset-x-0 bottom-0 py-0.5 text-center text-xs font-bold text-white", p.status === "DENIED" ? "bg-destructive" : "bg-black/75")}>{p.status === "DENIED" ? "Turned down" : "In review"}</span>}
+            {p.status === "DENIED" && <span className="absolute inset-x-0 bottom-0 bg-destructive py-0.5 text-center text-xs font-bold text-white">Taken down</span>}
           </Thumb>
         ))}
         {pictures.length < most && (
@@ -82,7 +82,7 @@ export function PictureShelf({ characterId, pictures, most, chosen, none, onChoo
       {pictures.filter((p) => p.status === "DENIED").map((p) => (
         <div key={p.id} className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-destructive/50 bg-destructive/10 px-3 py-2">
           <p className="min-w-0">
-            <strong>A picture was turned down.</strong> {p.comment}
+            <strong>A moderator took this picture down.</strong> {p.comment}
           </p>
           <Button type="button" size="sm" variant="outline" disabled={pending} onClick={() => void remove(p.id)}>
             Delete it

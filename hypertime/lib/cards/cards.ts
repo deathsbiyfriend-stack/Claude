@@ -12,7 +12,7 @@ import { visibleThreads } from "../forum";
 import { fontItem } from "../fonts";
 import { threadChanged } from "../notify";
 import { immunityLine, powersOf } from "../powers";
-import { isMod, type Viewer } from "../roles";
+import type { Viewer } from "../roles";
 import { getRank, type Rank } from "../stats";
 import { byPlace } from "../teams";
 import { itemName, piecesLent, type Piece } from "./catalog";
@@ -40,14 +40,12 @@ type Row = Prisma.CharacterGetPayload<{ include: typeof cardInclude }>;
 const toPicture = (p: Row["pictures"][number]): CardPicture => ({ id: p.id, src: p.file, width: p.width, height: p.height, alt: p.alt, blur: p.blur, status: p.moderationStatus, comment: p.modComment });
 const toLook = (l: Row["looks"][number]): CardLookView => ({ id: l.id, name: l.name, use: l.use as CardUse, design: readDesign(l.design) });
 
-function toView(row: Row, ranks: Rank[], viewer: Pick<Viewer, "id" | "role"> | null, look: CardLookView | null): CardView | null {
+function toView(row: Row, ranks: Rank[], look: CardLookView | null): CardView | null {
   if (!row.stats) return null;
   const rank = getRank(row.stats.total, ranks);
   const team = row.memberships[0]?.faction ?? null;
   const { immunity } = powersOf(row);
   const design = asLent(look?.design ?? startingDesign(team?.color), row.user.boosterTier);
-  // A picture that is still waiting is for its owner and the moderators. Everybody else gets the approved portrait.
-  const privileged = row.userId === viewer?.id || isMod(viewer);
   const used = new Set(picturesOn(design));
   return {
     id: row.id,
@@ -61,7 +59,7 @@ function toView(row: Row, ranks: Rank[], viewer: Pick<Viewer, "id" | "role"> | n
     immune: immunity ? immunityLine(immunity) : null,
     portraitUrl: row.portraitUrl,
     loadout: toLoadout(row.cosmetics),
-    pictures: row.pictures.filter((p) => used.has(p.id) && (p.moderationStatus === "APPROVED" || (privileged && p.moderationStatus === "PENDING"))).map((p) => ({ ...toPicture(p), comment: null })),
+    pictures: row.pictures.filter((p) => used.has(p.id) && p.moderationStatus === "APPROVED").map((p) => ({ ...toPicture(p), comment: null })),
     design,
     look: look && { id: look.id, name: look.name },
     booster: row.user.boosterTier,
@@ -84,7 +82,7 @@ export async function cardsFor(ids: string[], viewer: Viewer | null, at: { threa
   for (const row of rows) {
     const fighting = at.fighting?.includes(row.id);
     const chosen = (fighting && row.looks.find((l) => l.use === "FIGHT")) || row.looks.find((l) => l.id === choice.get(row.id)) || row.looks.find((l) => l.use === "MAIN");
-    const view = toView(row, ranks, viewer, chosen ? toLook(chosen) : null);
+    const view = toView(row, ranks, chosen ? toLook(chosen) : null);
     if (view) cards[row.id] = view;
   }
   return cards;
@@ -107,11 +105,11 @@ export async function looksFor(ids: string[], threadId: string): Promise<Record<
 export type LookChoices = Awaited<ReturnType<typeof looksFor>>;
 
 /** Every look of one character, each as a finished card. The main one first. */
-export async function showcase(id: string, viewer: Viewer | null): Promise<{ use: CardUse; view: CardView }[]> {
+export async function showcase(id: string): Promise<{ use: CardUse; view: CardView }[]> {
   const [row, ranks] = await Promise.all([db.character.findUnique({ where: { id }, include: cardInclude }), getRanks()]);
   if (!row) return [];
   const looks = row.looks.map(toLook).sort((a, b) => Number(b.use === "MAIN") - Number(a.use === "MAIN"));
-  return looks.flatMap((look) => toView(row, ranks, viewer, look) ? [{ use: look.use, view: toView(row, ranks, viewer, look)! }] : []);
+  return looks.flatMap((look) => toView(row, ranks, look) ? [{ use: look.use, view: toView(row, ranks, look)! }] : []);
 }
 
 const mine = { droppedAt: null } satisfies Prisma.CharacterWhereInput;
@@ -132,7 +130,7 @@ export async function studio(viewer: Viewer, id: string) {
     has(db, viewer),
     readSwitches(),
   ]);
-  const base = row && toView(row, ranks, viewer, null);
+  const base = row && toView(row, ranks, null);
   if (!row || !base) return null;
   return { view: base, looks: row.looks.map(toLook), pictures: row.pictures.map(toPicture), stock: stock.map(({ cosmeticType, ...s }) => ({ ...s, cost: priceFor({ cost: s.cost, cosmeticType }, viewer.boosterTier) })), owned: [...held], approved: row.approved, tier: viewer.boosterTier, topTier: topTier(switches) };
 }
@@ -161,7 +159,7 @@ async function assertAllowed(tx: Tx, viewer: Viewer, row: { id: string; stats: {
     throw new ApiError(422, "One of the pictures on this look is gone, or was turned down. Choose another.", { "design.portrait": "Choose another picture." });
 }
 
-/** Saves one look, or makes a new one when there is no id. Words, colours and pieces show at once: only new pictures are reviewed. */
+/** Saves one look, or makes a new one when there is no id. Everybody sees it at once. */
 export async function saveLook(viewer: Viewer, characterId: string, lookId: string | null, input: LookInput): Promise<CardLookView> {
   return db.$transaction(async (tx) => {
     await lockPlayer(tx, viewer.id);

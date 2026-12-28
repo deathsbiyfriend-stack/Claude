@@ -1,6 +1,6 @@
 # Hypertime
 
-A DC roleplay forum. Players write characters, moderators review them, and fights are settled by stats anyone can check.
+A DC roleplay forum. Players write characters, moderators review the sheets, and fights are settled by stats anyone can check.
 
 Next.js 16, PostgreSQL with Prisma 7, Auth.js, Socket.io, Tailwind 4, Framer Motion and GSAP.
 
@@ -47,7 +47,7 @@ Register on the site, then run `npm run make-admin -- you@example.com`. After th
 | `lib/session-account.ts` | Decides on every request whether a session still counts: not banned, and no newer password |
 | `lib/bans.ts`, `lib/ban-rules.ts` | Bans, and who may ban whom |
 | `lib/email.ts` | Sends through Brevo’s web API |
-| `lib/moderation.ts` | Every review decision. Each writes a `ModerationAction` row |
+| `lib/moderation.ts` | Every review decision, and sending posts back. Each writes a `ModerationAction` row |
 | `lib/economy.ts` | Coins, purchases and rank-ups, inside transactions |
 | `lib/pricing.ts` | How the shop is priced, and why |
 | `lib/characters.ts` | Sheets, canon slots, OC tokens, and attributes set by an admin |
@@ -75,8 +75,8 @@ The forum's name and tagline are in `lib/site.ts`.
 - **Damage** = (attribute + rank attack bonus + ability power + speed edge) − (guard − opening), and never less than 1. There are no dice.
 - **Guard is a third of Durability.** Subtracting all of Durability plus the rank HP bonus made nearly every hit between equals land for exactly 1. To go back to that version, set `guardDivisor: 1` and `rankHpInGuard: true` in `lib/rules.ts`.
 - **Fights need consent.** One player challenges, the other accepts, and a thread holds one open fight at a time.
-- **Moves count at once, words wait for review.** Holding the numbers for a moderator would stall every fight.
-- **Editing sends work back to the queue.** Moderators see what changed, and cannot review their own work. Admins can.
+- **Only character sheets, immunities and Codex drafts wait for a moderator.** Posts, edits, fight writing and card pictures show at once. Moderators can remove a post or send it back afterwards. A post that was sent back is hidden until its author saves a change, and then it is up again without anybody reading it. `postWaiting()` in `lib/forum.ts` lets through whatever was waiting from before that changed.
+- **Editing a sheet sends it back to the queue.** Moderators see what changed, and cannot review their own. Admins can.
 - **Two canon characters each, four at most.** The other two slots are bought in the shop. Original characters have no limit. Everyone has room for one for free, and it opens up again if that one is dropped. Each other application spends one OC token (`characters.tokenSpent`). The token comes back if the character is deleted before it was ever approved. The limits are in `lib/rules.ts` and the prices are in the shop tab. They apply to staff as well.
 - **A dropped character keeps their posts.** The row stays because other people's threads depend on it. It gives up its slot, its teams and its place on the roster, and `/announcements` says it is free to claim. A moderator rejecting an approved character does the same, except that the player keeps the sheet and can send it in again. The notice uses the name a moderator approved, so nobody can publish an unread edit by dropping it.
 - **Profiles are safe to customize.** Players choose from fixed options and one colour, never their own CSS. Text contrast is worked out from the colour and tested. Scenes stop when they are off screen, when someone pauses them, and for anyone who asks for less motion. Lightning is dim and at least seven seconds apart.
@@ -86,14 +86,14 @@ The forum's name and tagline are in `lib/site.ts`.
 - **Immunity is not for sale.** A player asks from the character’s page, and two different members of staff have to agree, neither of them the player. It costs one more weakness and a passive ability, at most one in ten characters can have one, and `/registry` lists them all for everyone to see.
 - **Fights end.** After thirty rounds, whoever has the larger share of their HP left wins.
 - **Ranks unlock things.** A third attack at Mythological, a third passive at Champion, and card decorations along the way. The numbers are in `lib/stats.ts` (`abilityLimits`) and `lib/cards/catalog.ts`.
-- **Coins follow the writing.** An approved post pays 5 coins, plus 5 for every 100 characters in it, up to 10,000 (`lib/writing-coins.ts`). Formatting, pictures and link addresses do not count. `posts.paidLength` remembers how much was paid for, so an edit only pays for what it adds.
+- **Coins follow the writing.** A post pays 5 coins, plus 5 for every 100 characters in it, up to 10,000 (`lib/writing-coins.ts`). Formatting, pictures and link addresses do not count. `posts.paidLength` remembers how much was paid for, so an edit only pays for what it adds.
 - **Coins stay with the post that earned them.** `posts.paidCoins` is what its author holds for it right now. Deleting a post, shortening it or having it sent back takes those coins back, spent or not, and a balance can go below zero (`settlePost` in `lib/economy.ts`, `deletePost` in `lib/forum.ts`). The 100 coins for a new character go back when their player gives them up without a post or a fight.
 - **Things can be returned.** Every purchase is a row in `purchases`, listed on the player's own profile. The rules are in `lib/refunds.ts`: everything back within a week, three times in thirty days, and half after that. What was used up stays used: `standing` in `lib/purchases.ts` decides, for the page and for the refund itself. Coins from a boost go back as coins from a boost.
 - **Prices are counted in replies.** A 1,500 character reply earns 80 coins, and every price is set from that: `lib/pricing.ts` has the reasoning and `lib/pricing.test.ts` holds it in place. The first rank is 8 replies and each one after is 2 more. Whatever makes a character stronger costs a quarter of its price more for every rank they hold. Admins can change any price in Admin, Shop.
 - **Only a rank-up crosses into the next rank.** Training stops at the last point of a rank, because a new character starts one point short of the second one and would otherwise get there for the price of one session. Trained points come along when they rank up (`rankUp` in `lib/stats.ts`).
 - **Character cards are only for looks.** They read a character's numbers and never store or change them, so nothing about a fight depends on one. Players design them at `/characters/[id]/card` with their own colour codes, and up to six looks each: a main one, one that comes on by itself in fights, and others to pick per thread. The server checks every colour, piece and picture, and refuses pieces the player does not own.
 - **Posts have a look too**, saved with each look of the card. It can match the card or have its own background, picture, ring, colours and fonts. The colours people pick are moved as little as it takes to reach a contrast of 4.5, and a test tries hundreds of combinations. Readers can turn all of it off with "Plain posts" in their settings.
-- **Card pictures wait for a moderator**, and until then only their owner and staff see them. After 20 approved posts a player's pictures go up at once. If one is turned down they wait again until 10 more posts are approved. The words on a card go up at once, and staff can take words or pictures off from the big version of the card.
+- **Card pictures and words show at once.** Staff can take either off from the big version of the card, with a reason.
 - **Trophies are never for sale.** Admins give them from the Players tab.
 - **New decorations go in `lib/cards/catalog.ts`.** The seed stocks new databases from it. A database that is already running needs a migration too, like `20261229100200_card_stock`, and a test checks that the two agree. Fonts work the same way: `lib/fonts.ts`, `app/fonts.css` and a migration like `20270102100200_font_stock`.
 - **The wanted list.** Everyone can name three characters they hope somebody will play, at `/wanted`. When a moderator approves one, whoever asked is told and the name comes off. Names nobody takes on leave after 60 days.
