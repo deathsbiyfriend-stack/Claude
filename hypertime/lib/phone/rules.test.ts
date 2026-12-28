@@ -504,6 +504,81 @@ describe.skipIf(!TEST_DB)("the phone", { timeout: 20_000 }, () => {
     });
   });
 
+  describe("the home screen", () => {
+    const cards = async (me: Me) => {
+      const { news, chats: lines } = await home.homeScreen(me);
+      return { news, chats: lines.map((c) => c.title) };
+    };
+    const lineOf = async (me: Me, id: string) => (await chats.listChats(me)).find((c) => c.id === id)!;
+
+    it("lets go of a chat until somebody writes in it again, without reading or losing it", async () => {
+      const { id } = await chats.openChat(phones.dick, phones.kory.handle);
+      const { id: other } = await chats.openChat(phones.dick, phones.vic.handle);
+      const { id: older } = await chats.openChat(phones.dick, phones.gar.handle);
+      for (const [who, where] of [[phones.gar, older], [phones.vic, other], [phones.kory, id]] as const) await say(who, where, "Are you there?");
+      const titles = (await home.homeScreen(phones.dick)).chats.map((c) => c.id);
+      expect(titles).toEqual([id, other]);
+
+      const line = await lineOf(phones.dick, id);
+      await home.clearHome(phones.dick, { chats: [{ id, at: line.at }] });
+      // The older one does not move up, the chat is still in Messages, and it is still unread there.
+      expect((await home.homeScreen(phones.dick)).chats.map((c) => c.id)).toEqual([other]);
+      expect(await lineOf(phones.dick, id)).toMatchObject({ unread: line.unread, cleared: true });
+      // Nobody else's phone knows.
+      expect((await home.homeScreen(phones.kory)).chats.map((c) => c.id)).toContain(id);
+
+      await say(phones.kory, id, "Hello?");
+      expect((await home.homeScreen(phones.dick)).chats.map((c) => c.id)).toEqual([id, other]);
+    });
+
+    it("keeps a message that came in while the card was on its way out", async () => {
+      const { id } = await chats.openChat(phones.dick, phones.kory.handle);
+      await say(phones.kory, id, "First");
+      const { at } = await lineOf(phones.dick, id);
+      await new Promise((r) => setTimeout(r, 5));
+      await say(phones.kory, id, "Second");
+      await home.clearHome(phones.dick, { chats: [{ id, at }] });
+      expect((await home.homeScreen(phones.dick)).chats.map((c) => c.id)).toContain(id);
+      // A clock that runs ahead does not hide what is still to come.
+      await home.clearHome(phones.dick, { chats: [{ id, at: new Date(Date.now() + 60 * 60_000).toISOString() }] });
+      await new Promise((r) => setTimeout(r, 5));
+      await say(phones.kory, id, "Third");
+      expect((await home.homeScreen(phones.dick)).chats.map((c) => c.id)).toContain(id);
+    });
+
+    it("lets go of the Pulse card until the next headline", async () => {
+      const gazette = await db.phoneAccount.findFirstOrThrow({ where: { characterId: null, closedAt: null }, select: { id: true } });
+      const headline = (content: string) => db.pulsePost.create({ data: { authorId: gazette.id, content } });
+      await headline("Bridge reopens");
+      const before = await home.homeScreen(phones.dick);
+      expect(before.news).toBe(true);
+      await home.clearHome(phones.dick, { news: before.headline!.at, chats: [] });
+      expect((await cards(phones.dick)).news).toBe(false);
+      expect((await cards(phones.kory)).news).toBe(true);
+      await new Promise((r) => setTimeout(r, 5));
+      const next = await headline("Bridge closes");
+      expect((await cards(phones.dick)).news).toBe(true);
+      await db.pulsePost.delete({ where: { id: next.id } });
+    });
+
+    it("only clears a phone's own cards and notifications", async () => {
+      const { id } = await chats.openChat(phones.kory, phones.vic.handle);
+      await say(phones.vic, id, "Pizza?");
+      const line = await lineOf(phones.kory, id);
+      await home.clearHome(phones.dick, { chats: [{ id, at: line.at }] });
+      expect((await lineOf(phones.kory, id)).cleared).toBe(false);
+
+      const mine = await post(phones.kory, "Hello, Earth.");
+      await pulse.likePost(phones.vic, mine.id);
+      const [like] = await notesOf(phones.kory);
+      await notes.dropNote(phones.dick, like.id);
+      expect((await notesOf(phones.kory)).map((n) => n.id)).toContain(like.id);
+      await notes.dropNote(phones.kory, like.id);
+      await notes.dropNote(phones.kory, like.id);
+      expect((await notesOf(phones.kory)).map((n) => n.id)).not.toContain(like.id);
+    });
+  });
+
   describe("reports", () => {
     it("keep the message as it was, whatever happens to it later", async () => {
       const { id } = await chats.openChat(phones.dick, "beastboy");

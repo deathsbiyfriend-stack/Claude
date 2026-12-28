@@ -84,19 +84,19 @@ export async function listChats(me: Me, q = ""): Promise<ChatLine[]> {
     },
     orderBy: { thread: { lastMessageAt: "desc" } },
     take: 100,
-    select: { muted: true, thread: { include: { ...chatInclude, messages: { orderBy: { createdAt: "desc" }, take: 1, select: { content: true, type: true, senderId: true, deletedAt: true, image: { select: { id: true } }, sender: { select: { displayName: true } } } } } } },
+    select: { muted: true, clearedAt: true, thread: { include: { ...chatInclude, messages: { orderBy: { createdAt: "desc" }, take: 1, select: { content: true, type: true, senderId: true, deletedAt: true, image: { select: { id: true } }, sender: { select: { displayName: true } } } } } } },
   });
   const counts = seats.length === 0 ? [] : await db.$queryRaw<{ id: string; n: number }[]>`
     SELECT p."threadId"::text AS id, count(*)::int AS n FROM phone_dm_participants p JOIN phone_messages m ON m."threadId" = p."threadId"
     WHERE p."accountId" = ${me.id}::uuid AND p."leftAt" IS NULL AND m.type = 'TEXT' AND m."deletedAt" IS NULL AND m."senderId" <> p."accountId" AND m."createdAt" > coalesce(p."lastReadAt", p."joinedAt") GROUP BY 1`;
   const unread = new Map(counts.map((c) => [c.id, c.n]));
-  return seats.map(({ muted, thread: t }) => {
+  return seats.map(({ muted, clearedAt, thread: t }) => {
     const here = t.participants.filter((p) => p.leftAt === null);
     const others = (t.kind === "GROUP" ? here : t.participants).filter((p) => p.accountId !== me.id).map((p) => toFace(p.account));
     const [last] = t.messages;
     const own = last?.senderId === me.id;
     const said = !last ? null : last.deletedAt ? "Message deleted" : last.type === "SYSTEM" ? last.content : `${own ? "You: " : t.kind === "GROUP" ? `${last.sender.displayName}: ` : ""}${cut(last.content, 90) || (last.image ? "Sent a picture" : "")}`;
-    return { id: t.id, kind: t.kind, title: t.kind === "GROUP" ? groupName(t.name, others.map((f) => f.name)) : (others[0]?.name ?? "Nobody"), picture: t.picture && toPicture(t.picture), faces: others.slice(0, 3), members: here.length, muted, unread: unread.get(t.id) ?? 0, at: t.lastMessageAt.toISOString(), last: said === null ? null : { text: said, mine: own } };
+    return { id: t.id, kind: t.kind, title: t.kind === "GROUP" ? groupName(t.name, others.map((f) => f.name)) : (others[0]?.name ?? "Nobody"), picture: t.picture && toPicture(t.picture), faces: others.slice(0, 3), members: here.length, muted, unread: unread.get(t.id) ?? 0, cleared: clearedAt !== null && clearedAt >= t.lastMessageAt, at: t.lastMessageAt.toISOString(), last: said === null ? null : { text: said, mine: own } };
   });
 }
 

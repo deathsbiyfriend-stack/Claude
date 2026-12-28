@@ -348,6 +348,7 @@ export default async function RulesPage() {
                 <strong>Messages</strong> are between two characters, or in a group of up to {GROUP.max}. You can correct what you wrote for as long as you like, and it says so. Taking a message back leaves a note that there was one.
               </li>
               <li>Turning a chat with two into a group lets the new people read what was said before. The phone warns you first.</li>
+              <li>Swipe a card on the home screen to either side and it is gone until something new comes in. With a mouse, press the cross on it. The chat stays in Messages, and stays unread if it was.</li>
               <li>The three news desks are run by the staff, and report on new stories, fights and Fixed Points by themselves.</li>
               <li>
                 <strong>Your phone, your look.</strong> Choose a handle, a wallpaper and a colour in its settings, or get a different phone from the{" "}

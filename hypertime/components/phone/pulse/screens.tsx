@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils";
 import { Ago, Bar, Body, Empty, Face, Grow, Left, More, PictureButton, Pill, Trouble, useUpload, Waiting } from "../bits";
 import { Heartbeat } from "../home";
 import { Glyph } from "../icons";
+import { Swipe } from "../swipe";
 import { useData, usePhone } from "../use-phone";
 import { CommentCard, PostCard, Who } from "./post";
 import { Strip } from "./status";
@@ -453,6 +454,17 @@ export function Notes() {
   const { store, call, attempt, go, recount, me } = usePhone();
   const { data, error, reload } = useData<{ notes: NoteView[]; more: boolean }>("notifications");
   const mark = (test: (n: NoteView) => boolean) => store.set<{ notes: NoteView[] }>("notifications", (d) => ({ ...d, notes: d.notes.map((n) => (test(n) ? { ...n, read: true } : n)) }));
+  const drop = (note: NoteView) => {
+    store.set<{ notes: NoteView[] }>("notifications", (d) => ({ ...d, notes: d.notes.filter((n) => n.id !== note.id) }));
+    void attempt(async () => {
+      try {
+        await call(`notifications/${note.id}`, { method: "DELETE" });
+        recount();
+      } finally {
+        store.touch("notifications");
+      }
+    });
+  };
   return (
     <>
       <Bar
@@ -485,30 +497,32 @@ export function Notes() {
           <ul>
             {data.notes.map((n) => (
               <li key={n.id}>
-                <a
-                  href={n.href}
-                  className="ph-note"
-                  data-new={!n.read || undefined}
-                  onClick={(e) => {
-                    e.preventDefault();
-                    if (!n.read && n.type !== "DM") {
-                      mark((x) => x.id === n.id);
-                      void call(`notifications/${n.id}/read`, { method: "POST" }).then(recount, () => undefined);
-                    }
-                    go(n.href);
-                  }}
-                >
-                  {n.actor ? <Face face={n.actor} size={40} /> : <span className="ph-note-mark"><Bell className="size-[1.2em]" /></span>}
-                  <span className="min-w-0 flex-1">
-                    <span className="block leading-snug">
-                      {n.actor && <b>{n.actor.name} </b>}
-                      {noteLine(n)}
-                      <Ago at={n.at} className="ml-[0.5em] text-[0.86em] whitespace-nowrap text-muted-foreground" />
+                <Swipe className="ph-swipe-row" onGone={() => drop(n)} label="Remove this notification">
+                  <a
+                    href={n.href}
+                    className="ph-note"
+                    data-new={!n.read || undefined}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      if (!n.read && n.type !== "DM") {
+                        mark((x) => x.id === n.id);
+                        void call(`notifications/${n.id}/read`, { method: "POST" }).then(recount, () => undefined);
+                      }
+                      go(n.href);
+                    }}
+                  >
+                    {n.actor ? <Face face={n.actor} size={40} /> : <span className="ph-note-mark"><Bell className="size-[1.2em]" /></span>}
+                    <span className="min-w-0 flex-1">
+                      <span className="block leading-snug">
+                        {n.actor && <b>{n.actor.name} </b>}
+                        {noteLine(n)}
+                        <Ago at={n.at} className="ml-[0.5em] text-[0.86em] whitespace-nowrap text-muted-foreground" />
+                      </span>
+                      {n.text && n.type !== "DM" && <span className="mt-[0.15em] line-clamp-2 text-[0.92em] text-muted-foreground">{n.text}</span>}
                     </span>
-                    {n.text && n.type !== "DM" && <span className="mt-[0.15em] line-clamp-2 text-[0.92em] text-muted-foreground">{n.text}</span>}
-                  </span>
-                  {!n.read && <span className="mt-[0.5em] size-[0.6em] shrink-0 rounded-full bg-(--p-link)" aria-label="New" />}
-                </a>
+                    {!n.read && <span className="mt-[0.5em] size-[0.6em] shrink-0 rounded-full bg-(--p-link)" aria-label="New" />}
+                  </a>
+                </Swipe>
               </li>
             ))}
             <li>

@@ -59,5 +59,7 @@ export async function readNote(me: Me, id: string) {
   const { count } = await db.phoneNotification.updateMany({ where: { id, accountId: me.id }, data: { readAt: new Date() } });
   if (count === 0) throw new ApiError(404, "That does not exist.");
 }
+/** Swiped off the list. It does not matter if it is gone already. */
+export const dropNote = (me: Me, id: string) => db.phoneNotification.deleteMany({ where: { id, accountId: me.id } });
 /** Messages keep their own count until the chat itself is opened. */
 export const readAllNotes = (me: Me) => db.phoneNotification.updateMany({ where: { accountId: me.id, readAt: null, type: { not: "DM" } }, data: { readAt: new Date() } });

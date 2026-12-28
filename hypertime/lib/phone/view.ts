@@ -101,7 +101,7 @@ export type ChatView = {
   /** Why nothing can be sent, or null when it can. */
   silent: string | null;
 };
-export type ChatLine = { id: string; kind: "DIRECT" | "GROUP"; title: string; picture: Picture | null; faces: Face[]; members: number; muted: boolean; unread: number; at: string; last: { text: string; mine: boolean } | null };
+export type ChatLine = { id: string; kind: "DIRECT" | "GROUP"; title: string; picture: Picture | null; faces: Face[]; members: number; muted: boolean; unread: number; /** Swiped off the home screen, and nothing new since. */ cleared: boolean; at: string; last: { text: string; mine: boolean } | null };
 
 /** What the live connection tells a phone. `for` are the accounts of this person that it is about. */
 export type PhoneEvent = { for: string[] } & (

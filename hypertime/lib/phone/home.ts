@@ -1,14 +1,32 @@
-import { visibleThreads } from "../forum";
+import { z } from "zod";
 import { db } from "../db";
+import { visibleThreads } from "../forum";
 import type { Me } from "./accounts";
 import { listChats } from "./chats";
 import { heartbeat, listPosts, PUBLIC_POSTS } from "./pulse";
 
 /** What the first screen shows: the last headline, whoever wrote, and how busy Pulse is. */
 export async function homeScreen(me: Me) {
-  const [news, chats, beat] = await Promise.all([listPosts(me, { author: { characterId: null } }, null, 1), listChats(me), heartbeat()]);
+  const [news, chats, beat, { newsClearedAt }] = await Promise.all([
+    listPosts(me, { author: { characterId: null } }, null, 1), listChats(me), heartbeat(),
+    db.phoneAccount.findUniqueOrThrow({ where: { id: me.id }, select: { newsClearedAt: true } }),
+  ]);
   const today = await db.pulsePost.count({ where: { ...PUBLIC_POSTS, createdAt: { gt: new Date(Date.now() - 24 * 60 * 60_000) } } });
-  return { headline: news.posts[0] ?? null, chats: chats.slice(0, 2), beat, pulse: today };
+  const headline = news.posts[0] ?? null;
+  // The two latest, and then without what was swiped away: an older chat does not move up into the empty place.
+  return { headline, news: !newsClearedAt || (headline !== null && new Date(headline.at) > newsClearedAt), chats: chats.slice(0, 2).filter((c) => !c.cleared), beat, pulse: today };
+}
+
+const seen = z.iso.datetime();
+export const clearSchema = z.object({ /** When the headline on the card was written, or null if there was none. */ news: seen.nullish(), chats: z.array(z.object({ id: z.uuid(), at: seen })).max(2).default([]) });
+/** Swipes cards off the home screen. Each says how new it was, so that something that came in meanwhile stays. Nothing is read or deleted by this. */
+export async function clearHome(me: Me, { news, chats }: z.infer<typeof clearSchema>) {
+  const now = new Date();
+  const until = (at: string) => (new Date(at) < now ? new Date(at) : now);
+  await Promise.all([
+    news !== undefined && db.phoneAccount.update({ where: { id: me.id }, data: { newsClearedAt: news ? until(news) : now } }),
+    ...chats.map((c) => db.phoneDMThreadParticipant.updateMany({ where: { threadId: c.id, accountId: me.id, leftAt: null }, data: { clearedAt: until(c.at) } })),
+  ]);
 }
 
 /** What a post can point to: threads this character wrote in, and events on the Time Stream that are theirs. Or one thing by its id. */

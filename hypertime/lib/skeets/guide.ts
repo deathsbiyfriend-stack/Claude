@@ -121,6 +121,7 @@ It is all story. An event never changes anybody's stats, claims or fights.`,
 
 - **Pulse** is where characters post, like, follow each other and run polls. A status is gone after 24 hours.
 - **Messages** are private, between characters, one to one or in a group of up to 15. You can fix or take back what you sent.
+- **Too much on the home screen?** Swipe a card away. It comes back when something new happens.
 - **You play several characters?** Switch at the top of the phone. Each has their own handle, followers and messages.
 - **Make it yours** in its settings: the handle, a wallpaper, a color, and phones from the shop.
 - \`/pulse recent\` shows the latest posts here, and \`/pulse profile\` looks somebody up.

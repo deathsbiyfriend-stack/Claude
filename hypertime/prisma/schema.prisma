@@ -984,6 +984,8 @@ model PhoneAccount {
   wallpaperImageId String?   @unique @db.Uuid
   accentColor      String?
   settings         Json      @default("{}")
+  // The last headline swiped off the home screen. The next one brings the card back.
+  newsClearedAt    DateTime?
   closedAt         DateTime?
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt
@@ -1269,6 +1271,8 @@ model PhoneDMThreadParticipant {
   muted      Boolean   @default(false)
   joinedAt   DateTime  @default(now())
   lastReadAt DateTime?
+  // Swiped off the home screen up to this message. The chat itself is still there, and still unread if it was.
+  clearedAt  DateTime?
   leftAt     DateTime?
 
   thread  PhoneDMThread @relation(fields: [threadId], references: [id], onDelete: Cascade)

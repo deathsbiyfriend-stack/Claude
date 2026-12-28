@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils";
 import { Ago, Faces, hour } from "./bits";
 import { APP_NAMES, AppIcon, type AppKey } from "./icons";
 import { Wallpaper } from "./shell";
+import { Swipe } from "./swipe";
 import { useData, useNow, usePhone, type HomeData } from "./use-phone";
 
 /** How busy Pulse was, hour by hour, drawn the way a heart monitor would. A quiet hour is a flat line. */
@@ -54,46 +55,80 @@ function Icon({ app, badge, to, away }: { app: AppKey; badge?: number; to: strin
   );
 }
 
+/** What was just swiped away, and how new it was, so that an answer from before that does not bring it back. */
+const swiped = new Map<string, string>();
+const NEWS = "news";
+
 export function Home() {
-  const { me, skin, go } = usePhone();
+  const { me, skin, go, store, call, attempt } = usePhone();
   const { data } = useData<HomeData>("home");
   const now = useNow();
+  const up = (key: string, at: string) => (swiped.get(`${me.id} ${key}`) ?? "") < at;
+  const headlineAt = data?.headline?.at ?? "";
+  const news = Boolean(data?.news) && up(NEWS, headlineAt || "0");
+  const chats = data?.chats.filter((c) => up(c.id, c.at)) ?? [];
+  const clear = (what: { news?: boolean; chats?: typeof chats }) =>
+    void attempt(async () => {
+      const gone: [string, string][] = [...(what.news ? [[NEWS, headlineAt || "0"] as [string, string]] : []), ...(what.chats ?? []).map((c): [string, string] => [c.id, c.at])];
+      for (const [key, at] of gone) swiped.set(`${me.id} ${key}`, at);
+      store.set<HomeData>("home", (d) => ({ ...d }));
+      try {
+        await call("home", { method: "POST", json: { ...(what.news && { news: data?.headline?.at ?? null }), chats: (what.chats ?? []).map((c) => ({ id: c.id, at: c.at })) } });
+      } catch (e) {
+        for (const [key] of gone) swiped.delete(`${me.id} ${key}`);
+        store.set<HomeData>("home", (d) => ({ ...d }));
+        throw e;
+      }
+    });
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
       <Wallpaper me={me} skin={skin} />
-      <div className="ph-over ph-scroll relative z-10 flex min-h-0 flex-1 flex-col overflow-y-auto px-[1.25em] pt-[1.6em]">
+      <div className="ph-over ph-scroll relative z-10 flex min-h-0 flex-1 flex-col overflow-x-hidden overflow-y-auto px-[1.25em] pt-[1.6em]">
         <p className="ph-clock ph-head" data-small suppressHydrationWarning>
           {now ? hour(now) : "--:--"}
         </p>
-        <h1 className="text-[1.05em] font-semibold" suppressHydrationWarning>
-          {now ? greeting(now, me.name) : me.name}
-        </h1>
+        <div className="flex min-h-[2em] items-center gap-[0.8em]">
+          <h1 className="min-w-0 flex-1 text-[1.05em] font-semibold" suppressHydrationWarning>
+            {now ? greeting(now, me.name) : me.name}
+          </h1>
+          {Number(news) + chats.length > 1 && (
+            <button type="button" className="ph-glassy ph-clear" onClick={() => clear({ news, chats })} aria-label="Clear everything on the home screen">
+              Clear
+            </button>
+          )}
+        </div>
 
-        <div className="mt-[1.3em] grid gap-[0.6em]">
-          <Widget to="/phone/pulse" label="Pulse">
-            <div className="flex items-center gap-[0.8em]">
-              <Heartbeat hours={data?.beat ?? Array<number>(24).fill(0)} className="h-[1.9em] min-w-0 flex-1" />
-              <p className="num shrink-0 text-[0.88em] font-semibold">{data ? (data.pulse === 0 ? "Quiet today" : `${data.pulse} ${data.pulse === 1 ? "post" : "posts"} today`) : " "}</p>
-            </div>
-            {data?.headline && (
-              <p className="mt-[0.5em] line-clamp-2 text-[0.93em] leading-snug">
-                <b>{data.headline.author.name}:</b> {cut(data.headline.text, 130)}
-              </p>
-            )}
-          </Widget>
-          {data && data.chats.length > 0 && (
-            <div className="ph-glassy ph-latest overflow-hidden">
-              {data.chats.map((c) => (
-                <a key={c.id} href={`/phone/messages/${c.id}`} onClick={(e) => (e.preventDefault(), go(`/phone/messages/${c.id}`))} className="flex items-center gap-[0.7em] px-[0.9em] py-[0.6em]">
-                  <Faces faces={c.faces} picture={c.picture} size={32} />
-                  <span className="min-w-0 flex-1 leading-tight">
-                    <span className="flex gap-[0.5em]">
-                      <b className="min-w-0 flex-1 truncate">{c.title}</b>
-                      <Ago at={c.at} className="text-[0.82em]" />
+        <div className="mt-[1.05em]">
+          {news && (
+            <Swipe onGone={() => clear({ news: true })} label="Clear the Pulse card">
+              <Widget to="/phone/pulse" label="Pulse">
+                <div className="flex items-center gap-[0.8em]">
+                  <Heartbeat hours={data?.beat ?? Array<number>(24).fill(0)} className="h-[1.9em] min-w-0 flex-1" />
+                  <p className="num shrink-0 text-[0.88em] font-semibold">{data ? (data.pulse === 0 ? "Quiet today" : `${data.pulse} ${data.pulse === 1 ? "post" : "posts"} today`) : " "}</p>
+                </div>
+                {data?.headline && (
+                  <p className="mt-[0.5em] line-clamp-2 text-[0.93em] leading-snug">
+                    <b>{data.headline.author.name}:</b> {cut(data.headline.text, 130)}
+                  </p>
+                )}
+              </Widget>
+            </Swipe>
+          )}
+          {chats.length > 0 && (
+            <div className="ph-latest">
+              {chats.map((c) => (
+                <Swipe key={c.id} onGone={() => clear({ chats: [c] })} label={`Clear ${c.title}`}>
+                  <a href={`/phone/messages/${c.id}`} onClick={(e) => (e.preventDefault(), go(`/phone/messages/${c.id}`))} className="ph-glassy flex items-center gap-[0.7em] px-[0.9em] py-[0.65em]">
+                    <Faces faces={c.faces} picture={c.picture} size={32} />
+                    <span className="min-w-0 flex-1 leading-tight">
+                      <span className="flex gap-[0.5em]">
+                        <b className="min-w-0 flex-1 truncate">{c.title}</b>
+                        <Ago at={c.at} className="text-[0.82em]" />
+                      </span>
+                      <span className={cn("block truncate text-[0.88em]", c.unread > 0 && "font-bold")}>{c.last?.text ?? "Say hello"}</span>
                     </span>
-                    <span className={cn("block truncate text-[0.88em]", c.unread > 0 && "font-bold")}>{c.last?.text ?? "Say hello"}</span>
-                  </span>
-                </a>
+                  </a>
+                </Swipe>
               ))}
             </div>
           )}

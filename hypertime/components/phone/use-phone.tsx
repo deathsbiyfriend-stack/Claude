@@ -9,7 +9,7 @@ import type { ChatLine, Mine, PostView } from "@/lib/phone/view";
 import { Store } from "./store";
 
 export type Shelf = { owned: string[]; prices: Record<string, { id: string; cost: number }> };
-export type HomeData = { headline: PostView | null; chats: ChatLine[]; beat: number[]; pulse: number };
+export type HomeData = { headline: PostView | null; /** Whether the Pulse card is up: not after it was swiped away, until the next headline. */ news: boolean; chats: ChatLine[]; beat: number[]; pulse: number };
 export type Boot = { accounts: Mine[]; activeId: string | null; first: { path: string; data: unknown } | null; dark: boolean; tier: number; coins: number; /** Shows the lock screen first. */ locked: boolean; /** A character who is still with the moderators, when there is no phone yet. */ waiting: string | null };
 type Init = { method?: "GET" | "POST" | "PATCH" | "DELETE"; json?: unknown; form?: FormData };
 export type Banner = { id: number; title: string; text: string; face?: Mine | { name: string; avatar: string | null; handle: string; desk: boolean }; href?: string; as?: string; bad?: boolean };

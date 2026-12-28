@@ -166,15 +166,26 @@
 .ph-clock[data-small] { font-size: 3.5em; }
 .ph-glassy { border-radius: 1.1em; background: color-mix(in oklab, var(--p-bg) 74%, transparent); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--p-ink) 16%, transparent); backdrop-filter: blur(14px); text-shadow: none; }
 [data-skin="retro"] .ph-glassy, [data-skin="comic"] .ph-glassy { border-radius: 0.3em; background: var(--p-bg); box-shadow: inset 0 0 0 0.15em var(--p-ink); backdrop-filter: none; }
-.ph-dock { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.4em; margin: 0 0.75em calc(0.85em + env(safe-area-inset-bottom)); padding: 0.75em 0.4em 0.6em; border-radius: 1.7em; background: color-mix(in oklab, var(--p-bg) 66%, transparent); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--p-ink) 14%, transparent); backdrop-filter: blur(14px); }
+/* What a finger can throw off the screen. A mouse gets a cross in the corner, and so does whoever cannot swipe. */
+.ph-swipe { position: relative; padding-bottom: 0.6em; }
+.ph-swipe-card { position: relative; touch-action: pan-y; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.ph-swipe-row { padding-bottom: 0; overflow: clip; }
+.ph-swipe-x { position: absolute; z-index: 1; top: -0.55em; right: -0.55em; display: grid; place-items: center; width: 1.75em; height: 1.75em; border-radius: 50%; background: var(--p-ink); color: var(--p-bg); font-size: 0.86em; opacity: 0; transition: opacity 0.12s; }
+.ph-swipe-row .ph-swipe-x { top: auto; right: 0.7em; bottom: 0.6em; }
+.ph-swipe-card:hover > .ph-swipe-x, .ph-swipe-x:focus-visible { opacity: 1; }
+/* Under a finger it would only be in the way, so there it is for screen readers alone. */
+@media (hover: none) { .ph-swipe-x:not(:focus-visible) { width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
+.ph-clear { position: relative; flex-shrink: 0; padding: 0.3em 0.95em; border-radius: 2em; color: var(--p-ink); font-size: 0.86em; font-weight: 600; }
+.ph-clear::after { content: ""; position: absolute; inset: -0.6em; }
+.ph-dock { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.4em; margin: 0 0.75em calc(0.85em + env(safe-area-inset-bottom)); padding: 0.75em 0.4em 0.6em; border-radius: 1.7em; background: color-mix(in oklab, var(--p-bg) 66%, transparent); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--p-ink) 14%, transparent); backdrop-filter: blur(14px); }
 [data-skin="retro"] .ph-dock, [data-skin="comic"] .ph-dock { border-radius: 0.4em; background: var(--p-card, var(--card)); box-shadow: inset 0 0 0 0.15em var(--p-ink); backdrop-filter: none; }
-.ph-app { display: grid; justify-items: center; gap: 0.35em; border-radius: 0.8em; text-align: center; }
+.ph-app { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; gap: 0.35em; border-radius: 0.8em; text-align: center; }
 .ph-app:active .ph-icon { transform: scale(0.92); }
 .ph-name { max-width: 100%; overflow: hidden; font-size: 0.8em; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 /* Over a page full of ink, a name needs a caption box. */
 .ph-app:has([data-look="sketch"]) > .ph-name { max-width: none; margin: 0.1em -0.6em 0; padding: 0 0.35em; background: var(--card); box-shadow: 0 0 0 0.1em var(--p-ink); color: var(--p-ink); text-shadow: none; }
 .ph-dock .ph-app:has([data-look="sketch"]) > .ph-name { background: none; box-shadow: none; }
-.ph-icon { width: 3.65em; height: 3.65em; transition: transform 0.12s; }
+.ph-icon { width: 3.65em; max-width: 100%; aspect-ratio: 1; transition: transform 0.12s; }
 .ph-icon[data-look="rounded"] { border-radius: 1.05em; background: linear-gradient(150deg, var(--i, var(--p-a)), var(--j, var(--p-b))); color: var(--p-on); box-shadow: 0 0.25em 0.7em rgb(0 0 0 / 0.28), inset 0 1px 0 rgb(255 255 255 / 0.35); }
 .ph-icon[data-app="messages"] { --i: var(--p-b); --j: var(--p-a); }
 .ph-icon[data-app="photos"] { --i: var(--p-a); --j: var(--p-a); }
@@ -199,7 +210,7 @@
 .ph-screen-home { container-type: size; }
 /* A long title is cut off or wrapped, and never makes a column wider than the phone. */
 @layer base { .ph-world .grid { grid-template-columns: minmax(0, 1fr); } }
-@container (max-height: 47em) { .ph-latest a + a { display: none; } }
+@container (max-height: 47em) { .ph-latest > * + * { display: none; } }
 @container (max-height: 41em) { .ph-latest { display: none; } }
 
 /* ---- Shared pieces */
