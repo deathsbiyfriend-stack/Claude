@@ -14,6 +14,7 @@ import { EmptyState, StatusTag } from "@/components/page-header";
 import { BanButton, LiftBanButton } from "@/components/moderation/ban-tools";
 import { TakeDownBanner } from "@/components/moderation/banner-tools";
 import { SkinPicture } from "@/components/phone/skin-picture";
+import { TrophyWall } from "@/components/nemesis/character";
 import { ProfileCover } from "@/components/profile/cover";
 import { accentProps, Backdrop, ProfileHeading } from "@/components/profile/look";
 import { Scene } from "@/components/profile/scene";
@@ -28,6 +29,7 @@ import { cardsFor } from "@/lib/cards/cards";
 import { itemName, piecesLent } from "@/lib/cards/catalog";
 import { banLength, whyNotBan } from "@/lib/ban-rules";
 import { skinOf } from "@/lib/phone/skins";
+import { trophyWall } from "@/lib/nemesis/rewards";
 import { getProfile } from "@/lib/profile";
 import { isScene } from "@/lib/scenes";
 import { sharedScale } from "@/lib/stats";
@@ -48,7 +50,7 @@ export default async function ProfilePage({ params }: PageProps<"/u/[username]">
   const user = await load((await params).username);
   if (!user) notFound();
   const viewer = await getViewer();
-  const cast = await cardsFor(user.npcs.map((c) => c.id), viewer);
+  const [cast, trophies] = await Promise.all([cardsFor(user.npcs.map((c) => c.id), viewer), trophyWall(user.id)]);
   const canBan = viewer !== null && whyNotBan(viewer, user) === null;
   const past = user.pastBans > 0 && `Banned ${user.pastBans === 1 ? "once" : `${user.pastBans} times`} before.`;
   const scale = sharedScale(user.characters.map((c) => c.stats));
@@ -217,6 +219,12 @@ export default async function ProfilePage({ params }: PageProps<"/u/[username]">
                     )}
                   />
                 )}
+              </section>
+            )}
+            {trophies.length > 0 && (
+              <section id="trophies" className="scroll-mt-24">
+                <h2 className="mb-4 text-3xl">From boss fights</h2>
+                <TrophyWall trophies={trophies} />
               </section>
             )}
             <section>

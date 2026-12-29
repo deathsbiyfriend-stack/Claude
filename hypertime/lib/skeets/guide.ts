@@ -4,6 +4,8 @@ import { coinsForPost, WRITING_PAY } from "../writing-coins";
 import { GRACE_DAYS, tierInfo, WELCOME_COINS } from "../boosters/perks";
 import { readSwitches, topTier } from "../boosters/state";
 import { DAMAGE } from "../powers";
+import { TIERS } from "../nemesis/file";
+import { PAY } from "../nemesis/pay";
 import { NPC } from "../npcs/limits";
 import { REFUNDS } from "../refunds";
 import { RULES } from "../rules";
@@ -109,7 +111,7 @@ Characters from before this keep working. To give yours a type and a weakness, e
 - Join a thread from ${room("open-scenes")}. Those are open to everyone.
 - Hoping somebody will play a certain character? \`/wanted add\` puts them on the list, and I message you when they are claimed.
 - Look at people's roles. They show time zones and how often somebody writes.
-- What you post is up straight away. Only character sheets and events for the Time Stream wait for a moderator.
+- What you post is up straight away. Only character sheets, threat files and events for the Time Stream wait for a moderator.
 - Your writing is saved as you go, so you can start on your phone and finish on a computer.
 - Every character can have their own look around their posts, with colors, a ring, a picture and fonts. Choose **Design their card** on their page.
 
@@ -159,6 +161,23 @@ Spend them in \`/shop\`: rank your character up, train them, or make them look g
 
 Coins stay with the writing. Delete a post, and what it earned goes back too.`,
     links: [["/rules#fights", "How the numbers work"], ["/shop", "Open the shop"]],
+  },
+  bosses: {
+    label: "Boss fights",
+    emoji: "👹",
+    words: () => `Several heroes against one enemy, and another player plays that enemy. An Elite takes on up to ${TIERS.ELITE.heroes} heroes, and a Boss up to ${TIERS.BOSS.heroes}. ${page("/nemesis", "The Nemesis page")} shows who needs heroes right now, and so does \`/nemesis fights\`.
+
+**Joining:** open the fight, read what you are up against, and choose one character. Then the heroes move in any order they like, and after that it is the enemy's turn.
+
+- There is more than one way to win. Bringing them down always works, but you can also hold out, take their plan apart, break a weak point or solve their riddle.
+- Their biggest attack is announced a turn ahead. Hit hard enough before then, and it never lands.
+- You can cover each other, and help somebody back up.
+- Just want to read along? Press **Watch this fight**.
+
+**Being the enemy:** choose one of your characters or NPCs as your Nemesis, and write their threat file: how they fight, and how they can be stopped. It never makes them stronger. Once a moderator has read it, open a fight whenever you like.
+
+Each hero earns about ${PAY.BOSS.hero} coins for stopping a Boss, and there are trophies for both sides.`,
+    links: [["/nemesis", "Open the Nemesis page"], ["/rules#boss-fights", "How it works"]],
   },
   boosting: {
     label: "Boosting",

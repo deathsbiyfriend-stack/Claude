@@ -1,5 +1,6 @@
 import { db } from "./db";
 import { immunityQueue } from "./immunity";
+import { fileQueue } from "./nemesis/nemesis";
 import { strongest } from "./npcs/cast";
 import { npcRange } from "./npcs/limits";
 import { byPlace } from "./teams";
@@ -17,9 +18,9 @@ export async function boosterSheets(now = new Date()) {
   return { waiting: sheets.length, late: sheets.filter((c) => now.getTime() - c.submittedAt.getTime() > LATE_HOURS * 60 * 60_000).map((c) => c.id) };
 }
 
-/** Character sheets, immunities, Codex drafts and events for the Time Stream. Posts and card pictures go up without waiting. */
+/** Character sheets, threat files, immunities, Codex drafts and events for the Time Stream. Posts and card pictures go up without waiting. */
 export async function getQueue() {
-  const [sheets, codex, immunities, events, totals] = await Promise.all([
+  const [sheets, codex, immunities, events, threats, totals] = await Promise.all([
     db.character.findMany({
       where: WAITING,
       // Boosters first, then whoever has waited longest. They are read sooner, never more kindly.
@@ -35,6 +36,7 @@ export async function getQueue() {
     }),
     immunityQueue(),
     eventQueue(PAGE),
+    fileQueue(PAGE),
     Promise.all([
       db.character.groupBy({ by: ["isNpc"], where: WAITING, _count: true }),
       db.codexEntry.count({ where: { moderationStatus: "PENDING" } }),
@@ -60,7 +62,7 @@ export async function getQueue() {
     return { ...c, strongest: top, range, fits: range !== null && total >= range.floor && total <= range.cap };
   });
   const counted = (npc: boolean) => totals[0].find((t) => t.isNpc === npc)?._count ?? 0;
-  return { characters: all.filter((c) => !c.isNpc), npcs, codex, immunities, events, totals: { characters: counted(false), npcs: counted(true), codex: totals[1], immunities: immunities.length, events: totals[2] } };
+  return { characters: all.filter((c) => !c.isNpc), npcs, files: threats.files, codex, immunities, events, totals: { characters: counted(false), npcs: counted(true), files: threats.total, codex: totals[1], immunities: immunities.length, events: totals[2] } };
 }
 export type Queue = Awaited<ReturnType<typeof getQueue>>;
 
@@ -68,7 +70,7 @@ export type Queue = Awaited<ReturnType<typeof getQueue>>;
 export async function getModerationLog(take = 60, where?: Prisma.ModerationActionWhereInput) {
   const actions = await db.moderationAction.findMany({ where, orderBy: { createdAt: "desc" }, take, include: { moderator: { select: { username: true } } } });
   const ids = (type: string) => actions.filter((a) => a.targetType === type).map((a) => a.targetId);
-  const [characters, posts, threads, codex, users, pictures, discord, boosters, events, eras, branches] = await Promise.all([
+  const [characters, posts, threads, codex, users, pictures, discord, boosters, events, eras, branches, threats] = await Promise.all([
     db.character.findMany({ where: { id: { in: ids("CHARACTER") } }, select: { id: true, name: true, alias: true } }),
     db.post.findMany({ where: { id: { in: ids("POST") } }, select: { id: true, author: { select: { username: true } }, thread: { select: { id: true, title: true } } } }),
     db.thread.findMany({ where: { id: { in: ids("THREAD") } }, select: { id: true, title: true } }),
@@ -80,6 +82,7 @@ export async function getModerationLog(take = 60, where?: Prisma.ModerationActio
     db.timelineEvent.findMany({ where: { id: { in: ids("TIMELINE_EVENT") } }, select: { id: true, title: true } }),
     db.timelineEra.findMany({ where: { id: { in: ids("TIMELINE_ERA") } }, select: { id: true, name: true, order: true } }),
     db.timelineBranch.findMany({ where: { id: { in: ids("TIMELINE_BRANCH") } }, select: { id: true, name: true } }),
+    db.threatFile.findMany({ where: { id: { in: ids("THREAT_FILE") } }, select: { id: true, character: { select: { id: true, name: true, alias: true } } } }),
   ]);
   const byWhom = { select: { handle: true } } as const;
   const [posted, commented, statuses, reports, phones] = await Promise.all([
@@ -101,6 +104,7 @@ export async function getModerationLog(take = 60, where?: Prisma.ModerationActio
     ...codex.map((c) => [c.id, { title: c.title, href: `/codex/${c.id}` }] as const),
     ...users.map((u) => [u.id, { title: u.username, href: `/u/${u.username}` }] as const),
     ...pictures.map((p) => [p.id, { title: `a card picture for ${p.character.alias || p.character.name}`, href: `/characters/${p.character.id}` }] as const),
+    ...threats.map((t) => [t.id, { title: `the threat file of ${t.character.alias || t.character.name}`, href: `/characters/${t.character.id}` }] as const),
     ...events.map((e) => [e.id, { title: e.title, href: `/timeline#event-${e.id}` }] as const),
     ...eras.map((e) => [e.id, { title: e.name, href: `/timeline#era-${e.order}` }] as const),
     ...branches.map((b) => [b.id, { title: b.name, href: "/timeline" }] as const),

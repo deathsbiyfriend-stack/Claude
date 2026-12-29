@@ -6,6 +6,7 @@ import { defendRestores, whyNot } from "../../combat-engine";
 import { energyCost } from "../../stats";
 import { db } from "../../db";
 import { visibleThreads } from "../../forum";
+import { bossTasks } from "../../nemesis/read";
 import type { Viewer } from "../../roles";
 import { act, characterChoices, choice, findCharacter, findThread, pageOf, threadChoices, turner, type Module, type Pages } from "../ask";
 import { at, button, calledBy, COLOR, cornerField, embed, link, row, turnLine, type Card, type Row } from "../cards";
@@ -15,7 +16,7 @@ const OPEN = { in: ["ACTIVE" as const, "CHALLENGED" as const] };
 
 const myFights = (userId: string) =>
   db.encounter.findMany({
-    where: { status: OPEN, combatants: { some: { OR: [{ playedById: userId }, { character: { userId } }] } } },
+    where: { kind: "DUEL", status: OPEN, combatants: { some: { OR: [{ playedById: userId }, { character: { userId } }] } } },
     orderBy: { updatedAt: "desc" },
     take: 25,
     select: { id: true, status: true, turnCharacterId: true, threadId: true, combatants: { select: { characterId: true, playedById: true, character: { select: { name: true, alias: true, userId: true } } } } },
@@ -82,7 +83,7 @@ async function play(viewer: Viewer, encounterId: string, action: Move) {
 }
 
 async function replay(viewer: Viewer | null, encounterId: string, page: number): Promise<Card> {
-  const fight = await db.encounter.findFirst({ where: { id: encounterId, thread: visibleThreads(viewer) }, include: { thread: { select: { id: true, title: true } }, combatants: { include: { character: { select: { name: true, alias: true } } } } } });
+  const fight = await db.encounter.findFirst({ where: { id: encounterId, kind: "DUEL", thread: visibleThreads(viewer) }, include: { thread: { select: { id: true, title: true } }, combatants: { include: { character: { select: { name: true, alias: true } } } } } });
   if (!fight) throw new ApiError(404, "I have no record of that fight.");
   const turns = await db.post.findMany({ where: { threadId: fight.threadId, kind: "COMBAT", combatLog: { path: ["encounterId"], equals: fight.id } }, orderBy: { createdAt: "asc" }, select: { combatLog: true } });
   const { at: now, pages, items } = pageOf(turns.map((t) => t.combatLog as unknown as CombatLog), page, 8);
@@ -123,7 +124,7 @@ export const combat: Module = {
         if (name === "as") return viewer ? characterChoices(viewer, value, "ready") : [];
         if (name === "thread") return threadChoices(viewer, value);
         const like = { contains: value, mode: "insensitive" as const };
-        const fights = await db.encounter.findMany({ where: { status: { in: ["ACTIVE", "ENDED"] }, AND: [{ thread: visibleThreads(viewer) }], OR: [{ thread: { title: like } }, { combatants: { some: { character: { OR: [{ name: like }, { alias: like }] } } } }] }, orderBy: { updatedAt: "desc" }, take: 25, include: { thread: { select: { title: true } }, combatants: { include: { character: { select: { name: true, alias: true } } } } } });
+        const fights = await db.encounter.findMany({ where: { kind: "DUEL", status: { in: ["ACTIVE", "ENDED"] }, AND: [{ thread: visibleThreads(viewer) }], OR: [{ thread: { title: like } }, { combatants: { some: { character: { OR: [{ name: like }, { alias: like }] } } } }] }, orderBy: { updatedAt: "desc" }, take: 25, include: { thread: { select: { title: true } }, combatants: { include: { character: { select: { name: true, alias: true } } } } } });
         return fights.map((f) => choice(`${f.combatants.map((c) => calledBy(c.character)).join(" against ")}, ${f.thread.title}`, f.id));
       },
       actions: {
@@ -131,6 +132,9 @@ export const combat: Module = {
           who: "linked",
           run: async (_, viewer) => {
             const fights = await myFights(viewer.id);
+            const [bosses] = fights.length === 0 ? [await bossTasks(viewer)] : [];
+            const inBoss = bosses?.filter((t) => t.tone === "fight") ?? [];
+            if (inBoss.length > 0) return { content: `No duels, but a boss fight wants you. Those are played on the website.\n${inBoss.map((t) => `• **${plain(t.title)}**`).join("\n")}`, components: [row(...inBoss.slice(0, 5).map((t) => link(t.href, clip(t.title, 80))))] };
             if (fights.length === 0) return "You have no fights on. Peace in our time. Start one with `/combat start`.";
             const myTurn = (f: (typeof fights)[number]) => sideOf(f, viewer.id)?.characterId === f.turnCharacterId;
             const [first] = [...fights].sort((a, b) => Number(myTurn(b)) - Number(myTurn(a)));

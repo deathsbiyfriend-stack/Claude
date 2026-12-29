@@ -8,6 +8,7 @@ import { finishDraft } from "../drafts";
 import { getRanks } from "../economy";
 import { assertFonts } from "../font-shop";
 import { nameKey } from "../names";
+import { leaveBossFights } from "../nemesis/fights";
 import { notify, queueChanged } from "../notify";
 import { readResistances } from "../powers";
 import { takeToken } from "../rate-limit";
@@ -197,6 +198,7 @@ export async function deleteNpc(viewer: Viewer, id: string, reason: string | nul
     if (npc.userId !== viewer.id) await tx.moderationAction.create({ data: { moderatorId: viewer.id, targetType: "CHARACTER", targetId: id, action: "NPC_DELETE", comment: reason } });
     return npc;
   });
+  await leaveBossFights([id]);
   if (npc.userId !== viewer.id) await notify(npc.userId, { type: "MODERATION", title: `${npc.name} was deleted`, body: [reason, `They can be brought back within ${NPC.restoreDays} days.`].filter(Boolean).join("\n\n"), href: `/characters/${id}` });
   queueChanged();
   return { days: NPC.restoreDays };

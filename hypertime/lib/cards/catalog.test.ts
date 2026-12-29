@@ -46,7 +46,7 @@ describe("the decorations", () => {
 
 /** A forum that is already running gets its stock from the migration, and a new one from the seed. */
 describe("the migration that stocks the shop", () => {
-  const sql = ["20261229100200_card_stock", "20270106100000_boosters"].map((name) => readFileSync(path.join(import.meta.dirname, `../../prisma/migrations/${name}/migration.sql`), "utf8")).join("\n");
+  const sql = ["20261229100200_card_stock", "20270106100000_boosters", "20270114100000_nemesis"].map((name) => readFileSync(path.join(import.meta.dirname, `../../prisma/migrations/${name}/migration.sql`), "utf8")).join("\n");
   const quoted = (text: string) => `'${text.replaceAll("'", "''")}'`;
   it("adds exactly what the catalog lists", () => {
     const rows = sql.split("\n").filter((line) => line.includes("gen_random_uuid()"));

@@ -71,6 +71,7 @@ function toView(row: Row, ranks: Rank[], look: CardLookView | null): CardView | 
     // An NPC wears what their player has. The mark of a booster stays with the characters people play.
     booster: row.isNpc ? 0 : row.user.boosterTier,
     cast: row.isSystemNpc ? "forum" : row.isNpc ? "npc" : null,
+    nemesis: row.isNemesis,
   };
 }
 

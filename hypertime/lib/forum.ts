@@ -30,7 +30,7 @@ export const threadListSelect = {
   author: { select: { username: true, avatarUrl: true } },
   faction: { select: { slug: true, name: true, color: true } },
   posts: { where: { isOpening: true }, take: 1, select: { moderationStatus: true, character: { select: { id: true, name: true, alias: true, portraitUrl: true, isNpc: true } } } },
-  encounters: { where: { status: "ACTIVE" }, take: 1, select: { id: true } },
+  encounters: { where: { OR: [{ status: "ACTIVE" }, { status: "CHALLENGED", kind: "BOSS" }] }, orderBy: { createdAt: "desc" }, take: 1, select: { id: true, kind: true, status: true } },
   _count: { select: { posts: { where: { isOpening: false, moderationStatus: "APPROVED" } } } },
 } satisfies Prisma.ThreadSelect;
 
@@ -62,7 +62,7 @@ export async function assertSpeaker(authorId: string, characterId: string | null
 
 export async function createThread(
   viewer: Viewer,
-  input: { title: string; category: string; content: string; characterId?: string | null; factionId?: string | null; themeSongUrl?: string | null },
+  input: { title: string; category: string; content: string; characterId?: string | null; factionId?: string | null; themeSongUrl?: string | null; /** Which unfinished writing this was. */ draft?: string },
 ) {
   const board = await getBoard(input.category);
   if (!board) throw new ApiError(422, "Choose a board.");
@@ -84,7 +84,7 @@ export async function createThread(
     },
     include: { posts: true },
   });
-  await finishDraft(viewer.id, "new-thread");
+  await finishDraft(viewer.id, input.draft ?? "new-thread");
   await newStory(thread.id);
   return { id: thread.id, coins: await onPosted(thread.posts[0].id) };
 }
@@ -210,7 +210,10 @@ async function removal(tx: Tx, viewer: Viewer, post: { id: string; authorId: str
 }
 
 /** Skeets takes his message about this thread down. If it comes back, he posts a new one. */
-export const hideFromDiscord = (tx: Tx | typeof db, threadId: string) => tx.$executeRaw`UPDATE discord_posts SET key = 'gone:' || key WHERE key = ${`thread:${threadId}`}`;
+export const hideFromDiscord = (tx: Tx | typeof db, threadId: string) => tx.$executeRaw`
+  UPDATE discord_posts SET key = 'gone:' || key
+  WHERE key = ${`thread:${threadId}`}
+    OR key IN (SELECT 'boss:' || b.id || part FROM boss_fights b JOIN encounters e ON e.id = b."encounterId", unnest(ARRAY[':call', ':board']) part WHERE e."threadId" = ${threadId}::uuid)`;
 
 const removable = { author: { select: { role: true, username: true } }, thread: { select: { id: true, title: true, authorId: true, category: true, locked: true } } } satisfies Prisma.PostInclude;
 

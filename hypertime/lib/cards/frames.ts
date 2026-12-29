@@ -114,6 +114,58 @@ export const FRAMES: Record<FrameKey, Frame> = {
     ],
   },
   bash: { reach: [7, 7], scale: 0.9, bare: true, outline: (h) => rounded(h, 7), marks: (h) => [...goldRim(rounded(h, 7), 4.2), ...confetti(h)] },
+  // The three that come out of a boss fight: claw marks, a blade over the top, and a crown of spikes.
+  slayer: {
+    reach: [6, 6],
+    scale: 0.9,
+    bare: true,
+    outline: (h) => bevel(0, 0, 100, h, 9),
+    marks: (h) => [
+      { d: bevel(-1.6, -1.6, 103.2, h + 3.2, 10), stroke: "black", width: 5.4 },
+      { d: bevel(-1.6, -1.6, 103.2, h + 3.2, 10), stroke: "bronze", width: 3.4 },
+      { d: bevel(1.6, 1.6, 96.8, h - 3.2, 8), stroke: "accent", width: 1.1, opacity: 0.85 },
+      // Three claws across two corners. Whatever did this is not doing it any more.
+      ...["", `translate(100 ${h}) rotate(180)`].flatMap((at): Mark[] => [0, 8, 16].flatMap((x): Mark[] => [{ d: `M${70 + x} -6Q${83 + x * 0.7} ${4 + x * 0.3} ${106} ${30 - x * 1.4}Q${86 + x * 0.6} ${1 + x * 0.3} ${70 + x} -6Z`, fill: "black", at }, { d: `M${73 + x} -4.6Q${84 + x * 0.7} ${3.6 + x * 0.3} ${104} ${26 - x * 1.4}`, stroke: "accent", width: 1, at }])),
+    ],
+  },
+  champion: {
+    reach: [8, 6],
+    scale: 0.88,
+    bare: true,
+    lit: 6,
+    outline: (h) => rounded(h, 6),
+    marks: (h) => [
+      ...goldRim(rounded(h, 6), 5),
+      { d: `M7 5H93V${h - 5}H7Z`, stroke: "accent", width: 0.9, opacity: 0.8 },
+      // Two blades crossed behind the top edge, and a star where they meet.
+      ...["", "translate(100 0) scale(-1 1)"].flatMap((at): Mark[] => [
+        { d: "M17-3L76-9.4L83-8.2L77-6L18 1.4Z", fill: "bronze", at },
+        { d: "M18-1.6L76-7.9L80-7.6L76-7L18.5 0Z", fill: "pale", at },
+        { d: "M12.5-4.6L16.5-5.2L19 3.4L15 4Z", fill: "gold", at },
+        { d: "M4 0.6L14-1.4L14.6 1.6L4.8 3.6Z", fill: "bronze", at },
+      ]),
+      { d: star(5, 8.4, 3.6), fill: "bronze", at: "translate(50 -4) translate(-50 -50)" },
+      { d: star(5, 6.6, 2.8), fill: "gold", at: "translate(50 -4) translate(-50 -50)" },
+    ],
+  },
+  lord: {
+    reach: [15, 6],
+    scale: 0.88,
+    bare: true,
+    lit: 7,
+    outline: (h) => `M0 7L7 0H93L100 7V${h - 16}L86 ${h}H14L0 ${h - 16}Z`,
+    marks: (h) => [
+      // A crown nobody gave them.
+      { d: "M14 0L10-9L22-4L29-13L37-5L50-16L63-5L71-13L78-4L90-9L86 0Z", fill: "black", under: true },
+      { d: "M14 0L10-9L22-4L29-13L37-5L50-16L63-5L71-13L78-4L90-9L86 0", stroke: "gold", width: 1.5, under: true },
+      { d: "M50-11L53-6.5L50-2L47-6.5Z", fill: "accent" },
+      { d: `M0 7L7 0H93L100 7V${h - 16}L86 ${h}H14L0 ${h - 16}Z`, stroke: "black", width: 6 },
+      { d: `M0 7L7 0H93L100 7V${h - 16}L86 ${h}H14L0 ${h - 16}Z`, stroke: "bronze", width: 4.2 },
+      { d: `M0 7L7 0H93L100 7V${h - 16}L86 ${h}H14L0 ${h - 16}Z`, stroke: "gold", width: 1.4 },
+      { d: `M4.4 9L9 4.4H91L95.6 9V${h - 18}L84 ${n(h - 4.6)}H16L4.4 ${h - 18}Z`, stroke: "accent", width: 0.9, opacity: 0.85 },
+      ...["", "translate(100 0) scale(-1 1)"].map((at): Mark => ({ d: `M-1 ${h * 0.36}L-6 ${h * 0.4}L-1 ${h * 0.44}ZM-1 ${h * 0.5}L-7 ${h * 0.55}L-1 ${h * 0.6}ZM-1 ${h * 0.66}L-6 ${h * 0.7}L-1 ${h * 0.74}Z`, fill: "bronze", at })),
+    ],
+  },
   square: { outline: (h) => rect(0, 0, 100, h) },
   rounded: { outline: (h) => rounded(h, 11) },
   arch: { tall: 133, outline: (h) => `M0 ${h}V52C0 26 26 8 50 0C74 8 100 26 100 52V${h}Z`, marks: () => [{ d: "M6 54C7 32 29 14 50 7C71 14 93 32 94 54", stroke: "second", width: 1 }] },

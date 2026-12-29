@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { HOURS, JOINS } from "./nemesis/schemas";
 import { ATTRIBUTE_KEYS } from "./attributes";
 import { clash, DAMAGE_KEYS, DRAWBACK_KEYS, drawbackOf, EXTRA_KEYS, extraOf, isDamageType, ORIGIN_KEYS, weaknessKey } from "./powers";
 import { nameKey } from "./names";
@@ -88,6 +89,18 @@ export const threadSchema = z.object({
   factionId: z.uuid().nullish(),
   themeSongUrl: optionalAudio,
   timeline: z.lazy(() => threadPlaceSchema).nullish(),
+});
+
+/** A boss fight begins as a thread, with the Nemesis speaking first. */
+export const bossThreadSchema = z.object({
+  title: trimmed(4, 120, "The title"),
+  category: z.string("Choose a board.").min(1, "Choose a board.").max(80),
+  content: postContent,
+  themeSongUrl: optionalAudio,
+  join: z.enum(JOINS, "Say who may join."),
+  seats: z.number().int().min(1).max(10),
+  hours: z.number().refine((h) => (HOURS as readonly number[]).includes(h), "Choose how long everybody has."),
+  invites: z.array(z.uuid()).max(10, "Ten invitations are enough to begin with.").default([]),
 });
 
 // ---- The Time Stream
@@ -249,7 +262,7 @@ export const immunityDecisionSchema = z.object({ action: z.enum(["GRANT", "DENY"
 
 export const reviewSchema = z
   .object({
-    targetType: z.enum(["CHARACTER", "POST", "CODEX", "TIMELINE_EVENT"]),
+    targetType: z.enum(["CHARACTER", "POST", "CODEX", "TIMELINE_EVENT", "THREAT_FILE"]),
     targetId: z.uuid(),
     action: z.enum(["APPROVE", "DENY", "RELEASE_COMMENT", "HIDE_COMMENT"]),
     comment: optionalText(2000, "The comment"),

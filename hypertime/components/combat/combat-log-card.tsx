@@ -4,7 +4,7 @@ import { RotateCcw } from "lucide-react";
 import { useCallback, useEffect, useRef, type ReactNode } from "react";
 import type { CombatLog, TurnEvent } from "@/lib/combat-engine";
 import { DAMAGE, STATUS } from "@/lib/powers";
-import type { Change } from "@/lib/stats";
+import type { AttackLog, Change } from "@/lib/stats";
 import { cn } from "@/lib/utils";
 import { useCalm } from "../providers/motion-provider";
 import { Button } from "../ui/button";
@@ -23,7 +23,7 @@ function Term({ value, label, sign, className }: { value: ReactNode; label: stri
   );
 }
 
-const GOOD_FOR_THEM: Change["kind"][] = ["resisted", "immune", "weakened"];
+const GOOD_FOR_THEM: Change["kind"][] = ["resisted", "immune", "weakened", "calm", "wide"];
 
 /** Something about the two of them that changed the hit. Green when it saved the one who was hit, red when it cost them. */
 function Twist({ change: c }: { change: Change }) {
@@ -38,7 +38,40 @@ function Twist({ change: c }: { change: Change }) {
   );
 }
 
-function eventLine(e: TurnEvent): string {
+/** How a hit was worked out, from what the attacker brings to what gets past the guard. */
+export function Working({ attack, name, className }: { attack: AttackLog; name: string; className?: string }) {
+  return (
+    <div className={cn("space-y-3", className)}>
+      <div className="flex flex-wrap items-end gap-x-4 gap-y-2">
+        <span data-lead>
+          <span data-lead-value className="num block text-2xl leading-none font-extrabold">
+            {attack.attributeValue}
+          </span>
+          <span className="block text-sm text-muted-foreground">{attack.attributeLabel}</span>
+        </span>
+        <Term sign="+" value={attack.attackBonus} label="Rank" />
+        {attack.power > 0 && <Term sign="+" value={attack.power} label="Ability power" />}
+        {attack.speedEdge > 0 && <Term sign="+" value={attack.speedEdge} label="Speed edge" />}
+        <Term sign="=" value={attack.attack} label="Attack" />
+      </div>
+      {attack.changes && attack.changes.length > 0 && (
+        <div className="flex flex-wrap items-end gap-x-4 gap-y-2">
+          {attack.changes.map((c) => (
+            <Twist key={c.label} change={c} />
+          ))}
+          {attack.force !== attack.attack && <Term sign="=" value={attack.force} label="Lands with" />}
+        </div>
+      )}
+      <div className="flex flex-wrap items-end gap-x-4 gap-y-2">
+        <Term value={attack.guard} label={`${name}'s guard${attack.guardedBy === "intelligence" ? ", from Intelligence" : ""}${attack.defending ? ", doubled" : ""}`} />
+        {attack.opening > 0 && <Term sign="−" value={attack.opening} label="Opening" />}
+        {attack.opening > 0 && <Term sign="=" value={attack.guard - attack.opening} label="Blocked" />}
+      </div>
+    </div>
+  );
+}
+
+export function eventLine(e: TurnEvent): string {
   switch (e.type) {
     case "status":
       return e.shrugged ? `${e.who} only just lost a turn, so nothing more happens.` : `${e.who} is ${STATUS[e.status].label.toLowerCase()}. ${STATUS[e.status].does}`;
@@ -135,33 +168,7 @@ export function CombatLogCard({ id, log, fresh }: { id: string; log: CombatLog; 
           </p>
 
           {attack && (
-            <div className="mt-4 space-y-3">
-              <div className="flex flex-wrap items-end gap-x-4 gap-y-2">
-                <span data-lead>
-                  <span data-lead-value className="num block text-2xl leading-none font-extrabold">
-                    {attack.attributeValue}
-                  </span>
-                  <span className="block text-sm text-muted-foreground">{attack.attributeLabel}</span>
-                </span>
-                <Term sign="+" value={attack.attackBonus} label="Rank" />
-                {attack.power > 0 && <Term sign="+" value={attack.power} label="Ability power" />}
-                {attack.speedEdge > 0 && <Term sign="+" value={attack.speedEdge} label="Speed edge" />}
-                <Term sign="=" value={attack.attack} label="Attack" />
-              </div>
-              {attack.changes && attack.changes.length > 0 && (
-                <div className="flex flex-wrap items-end gap-x-4 gap-y-2">
-                  {attack.changes.map((c) => (
-                    <Twist key={c.label} change={c} />
-                  ))}
-                  {attack.force !== attack.attack && <Term sign="=" value={attack.force} label="Lands with" />}
-                </div>
-              )}
-              <div className="flex flex-wrap items-end gap-x-4 gap-y-2">
-                <Term value={attack.guard} label={`${target.name}'s guard${attack.guardedBy === "intelligence" ? ", from Intelligence" : ""}${attack.defending ? ", doubled" : ""}`} />
-                {attack.opening > 0 && <Term sign="−" value={attack.opening} label="Opening" />}
-                {attack.opening > 0 && <Term sign="=" value={attack.guard - attack.opening} label="Blocked" />}
-              </div>
-            </div>
+            <Working attack={attack} name={target.name} className="mt-4" />
           )}
           {log.events && log.events.length > 0 && (
             <ul className="mt-4 space-y-1 border-t pt-3 font-semibold">

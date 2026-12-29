@@ -1,0 +1,49 @@
+/*
+ * Boss fights. Whoever is a Nemesis gets a cover of their own: black, crimson and gold, the same in both editions.
+ * It carries the `dark` class, so everything on it takes the night colours.
+ */
+.nm-cover {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background: linear-gradient(115deg, #2a0713 0%, #13060f 55%, #0b0610 100%);
+  color: #fff;
+  --muted-foreground: #d3b6c1;
+  --border: rgb(255 170 190 / 0.2);
+  --input: rgb(255 170 190 / 0.36);
+  --accent: rgb(255 120 150 / 0.14);
+}
+/* Printer's dots, thinning out towards the picture. */
+.nm-cover::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  background: radial-gradient(circle, rgb(214 32 58 / 0.62) 1.5px, transparent 1.9px) 0 0 / 11px 11px;
+  -webkit-mask: linear-gradient(100deg, #000 -8%, transparent 58%);
+  mask: linear-gradient(100deg, #000 -8%, transparent 58%);
+}
+/* The picture falls away along the diagonal from the World's Finest cover, with a crimson edge. */
+.nm-art { position: absolute; inset: 0 0 0 auto; z-index: -1; width: var(--nm-art, 46%); clip-path: polygon(26% 0, 100% 0, 100% 100%, 0 100%); background: #d6203a; }
+.nm-art > * { position: absolute; inset: 0; clip-path: polygon(calc(26% + 7px) 0, 100% 0, 100% 100%, 7px 100%); background: #1b0a14; }
+.nm-art img { object-fit: cover; object-position: 50% 14%; }
+.nm-art > *::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, rgb(19 6 15 / 0.62), transparent 45%); }
+@media (max-width: 639px) {
+  .nm-art { width: 62%; opacity: 0.5; }
+}
+/* Where words and bars run across the picture as well. */
+.nm-foot .nm-art > *::after { background: linear-gradient(0deg, rgb(19 6 15 / 0.94), rgb(19 6 15 / 0.72) 38%, transparent 72%), linear-gradient(90deg, rgb(19 6 15 / 0.62), transparent 45%); }
+.nm-cover[data-raging]::after { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; box-shadow: inset 0 0 5rem rgb(214 32 58 / 0.75); animation: nm-rage 2.4s ease-in-out infinite; }
+@keyframes nm-rage { 50% { opacity: 0.35; } }
+
+/* How much is left of them, with a notch wherever a phase begins. */
+.nm-bar { position: relative; height: 1.35rem; overflow: hidden; background: rgb(255 255 255 / 0.16); clip-path: polygon(0 0, 100% 0, calc(100% - 0.7rem) 100%, 0 100%); }
+.nm-bar > i { position: absolute; inset: 0; transform-origin: left; transform: scaleX(var(--at)); }
+.nm-bar > [data-ghost] { background: #fff; transition: transform 0.9s ease 0.45s; }
+.nm-bar > [data-now] { background: linear-gradient(180deg, #ff4c64, #c8122d); transition: transform 0.35s ease; }
+.nm-bar > b { position: absolute; top: 0; bottom: 0; left: var(--at); width: 3px; margin-left: -1.5px; background: #ffc629; }
+
+/* Something big is coming. */
+.nm-hazard { height: 0.5rem; background: repeating-linear-gradient(-45deg, #ffc629 0 12px, #12060d 12px 24px); }
+
+.nm-rays { background: repeating-conic-gradient(from 0deg at 50% 120%, rgb(255 198 41 / 0.12) 0 5deg, transparent 5deg 10deg), linear-gradient(115deg, #2a0713 0%, #13060f 55%, #0b0610 100%); }

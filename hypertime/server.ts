@@ -92,6 +92,15 @@ async function main() {
   const jobs = () => runJobs().catch((error) => console.error("Background jobs failed:", error));
   void jobs();
   setInterval(jobs, JOB_INTERVAL).unref();
+  // Boss fights run on a clock, so they are looked at once a minute. One look at a time.
+  let looking = false;
+  const clock = async () => {
+    if (looking) return;
+    looking = true;
+    await import("./lib/nemesis/fights").then((m) => m.sweepFights()).catch((error) => console.error("Boss fights:", error));
+    looking = false;
+  };
+  setInterval(() => void clock(), 60_000).unref();
 
   // The Discord bot. Loaded only when it has a key, and only now, because its code needs Next.js to be running.
   const token = process.env.DISCORD_BOT_TOKEN?.trim();

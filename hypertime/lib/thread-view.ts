@@ -1,4 +1,5 @@
 import type { CombatLog } from "./combat-engine";
+import type { BossLog } from "./nemesis/engine";
 import { db } from "./db";
 import { visibleThreads } from "./forum";
 import { isMod, type Viewer } from "./roles";
@@ -34,7 +35,7 @@ function present(post: PostRow, viewer: Viewer | null) {
     character: post.character,
     /** Written as somebody who has been erased since. */
     nobody: post.characterGone && !post.character,
-    combatLog: post.combatLog as unknown as CombatLog | null,
+    combatLog: post.combatLog as unknown as CombatLog | BossLog | null,
     content: readable ? post.content : "",
     /** Set when there is writing here that this viewer cannot read. */
     held: !readable && post.content.length > 0,

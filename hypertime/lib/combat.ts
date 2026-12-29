@@ -1,48 +1,20 @@
 import { ApiError } from "./api";
-import { pickStats, toAttributeKey } from "./attributes";
-import { callTime, takeTurn, whoGoesFirst, type CombatAction, type CombatLog, type Fighter } from "./combat-engine";
-import { db, type Tx } from "./db";
+import { pickStats } from "./attributes";
+import { callTime, takeTurn, whoGoesFirst, type CombatAction, type CombatLog } from "./combat-engine";
+import { db } from "./db";
 import { getRanks } from "./economy";
+import { calledBy } from "./cards/view";
+import { fighterInclude, toAbilitySpecs, toFighter, takeItem, type CombatantRow } from "./fighters";
 import { finishDraft } from "./drafts";
 import { assertFonts } from "./font-shop";
 import { assertSpeaker, onPosted, visibleThreads } from "./forum";
 import { audit } from "./moderation";
 import { notify, threadChanged } from "./notify";
 import { fightOver } from "./phone/newsroom";
-import { powersOf, readMake, readStatuses } from "./powers";
 import { RULES } from "./rules";
-import { getRank, maxEnergy, maxHp, type AbilitySpec, type Rank } from "./stats";
+import { getRank, maxEnergy, maxHp } from "./stats";
 import { isMod, type Viewer } from "./roles";
 import type { Prisma } from "../generated/prisma/client";
-
-const fighterInclude = { character: { include: { stats: true, abilities: true, immunities: { where: { status: "ACTIVE" } }, user: { select: { id: true, username: true } } } } } satisfies Prisma.CombatantInclude;
-type CombatantRow = Prisma.CombatantGetPayload<{ include: typeof fighterInclude }>;
-
-type AbilityRow = { id: string; name: string; type: AbilitySpec["type"]; attribute: string; cost: number; cooldown: number; damageType: string | null; extra: string | null; origin: string; sources: string[] };
-export const toAbilitySpecs = (abilities: AbilityRow[]): AbilitySpec[] =>
-  abilities.map((a) => ({ id: a.id, name: a.name, type: a.type, attribute: toAttributeKey(a.attribute), cost: a.cost, cooldown: a.cooldown, ...readMake(a) }));
-
-const displayName = (c: { name: string; alias: string | null }) => c.alias || c.name;
-
-function toFighter(row: CombatantRow, ranks: Rank[]): Fighter {
-  const { character } = row;
-  if (!character.stats) throw new ApiError(409, `${character.name} has no stats.`);
-  return {
-    characterId: character.id,
-    name: displayName(character),
-    stats: pickStats(character.stats),
-    rank: getRank(character.stats.total, ranks),
-    abilities: toAbilitySpecs(character.abilities),
-    hp: row.hp,
-    maxHp: row.maxHp,
-    energy: row.energy,
-    maxEnergy: row.maxEnergy,
-    defending: row.defending,
-    cooldowns: row.cooldowns as Record<string, number>,
-    statuses: readStatuses(row.statuses),
-    ...powersOf(character),
-  };
-}
 
 export async function challenge(viewer: Viewer, input: { threadId: string; attackerId: string; defenderId: string }) {
   if (input.attackerId === input.defenderId) throw new ApiError(422, "Choose someone else to fight.");
@@ -79,7 +51,7 @@ export async function challenge(viewer: Viewer, input: { threadId: string; attac
   }
   await notify(answering, {
     type: "COMBAT",
-    title: `${displayName(attacker)} challenged ${displayName(defender)}`,
+    title: `${calledBy(attacker)} challenged ${calledBy(defender)}`,
     body: `Accept or decline in "${thread.title}".`,
     href: `/threads/${thread.id}#fight`,
   });
@@ -94,7 +66,7 @@ const mayMove = (viewer: Viewer, row: CombatantRow) => playerOf(row) === viewer.
 
 export async function respond(viewer: Viewer, input: { encounterId: string; accept: boolean }) {
   const encounter = await db.encounter.findUnique({ where: { id: input.encounterId }, include: { combatants: { include: fighterInclude }, thread: { select: { id: true, title: true } } } });
-  if (!encounter || encounter.status !== "CHALLENGED") throw new ApiError(409, "That challenge is no longer open.");
+  if (!encounter || encounter.kind !== "DUEL" || encounter.status !== "CHALLENGED") throw new ApiError(409, "That challenge is no longer open.");
   const challenger = encounter.combatants.find((c) => c.challenger)!;
   const challenged = encounter.combatants.find((c) => !c.challenger)!;
   const solo = playerOf(challenger) === playerOf(challenged);
@@ -112,7 +84,7 @@ export async function respond(viewer: Viewer, input: { encounterId: string; acce
   if (!withdrawing && !solo) {
     await notify(playerOf(challenger), {
       type: "COMBAT",
-      title: input.accept ? `${displayName(challenged.character)} accepted the fight` : `${displayName(challenged.character)} declined the fight`,
+      title: input.accept ? `${calledBy(challenged.character)} accepted the fight` : `${calledBy(challenged.character)} declined the fight`,
       body: input.accept ? `${first.name} goes first.` : encounter.thread.title,
       href: `/threads/${encounter.thread.id}#fight`,
     });
@@ -135,7 +107,7 @@ export async function resolve(viewer: Viewer, input: ResolveInput) {
   const result = await db.$transaction(async (tx) => {
     // Lock the encounter so two tabs cannot both play the same turn.
     await tx.$queryRaw`SELECT id FROM encounters WHERE id = ${input.encounterId}::uuid FOR UPDATE`;
-    const encounter = await tx.encounter.findUnique({ where: { id: input.encounterId }, include: { combatants: { include: fighterInclude }, thread: true } });
+    const encounter = await tx.encounter.findUnique({ where: { id: input.encounterId, kind: "DUEL" }, include: { combatants: { include: fighterInclude }, thread: true } });
     if (!encounter || encounter.status !== "ACTIVE") throw new ApiError(409, "That fight is over.");
     if (encounter.thread.locked && !isMod(viewer)) throw new ApiError(409, "This thread is locked.");
 
@@ -144,10 +116,10 @@ export async function resolve(viewer: Viewer, input: ResolveInput) {
     if (!mine || !theirs) throw new ApiError(404, "Those characters are not in this fight.");
     if (!mayMove(viewer, mine)) throw new ApiError(403, "You can only act for your own character.");
     const yielding = input.action.type === "yield";
-    if (encounter.turnCharacterId !== mine.characterId && !yielding) throw new ApiError(409, `It is ${displayName(theirs.character)}'s turn.`);
+    if (encounter.turnCharacterId !== mine.characterId && !yielding) throw new ApiError(409, `It is ${calledBy(theirs.character)}'s turn.`);
 
     const ranks = await getRanks(tx);
-    const action = await toEngineAction(tx, viewer.id, input.action);
+    const action: CombatAction = input.action.type === "item" ? await takeItem(tx, viewer.id, input.action.itemId) : input.action;
     const turn = takeTurn(encounter.id, encounter.round, toFighter(mine, ranks), toFighter(theirs, ranks), action);
     const { actor, target } = turn;
 
@@ -198,21 +170,9 @@ export async function resolve(viewer: Viewer, input: ResolveInput) {
   return { postId: post.id, log, coins };
 }
 
-async function toEngineAction(tx: Tx, userId: string, action: ResolveInput["action"]): Promise<CombatAction> {
-  if (action.type !== "item") return action;
-  const held = await tx.inventory.findUnique({ where: { userId_itemId: { userId, itemId: action.itemId } }, include: { item: true } });
-  if (!held || held.quantity < 1 || held.item.type !== "CONSUMABLE") throw new ApiError(409, "You do not have that item.");
-  // Inside the transaction: if the engine refuses the move, the item is not used up.
-  // Checked again while taking it: it may be on its way back to the shop at this very moment.
-  const { count } = await tx.inventory.updateMany({ where: { id: held.id, quantity: { gte: 1 } }, data: { quantity: { decrement: 1 } } });
-  if (count === 0) throw new ApiError(409, "You do not have that item.");
-  await tx.inventory.deleteMany({ where: { id: held.id, quantity: { lte: 0 } } });
-  return { type: "item", name: held.item.name, heal: held.item.value };
-}
-
 /** Moderators can close a fight nobody is finishing. There is no winner. */
 export async function endFight(viewer: Viewer, encounterId: string) {
-  const encounter = await db.encounter.findUnique({ where: { id: encounterId } });
+  const encounter = await db.encounter.findUnique({ where: { id: encounterId, kind: "DUEL" } });
   if (!encounter || (encounter.status !== "ACTIVE" && encounter.status !== "CHALLENGED")) throw new ApiError(409, "That fight is already over.");
   await db.encounter.update({ where: { id: encounterId }, data: { status: "ENDED", turnCharacterId: null } });
   await audit(viewer.id, { targetType: "THREAD", targetId: encounter.threadId, action: "END_FIGHT" });
@@ -220,7 +180,7 @@ export async function endFight(viewer: Viewer, encounterId: string) {
 }
 
 export async function getOpenEncounter(threadId: string) {
-  const encounter = await db.encounter.findFirst({ where: { threadId, status: { in: ["CHALLENGED", "ACTIVE"] } }, include: { combatants: { include: fighterInclude } } });
+  const encounter = await db.encounter.findFirst({ where: { threadId, kind: "DUEL", status: { in: ["CHALLENGED", "ACTIVE"] } }, include: { combatants: { include: fighterInclude } } });
   if (!encounter) return null;
   const players = [...new Set(encounter.combatants.map(playerOf))];
   const [ranks, names] = await Promise.all([getRanks(), db.user.findMany({ where: { id: { in: players } }, select: { id: true, username: true } })]);

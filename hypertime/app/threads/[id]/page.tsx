@@ -9,6 +9,8 @@ import { CardsProvider } from "@/components/cards/cards-context";
 import { NpcTag } from "@/components/characters/npc-tag";
 import { ChallengeButton } from "@/components/combat/challenge-button";
 import { FightPanel } from "@/components/combat/fight-panel";
+import { BossPanel } from "@/components/nemesis/boss-panel";
+import { BossStrip } from "@/components/nemesis/boss-strip";
 import { Post } from "@/components/forum/post";
 import { ReplyBox } from "@/components/forum/reply-box";
 import { ThreadProvider } from "@/components/forum/thread-context";
@@ -25,6 +27,7 @@ import { cardsFor, looksFor } from "@/lib/cards/cards";
 import type { CardLive } from "@/lib/cards/view";
 import { getOpenEncounter } from "@/lib/combat";
 import { db } from "@/lib/db";
+import { getBossFight, heroesToCall } from "@/lib/nemesis/read";
 import { firstSpeaker } from "@/lib/npcs/groups";
 import { speakersFor } from "@/lib/npcs/speakers";
 import { talkOf } from "@/lib/phone/home";
@@ -47,8 +50,9 @@ export default async function ThreadPage({ params }: PageProps<"/threads/[id]">)
   const mod = isMod(viewer);
   const board = await getBoard(thread.category);
 
-  const [encounter, speakers, items, events, talk] = await Promise.all([
+  const [encounter, boss, speakers, items, events, talk] = await Promise.all([
     getOpenEncounter(thread.id),
+    getBossFight(thread.id, viewer),
     viewer ? speakersFor(viewer) : [],
     viewer ? db.inventory.findMany({ where: { userId: viewer.id, item: { type: "CONSUMABLE" } }, include: { item: true } }) : [],
     eventsOfThread(viewer, thread),
@@ -61,10 +65,13 @@ export default async function ThreadPage({ params }: PageProps<"/threads/[id]">)
   const others = cast.filter((p) => !mine.has(p.character!.id) && !p.character!.droppedAt).map((p) => ({ ...p.character!, player: p.author.username }));
   const last = flat.filter((p) => p.mine).at(-1);
   const first = firstSpeaker(speakers)?.id ?? null;
-  const fighting = encounter?.status === "ACTIVE" ? encounter.fighters : [];
-  const [cards, looks] = await Promise.all([
-    cardsFor([...new Set([...cast.map((p) => p.character!.id), ...speakers.map((s) => s.id), ...(encounter?.fighters ?? []).map((f) => f.characterId)])], viewer, { threadId: thread.id, fighting: fighting.map((f) => f.characterId) }),
+  const battle = boss?.stage === "LIVE" ? boss.battle : null;
+  const fighting = battle ? [battle.boss, ...battle.heroes] : encounter?.status === "ACTIVE" ? encounter.fighters : [];
+  const inFight = [...(encounter?.fighters ?? []).map((f) => f.characterId), ...(boss ? [boss.nemesis.id, ...boss.roster.map((r) => r.characterId)] : [])].filter((id) => id !== null);
+  const [cards, looks, callable] = await Promise.all([
+    cardsFor([...new Set([...cast.map((p) => p.character!.id), ...speakers.map((s) => s.id), ...inFight])], viewer, { threadId: thread.id, fighting: fighting.map((f) => f.characterId) }),
     looksFor(speakers.map((s) => s.id), thread.id),
+    boss?.me.owner && boss.open ? heroesToCall(viewer!) : [],
   ]);
   const live = Object.fromEntries(fighting.map(({ characterId, hp, maxHp, energy, maxEnergy, defending, statuses }): [string, CardLive] => [characterId, { hp, maxHp, energy, maxEnergy, defending, statuses }]));
   // The first time somebody speaks up, they get their whole card.
@@ -121,6 +128,7 @@ export default async function ThreadPage({ params }: PageProps<"/threads/[id]">)
               )}
               {opening && opening.status !== "APPROVED" && <StatusTag status={opening.status} />}
             </div>
+            {boss && <BossStrip fight={boss} locked={thread.locked} />}
             {events.length > 0 ? (
               <ul className="mt-4 flex flex-wrap gap-2" aria-label="On the Time Stream">
                 {events.map((e) => (
@@ -164,6 +172,7 @@ export default async function ThreadPage({ params }: PageProps<"/threads/[id]">)
           ))}
 
           <div className="space-y-6 pt-6">
+            {boss && <BossPanel fight={boss} locked={thread.locked} callable={callable} />}
             {encounter && <FightPanel encounter={encounter} locked={thread.locked} items={items.map((i) => ({ id: i.itemId, name: i.item.name, value: i.item.value, quantity: i.quantity }))} />}
             {canReply ? (
               <ReplyBox threadId={thread.id} speakers={speakers} looks={looks} defaultSpeaker={last && !last.nobody ? (last.character ? (mine.has(last.character.id) ? last.character.id : first) : null) : board?.inCharacter ? first : null} />
@@ -195,7 +204,7 @@ export default async function ThreadPage({ params }: PageProps<"/threads/[id]">)
                 </PhoneLink>
               </Button>
             )}
-            {!encounter && !thread.locked && <ChallengeButton threadId={thread.id} mine={speakers} others={others} />}
+            {!encounter && (!boss || boss.stage === "OVER") && !thread.locked && <ChallengeButton threadId={thread.id} mine={speakers} others={others} />}
             <ThreadTools thread={{ id: thread.id, locked: thread.locked, pinned: thread.pinned, themeSongUrl: thread.themeSongUrl }} canModerate={mod} canEditTheme={mod || thread.author.id === viewer?.id} />
           </div>
           {cast.length > 0 && (

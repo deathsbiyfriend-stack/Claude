@@ -5,6 +5,7 @@ import { Portrait, UserAvatar } from "../avatar";
 import { SpokenBox } from "../cards/post-box";
 import { PostCard } from "../cards/post-card";
 import { CombatLogCard } from "../combat/combat-log-card";
+import { BossLogCard } from "../nemesis/boss-log-card";
 import { StatusTag } from "../page-header";
 import { Story } from "../story";
 import { TimeAgo } from "../time-ago";
@@ -20,6 +21,7 @@ export function Post({ post, now, locked, parentId, nested, lead }: { post: Thre
   const deleted = Boolean(character?.isNpc && character.droppedAt);
   const speaker = character ? character.alias || character.name : post.nobody ? "Unknown character" : author.username;
   const combat = post.kind === "COMBAT" && post.combatLog;
+  const fresh = now - post.createdAt.getTime() < 5 * 60_000;
 
   return (
     <article id={`post-${post.id}`} className="scroll-mt-24 target:[&>div]:outline-2 target:[&>div]:outline-offset-2 target:[&>div]:outline-gold" aria-label={`Post by ${speaker}`}>
@@ -75,7 +77,7 @@ export function Post({ post, now, locked, parentId, nested, lead }: { post: Thre
               {post.editedAt && <span>edited</span>}
               {post.status !== "APPROVED" && (post.mine || !post.held) && <StatusTag status={post.status} />}
             </div>
-            {combat && <CombatLogCard id={post.id} log={combat} fresh={now - post.createdAt.getTime() < 5 * 60_000} />}
+            {combat && (combat.version === 2 ? <BossLogCard id={post.id} log={combat} fresh={fresh} /> : <CombatLogCard id={post.id} log={combat} fresh={fresh} />)}
             {post.content && <Story className={cn(combat && "mt-4")}>{post.content}</Story>}
             {post.held && <p className={cn("text-muted-foreground italic", combat && "mt-3")}>A moderator asked for changes to this post.</p>}
             {post.modComment && (

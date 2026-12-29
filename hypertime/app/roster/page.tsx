@@ -43,6 +43,9 @@ export default async function RosterPage({ searchParams }: PageProps<"/roster">)
             <Button asChild variant="outline">
               <Link href="/wanted">Wanted list</Link>
             </Button>
+            <Button asChild variant="outline">
+              <Link href="/nemesis">Nemeses</Link>
+            </Button>
             <Button asChild variant="gold">
               <Link href="/characters/new">Create a character</Link>
             </Button>

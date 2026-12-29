@@ -27,6 +27,8 @@ export const voice = {
   freed: () => pick(["A role in history has opened.", "The timestream has a vacancy.", "Someone will have to fill these boots."]),
   thread: () => pick(["A new story has begun.", "My sensors detect plot.", "New activity in the timestream."]),
   bump: (name: string) => pick([`**${name}** would like this story to continue. So would I.`, `**${name}** asked me to give this one a gentle prod.`]),
+  boss: () => pick(["Somebody has to do something about this. I checked, and it is one of you.", "Threat level: rising. Volunteers, please.", "I have calculated the odds. I will not be sharing them.", "This is the part where heroes are needed."]),
+  bossFight: () => pick(["It has begun. History is taking notes, and so am I.", "The line is drawn. I am keeping score."]),
   fight: () => pick(["Combat detected. Please stand behind the yellow line.", "Hostilities have commenced. I am keeping score."]),
   soon: () => pick(["My databanks suggest you prepare.", "I have seen how this goes. You will want to be there.", "Punctuality is a virtue in every century."]),
   roll: (total: number, best: number | null) => (best && total === best ? "Statistically improbable. Well done." : best && total === 1 ? "I will not log that one, as a kindness." : null),

@@ -30,6 +30,8 @@ export type CardView = {
   booster: number;
   /** Supporting cast: one player's NPC, or one of the forum's. */
   cast: "npc" | "forum" | null;
+  /** The one enemy their player leads into boss fights. */
+  nemesis: boolean;
 };
 
 /** How somebody in a fight is doing right now. */
@@ -46,5 +48,5 @@ export function namesOn(view: Pick<CardView, "name" | "alias">, shows: Design["n
 /** Shows off decorations to somebody who has no character yet. */
 export const STAND_IN: CardView = {
   id: "stand-in", name: "Your character", alias: null, player: "you", handle: "you", team: null, rank: { name: "Rookie", order: 0 }, total: 99, immune: null,
-  stats: { strength: 17, speed: 17, durability: 17, energy: 16, combat: 16, intelligence: 16 }, portraitUrl: "/art/portraits/hawkgirl.webp", loadout: {}, pictures: [], design: DEFAULT_DESIGN, look: null, booster: 0, cast: null,
+  stats: { strength: 17, speed: 17, durability: 17, energy: 16, combat: 16, intelligence: 16 }, portraitUrl: "/art/portraits/hawkgirl.webp", loadout: {}, pictures: [], design: DEFAULT_DESIGN, look: null, booster: 0, cast: null, nemesis: false,
 };

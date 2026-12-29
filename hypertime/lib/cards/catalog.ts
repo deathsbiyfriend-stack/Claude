@@ -46,6 +46,9 @@ const CATALOG = {
     patron: { name: "Patron’s Gold", about: "A gold rim, with your own colour running through it.", booster: 1 },
     guardian: { name: "Guardian’s Halo", about: "Gold light travelling around the rim.", booster: 3 },
     bash: { name: "Boost Bash", about: "Confetti and gold, from the yearly party.", trophy: true },
+    slayer: { name: "Nemesis Slayer", about: "For everybody who was standing when a Nemesis was stopped.", trophy: true },
+    champion: { name: "Nemesis Champion", about: "For the one who did the most to stop a Nemesis.", trophy: true },
+    lord: { name: "Nemesis Lord", about: "For whoever played a Nemesis nobody could stop.", trophy: true },
   },
   aura: {
     none: { name: "None", about: "Just them." },

@@ -16,6 +16,7 @@ import { Powers } from "@/components/characters/powers";
 import { RankUpCard } from "@/components/characters/rank-up";
 import { Figure, toLoadout } from "@/components/cosmetics";
 import Link from "@/components/link";
+import { NemesisAside, NemesisBanner, ThreatSection } from "@/components/nemesis/character";
 import { RejectCharacter } from "@/components/moderation/reject-character";
 import { ReviewCharacter } from "@/components/moderation/review-character";
 import { StatusTag } from "@/components/page-header";
@@ -31,6 +32,7 @@ import { showcase } from "@/lib/cards/cards";
 import { getCharacter } from "@/lib/characters";
 import { forStrength } from "@/lib/boosters/purse";
 import { db } from "@/lib/db";
+import { nemesisPart } from "@/lib/nemesis/read";
 import { daysToRestore, FORUM_NPCS, NPC_CANNOT, restorable } from "@/lib/npcs/limits";
 import { phoneOf } from "@/lib/phone/home";
 import { readMake } from "@/lib/powers";
@@ -54,7 +56,7 @@ export default async function CharacterPage({ params }: PageProps<"/characters/[
   const loadout = toLoadout(c.cosmetics);
   const teams = c.memberships.map((m) => m.faction);
 
-  const [looks, posts, inventory, factions, rankItem, power, welcome, appearances, phone] = await Promise.all([
+  const [looks, posts, inventory, factions, rankItem, power, welcome, appearances, phone, nemesis] = await Promise.all([
     showcase(c.id),
     db.post.findMany({
       where: { characterId: c.id, moderationStatus: "APPROVED" },
@@ -70,6 +72,7 @@ export default async function CharacterPage({ params }: PageProps<"/characters/[
     c.mine && !c.isNpc ? welcomeAtStake(db, c.id) : 0,
     appearancesOf(c.id),
     phoneOf(c.id),
+    nemesisPart(c.id, viewer),
   ]);
   const shown = looks.length > 0;
   const wearables = inventory.filter((i) => ["OUTFIT", "EMBLEM", "WEAPON"].includes(i.item.cosmeticType ?? "")).map((i): Wearable => ({ id: i.itemId, name: i.item.name, type: i.item.cosmeticType as Wearable["type"], design: i.item.design as Record<string, string> }));
@@ -109,6 +112,7 @@ export default async function CharacterPage({ params }: PageProps<"/characters/[
           </div>
         </aside>
       )}
+      {nemesis?.isNemesis && !dropped && <NemesisBanner part={nemesis} character={{ id: c.id, name: display }} />}
       <section className="bg-well">
         <div className={cn("page grid grid-cols-1 gap-x-12 gap-y-8 py-10 md:grid-cols-[17rem_minmax(0,1fr)]", shown ? "lg:grid-cols-[22.5rem_minmax(0,1fr)]" : "lg:grid-cols-[20rem_minmax(0,1fr)]")}>
           {shown && <Showcase looks={looks} />}
@@ -247,6 +251,7 @@ export default async function CharacterPage({ params }: PageProps<"/characters/[
             <Story>{c.backstory}</Story>
           </section>
           <History title="Appearances" events={appearances} all={`/timeline?character=${c.id}`} />
+          {nemesis && !dropped && <ThreatSection part={nemesis} />}
           {c.keeps && !dropped && (
             <section>
               <h2 className="mb-4 text-3xl">Loadout</h2>
@@ -282,6 +287,8 @@ export default async function CharacterPage({ params }: PageProps<"/characters/[
 
           {rankItem && (rankItem.available || tokens > 0) && <RankUpCard item={{ ...rankItem, held: tokens }} coins={power} character={{ id: c.id, name: display, portraitUrl: c.portraitUrl, loadout, stats: c.stats, rank: c.stats.rank, fighting: c.fighting }} />}
           {c.keeps && c.approved && <CharacterTeams characterId={c.id} name={display} factions={factions} current={teams.map((t) => t.id)} />}
+
+          {nemesis && <NemesisAside part={nemesis} character={{ id: c.id, name: display }} can={c.mine && c.approved && !dropped && !c.isSystemNpc} />}
 
           {(!c.keeps || dropped) && c.cosmetics.length > 0 && (
             <section>

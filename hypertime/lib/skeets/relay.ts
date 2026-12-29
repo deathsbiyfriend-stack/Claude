@@ -13,6 +13,7 @@ import { siteUrl } from "../site-url";
 import { byPlace, teamLine } from "../teams";
 import { wantedList } from "../wanted";
 import { at, calledBy, characterReview, codexReview, COLOR, cornerField, embed, eventReview, fixedPointCard, immunityReview, immunityWords, link, npcReview, row, threadCard, turnLine, wantedCard, withPicture, type FeedThread } from "./cards";
+import { boardCard, bossesSince, callCard, callClosed, endLine, lastMoves, threatReview } from "./bosses";
 import { boosterPlaces, boosterPosts, boosters, lookSoon } from "./boosters";
 import { channelFor, edit, FORUM_ROLES, forumRole, getSettings, guild, harmless, memberOf, ping, PINGS, saveSettings, teamsHere } from "./home";
 import { makeForumRole } from "./menus";
@@ -274,7 +275,8 @@ export async function bump(threadId: string, by: { id: string; username: string 
 async function quietThreads() {
   const ago = (days: number) => new Date(Date.now() - days * DAY);
   const threads = await db.thread.findMany({
-    where: { locked: false, pinned: false, lastPostAt: { gt: ago(14), lt: ago(5) }, posts: { some: { isOpening: true, moderationStatus: "APPROVED" } } },
+    // A boss fight has a clock of its own.
+    where: { locked: false, pinned: false, lastPostAt: { gt: ago(14), lt: ago(5) }, encounters: { none: { status: { in: ["ACTIVE", "CHALLENGED"] }, kind: "BOSS" } }, posts: { some: { isOpening: true, moderationStatus: "APPROVED" } } },
     select: { id: true, title: true, authorId: true, lastPostAt: true, _count: { select: { posts: { where: { isOpening: false, moderationStatus: { not: "DENIED" } } } } } },
   });
   const keyOf = (t: (typeof threads)[number]) => `quiet:${t.id}:${t.lastPostAt.getTime()}`;
@@ -298,7 +300,7 @@ async function fights() {
   const { channel } = channelFor("fights");
   if (!channel) return;
   const encounters = await db.encounter.findMany({
-    where: { updatedAt: { gt: since() }, status: { in: ["ACTIVE", "ENDED"] } },
+    where: { kind: "DUEL", updatedAt: { gt: since() }, status: { in: ["ACTIVE", "ENDED"] } },
     orderBy: { updatedAt: "asc" },
     take: 50,
     include: { thread: { select: { id: true, title: true } }, combatants: { include: { character: { select: { id: true, name: true, alias: true } } } } },
@@ -337,6 +339,52 @@ async function fights() {
   }
 }
 
+// ---- Boss fights: a call for heroes first, then a scoreboard, and a line when it is over
+
+async function bossFights() {
+  const { channel } = channelFor("fights");
+  if (!channel) return;
+  const list = await bossesSince(since());
+  const [callKey, boardKey] = [(id: string) => `boss:${id}:call`, (id: string) => `boss:${id}:board`];
+  const posted = await rowsFor(list.flatMap((f) => [callKey(f.id), boardKey(f.id)]));
+  for (const f of list) {
+    const [call, board] = [posted.get(callKey(f.id)), posted.get(boardKey(f.id))];
+    if (!f.startedAt && !f.outcome) {
+      // Whoever is asked by name hears it from the forum. The rest would only be reading about a closed door.
+      if (!call && f.join === "INVITE") continue;
+      const card = callCard(f);
+      const state = { card: JSON.stringify(card.embeds) };
+      if (call?.open && (call.state as State).card === state.card) continue;
+      if (call) {
+        if (call.open) await remember(callKey(f.id), { channelId: call.channelId, messageId: call.messageId, open: await edit(call, card), state });
+        continue;
+      }
+      const to = ping(PINGS.fights);
+      const message = await channel.send({ content: `${to.text}${voice.boss()}`, allowedMentions: to.allowedMentions, ...card });
+      await remember(callKey(f.id), { channelId: channel.id, messageId: message.id, open: true, state });
+      continue;
+    }
+    if (call?.open) {
+      await edit(call, callClosed(f));
+      await remember(callKey(f.id), { channelId: call.channelId, messageId: call.messageId, open: false, state: {} });
+    }
+    const stamp = f.updatedAt.getTime();
+    if (!f.startedAt || (board && (!board.open || (board.state as State).stamp === stamp))) continue;
+    // The last word waits until the coins are out, because that is when it is known who did the most.
+    if (f.outcome && f.outcome !== "CANCELLED" && !f.settledAt) continue;
+    if (!board && f.outcome === "CANCELLED") continue;
+    const card = boardCard(f, await lastMoves(f));
+    if (!board) {
+      const message = await channel.send({ content: f.outcome ? endLine(f) : voice.bossFight(), allowedMentions: SILENT, ...card });
+      await remember(boardKey(f.id), { channelId: channel.id, messageId: message.id, open: !f.outcome, state: { stamp } });
+      continue;
+    }
+    const kept = await edit(board, card);
+    await remember(boardKey(f.id), { channelId: board.channelId, messageId: board.messageId, open: kept && !f.outcome, state: { stamp } });
+    if (kept && f.outcome && f.outcome !== "CANCELLED") await channel.send({ content: endLine(f), allowedMentions: SILENT, ...(board.messageId && board.channelId === channel.id && { reply: { messageReference: board.messageId, failIfNotExists: false } }) });
+  }
+}
+
 // ---- The review queue
 
 async function rivalsOf(c: { id: string; kind: string; name: string }) {
@@ -360,6 +408,7 @@ async function review() {
     ...queue.npcs.map((c) => ({ key: reviewKey("CHARACTER", c.id), seen: c.updatedAt, card: npcReview(c) })),
     ...queue.codex.map((c) => ({ key: reviewKey("CODEX", c.id), seen: c.createdAt, card: codexReview(c) })),
     ...queue.events.map((e) => ({ key: reviewKey("TIMELINE_EVENT", e.id), seen: e.updatedAt, card: eventReview(e) })),
+    ...queue.files.map((r) => ({ key: reviewKey("THREAT_FILE", r.id), seen: r.updatedAt, card: threatReview(r) })),
     ...queue.immunities.map((r) => ({ key: reviewKey("IMMUNITY", r.id), seen: r.createdAt, card: immunityReview(r) })),
   ];
   const posted = await rowsFor(waiting.map((w) => w.key));
@@ -390,7 +439,7 @@ async function review() {
 async function stillPending(type: string, id: string) {
   if (type === "IMMUNITY") return (await db.immunity.count({ where: { id, status: { in: ["ASKED", "GRANTED"] } } })) > 0;
   const where = { id, moderationStatus: "PENDING" as const };
-  return (type === "CHARACTER" ? await db.character.count({ where: { ...where, droppedAt: null } }) : type === "CODEX" ? await db.codexEntry.count({ where }) : type === "TIMELINE_EVENT" ? await db.timelineEvent.count({ where }) : 0) > 0;
+  return (type === "CHARACTER" ? await db.character.count({ where: { ...where, droppedAt: null } }) : type === "CODEX" ? await db.codexEntry.count({ where }) : type === "TIMELINE_EVENT" ? await db.timelineEvent.count({ where }) : type === "THREAT_FILE" ? await db.threatFile.count({ where: { ...where, character: { droppedAt: null } } }) : 0) > 0;
 }
 
 /** How a request ended, in the shape of a line from the staff log. */
@@ -452,6 +501,7 @@ const DID: Record<string, string> = {
   PULSE_UP: "let onto Pulse", PULSE_DOWN: "took off Pulse", PULSE_BACK: "put back on Pulse", PHONE_VERIFY: "gave the tick on Pulse to", PHONE_UNVERIFY: "took the tick on Pulse from", PHONE_RESERVE: "kept back a handle:", PHONE_RELEASE: "freed up a handle:", PHONE_DESK: "added a news desk:", PHONE_DESK_EDIT: "changed the news desk", PHONE_DESK_CLOSE: "closed the news desk",
   DISCORD_CONFIG_SET: "chose the Discord", SWAP_WEAKNESS: "approved new weaknesses for", GRANT_IMMUNITY: "gave a first yes to an immunity for", CONFIRM_IMMUNITY: "confirmed an immunity for", DENY_IMMUNITY: "turned down an immunity for", END_IMMUNITY: "ended the immunity of", BOOSTER_ADJUST: "changed the booster perks of", EDIT: "edited",
   NPC_DELETE: "deleted the NPC", NPC_TRANSFER: "moved the NPC", NPC_ADOPT: "found a new player for the NPC", NPC_HARD_DELETE: "erased the NPC",
+  NEMESIS_DESIGNATE: "chose their Nemesis:", NEMESIS_UNDESIGNATE: "let their Nemesis stand down:", NEMESIS_FILE_CREATE: "wrote a threat file for", NEMESIS_FILE_EDIT: "changed the threat file of", NEMESIS_FILE_DELETE: "deleted the threat file of",
 };
 
 /** What came of a report from the phone, whatever it was about. */
@@ -587,7 +637,7 @@ async function comingUp() {
 
 async function tidy() {
   await db.discordCode.deleteMany({ where: { expiresAt: { lt: new Date() } } });
-  await db.discordPost.deleteMany({ where: { open: false, updatedAt: { lt: new Date(Date.now() - 60 * DAY) }, OR: ["review:", "quiet:", "event:", "news:", "fixed:", "freed:", "fight:", "greet:", "boost:"].map((p) => ({ key: { startsWith: p } })) } });
+  await db.discordPost.deleteMany({ where: { open: false, updatedAt: { lt: new Date(Date.now() - 60 * DAY) }, OR: ["review:", "quiet:", "event:", "news:", "fixed:", "freed:", "fight:", "boss:", "greet:", "boost:"].map((p) => ({ key: { startsWith: p } })) } });
 }
 
 // ---- Running it all
@@ -613,7 +663,7 @@ export const health = { lastSweep: 0 };
 export async function sweep() {
   if (!guild() || !getSettings().since) return;
   if (!(await holdLease())) return void setTimeout(() => wake(0), 10_000).unref();
-  const jobs = { news, fixedPoints, claims, wanted, immunities, feed, goneThreads, fights, review, overdue, log, hellos, boosters, messages, teamRooms, rewordMenus, boosterPlaces, roles, boosterPosts, comingUp } as Record<string, () => Promise<void>>;
+  const jobs = { news, fixedPoints, claims, wanted, immunities, feed, goneThreads, fights, bossFights, review, overdue, log, hellos, boosters, messages, teamRooms, rewordMenus, boosterPlaces, roles, boosterPosts, comingUp } as Record<string, () => Promise<void>>;
   if (Date.now() > hourly) {
     hourly = Date.now() + HOUR;
     Object.assign(jobs, { quietThreads, tidy });

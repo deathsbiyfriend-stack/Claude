@@ -145,6 +145,11 @@ model User {
   phoneReports       PhoneReport[]      @relation("reported")
   phoneReportsMade   PhoneReport[]      @relation("reporter")
   phoneReportsClosed PhoneReport[]      @relation("closedReports")
+  threatFiles        ThreatFile[]
+  bossFights         BossFight[]
+  bossSeats          BossSeat[]
+  bossWatches        BossWatch[]
+  nemesisTrophies    NemesisTrophy[]
 
   @@index([activePhoneId])
   @@map("users")
@@ -216,6 +221,11 @@ model Character {
   isNpc            Boolean          @default(false)
   // One of the forum's own. Staff make these, without limits, and anybody can write as them.
   isSystemNpc      Boolean          @default(false)
+  // Their player's chosen villain. One for each player, which an index in the migration sees to.
+  isNemesis        Boolean          @default(false)
+  // Boss fights only. Duels are counted from the fights themselves.
+  nemesisWins      Int              @default(0)
+  nemesisLosses    Int              @default(0)
   moderationStatus ModerationStatus @default(PENDING)
   modComment       String?
   // The sheet as a moderator last saw it, so the next review can show what changed.
@@ -243,6 +253,9 @@ model Character {
   pictures    CardPicture[]
   threadLooks ThreadLook[]
   phone       PhoneAccount?
+  threatFile  ThreatFile?
+  bossFights  BossFight[]
+  bossSeats   BossSeat[]
   purchases   Purchase[]
 
   // Two more, only for NPCs, are in the migration that added them: Prisma cannot write an index with a condition.
@@ -538,9 +551,16 @@ enum ImmunityStatus {
   ENDED
 }
 
+enum EncounterKind {
+  DUEL
+  BOSS
+}
+
 model Encounter {
   id              String          @id @default(uuid(7)) @db.Uuid
   threadId        String          @db.Uuid
+  // A boss fight has a row in boss_fights as well. While people are still joining it is CHALLENGED, without combatants.
+  kind            EncounterKind   @default(DUEL)
   status          EncounterStatus @default(CHALLENGED)
   round           Int             @default(1)
   turnCharacterId String?         @db.Uuid
@@ -550,6 +570,7 @@ model Encounter {
 
   thread     Thread      @relation(fields: [threadId], references: [id], onDelete: Cascade)
   combatants Combatant[]
+  boss       BossFight?
 
   @@index([threadId, status])
   @@map("encounters")
@@ -579,6 +600,179 @@ model Combatant {
   @@index([characterId])
   @@index([playedById])
   @@map("combatants")
+}
+
+enum NemesisTier {
+  ELITE
+  BOSS
+}
+
+// How somebody fights as a Nemesis, and how they can be stopped. Kept when they stand down, in case they come back.
+model ThreatFile {
+  id               String           @id @default(uuid(7)) @db.Uuid
+  characterId      String           @unique @db.Uuid
+  ownerId          String           @db.Uuid
+  tier             NemesisTier
+  // ThreatFile from lib/nemesis/file.ts
+  file             Json
+  moderationStatus ModerationStatus @default(PENDING)
+  modComment       String?
+  submittedAt      DateTime         @default(now())
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+
+  character Character @relation(fields: [characterId], references: [id], onDelete: Cascade)
+  owner     User      @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+
+  @@index([ownerId])
+  @@index([moderationStatus, submittedAt])
+  @@map("threat_files")
+}
+
+enum BossJoin {
+  OPEN
+  APPROVAL
+  INVITE
+}
+
+enum BossOutcome {
+  HEROES
+  NEMESIS
+  RETREAT
+  DRAW
+  CANCELLED
+}
+
+model BossFight {
+  id          String       @id @default(uuid(7)) @db.Uuid
+  encounterId String       @unique @db.Uuid
+  // Empty once an admin has erased them. The name is kept, so the record still reads right.
+  nemesisId   String?      @db.Uuid
+  nemesisName String
+  ownerId     String       @db.Uuid
+  tier        NemesisTier
+  // The threat file and the arena as they were when the fight was opened. Changing the file later changes nothing here.
+  file        Json
+  arena       Json?
+  join        BossJoin     @default(OPEN)
+  seats       Int
+  // Each side has this long for its turn.
+  hours       Int
+  // BossState and what the heroes have done, from lib/nemesis/engine.ts. Hit points and energy are on the combatants.
+  state       Json?
+  // What the clock did since the last post, for the log of the next one.
+  pending     Json         @default("[]")
+  deadline    DateTime?
+  nudged      Boolean      @default(false)
+  // Paused with this many milliseconds left on the clock.
+  pausedAt    DateTime?
+  timeLeft    Int?
+  pauses      Int          @default(0)
+  outcome     BossOutcome?
+  how         String?
+  rounds      Int          @default(0)
+  // What the Nemesis was paid.
+  coins       Int          @default(0)
+  settledAt   DateTime?
+  eventId     String?      @db.Uuid
+  startedAt   DateTime?
+  endedAt     DateTime?
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  encounter Encounter   @relation(fields: [encounterId], references: [id], onDelete: Cascade)
+  nemesis   Character?  @relation(fields: [nemesisId], references: [id], onDelete: SetNull)
+  owner     User        @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  roster    BossSeat[]
+  watchers  BossWatch[]
+
+  @@index([nemesisId])
+  @@index([ownerId])
+  @@index([deadline])
+  @@index([outcome, endedAt])
+  @@map("boss_fights")
+}
+
+enum SeatStatus {
+  INVITED
+  ASKED
+  IN
+  OUT
+}
+
+// Somebody who wants to be, is, or was part of a boss fight.
+model BossSeat {
+  id          String     @id @default(uuid(7)) @db.Uuid
+  fightId     String     @db.Uuid
+  characterId String     @db.Uuid
+  userId      String     @db.Uuid
+  status      SeatStatus @default(IN)
+  // How it went for them, once it is over.
+  score       Int        @default(0)
+  coins       Int        @default(0)
+  mvp         Boolean    @default(false)
+  createdAt   DateTime   @default(now())
+
+  fight     BossFight @relation(fields: [fightId], references: [id], onDelete: Cascade)
+  character Character @relation(fields: [characterId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([fightId, characterId])
+  @@index([userId, status])
+  @@index([characterId])
+  @@map("boss_seats")
+}
+
+model BossWatch {
+  fightId   String   @db.Uuid
+  userId    String   @db.Uuid
+  createdAt DateTime @default(now())
+
+  fight BossFight @relation(fields: [fightId], references: [id], onDelete: Cascade)
+  user  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([fightId, userId])
+  @@index([userId])
+  @@map("boss_watches")
+}
+
+// Where a boss fight can happen. The first eight come with the forum, and staff can add more.
+model BossArena {
+  key       String   @id
+  name      String   @unique
+  about     String
+  // ArenaEffect[] from lib/nemesis/arena.ts
+  effects   Json
+  // Put away: nobody can choose it any more, and fights that use it go on.
+  hidden    Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("boss_arenas")
+}
+
+enum NemesisTrophyKind {
+  SLAYER
+  CHAMPION
+  LORD
+}
+
+// The trophy wall on a profile: one of each kind for each Nemesis. The frames that come with them are in the inventory.
+model NemesisTrophy {
+  id          String            @id @default(uuid(7)) @db.Uuid
+  userId      String            @db.Uuid
+  // Not a relation, so that a trophy outlives the Nemesis.
+  nemesisId   String            @db.Uuid
+  nemesisName String
+  portraitUrl String?
+  kind        NemesisTrophyKind
+  threadId    String?           @db.Uuid
+  createdAt   DateTime          @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, nemesisId, kind])
+  @@map("nemesis_trophies")
 }
 
 model Announcement {

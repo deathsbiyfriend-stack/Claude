@@ -86,6 +86,7 @@
 .hc-crest-behind { position: absolute; right: -8%; bottom: -4%; width: 78%; height: auto; aspect-ratio: 1; color: var(--c-accent); opacity: 0.11; }
 /* Supporting cast. Opposite the crest, and always in the same slate, so that nobody takes one for somebody's own character. */
 .hc-npc { position: absolute; z-index: 3; top: 0.75em; left: 0.75em; padding: 0.22em 0.5em; border-radius: 0.25em; background: var(--color-npc, #6c757d); color: #fff; font: 700 0.78em/1 var(--font-sans, inherit); letter-spacing: 0.04em; box-shadow: 0 1px 3px rgb(0 0 0 / 0.45); }
+.hc-nemesis { background: #12060d; color: #ffc629; box-shadow: inset 0 0 0 1px #c8102e, 0 1px 3px rgb(0 0 0 / 0.45); }
 /* Those cards have no corner there. */
 [data-corners="cut"] .hc-npc { left: calc(var(--cut) + 0.25em); }
 [data-variant="mini"] .hc-npc { top: 0.4em; left: 0.4em; }

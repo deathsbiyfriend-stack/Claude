@@ -2,6 +2,8 @@ import { ApiError } from "./api";
 import { db } from "./db";
 import { award, REWARDS, settlePost } from "./economy";
 import { backUp, hideFromDiscord } from "./forum";
+import { fileProblems, readFile } from "./nemesis/file";
+import { subjectInclude, subjectOf } from "./nemesis/nemesis";
 import { queueChanged, threadChanged } from "./notify";
 import { getIO, rooms } from "./realtime";
 import { phoneWaiting } from "./phone/state";
@@ -14,7 +16,7 @@ import { toSheet } from "./sheet-diff";
 import { eventLink, tellCause } from "./timeline/tell";
 import { wantedPlayed } from "./wanted";
 
-type Review = { targetType: "CHARACTER" | "POST" | "CODEX" | "TIMELINE_EVENT"; targetId: string; action: "APPROVE" | "DENY" | "RELEASE_COMMENT" | "HIDE_COMMENT"; comment?: string; seen?: Date };
+type Review = { targetType: "CHARACTER" | "POST" | "CODEX" | "TIMELINE_EVENT" | "THREAT_FILE"; targetId: string; action: "APPROVE" | "DENY" | "RELEASE_COMMENT" | "HIDE_COMMENT"; comment?: string; seen?: Date };
 
 export const audit = (moderatorId: string, r: { targetType: string; targetId: string; action: string; comment?: string | null }) =>
   db.moderationAction.create({ data: { moderatorId, targetType: r.targetType, targetId: r.targetId, action: r.action, comment: r.comment ?? null } });
@@ -91,6 +93,19 @@ export async function review(viewer: Viewer, input: Review) {
     title = event.title;
     href = eventLink(event.id);
     if (status === "APPROVED") await tellCause(event);
+  } else if (input.targetType === "THREAT_FILE") {
+    const row = await db.threatFile.findUnique({ where: { id: input.targetId }, include: { character: { include: subjectInclude } } });
+    if (!row) throw new ApiError(404, "That threat file no longer exists.");
+    assertNotOwn(viewer, row.ownerId);
+    // Their sheet may have changed since it was sent in.
+    const [problem] = status === "APPROVED" ? fileProblems(readFile(row.file), subjectOf(row.character)) : [];
+    if (problem) throw new ApiError(409, `This cannot be approved as it is. ${problem.message}`);
+    const { count } = await db.threatFile.updateMany({ where: { id: row.id, moderationStatus: "PENDING", updatedAt: input.seen }, data: { moderationStatus: status, modComment: comment } });
+    if (count === 0) throw alreadyHandled();
+    owner = row.ownerId;
+    title = `The threat file of ${row.character.alias || row.character.name}`;
+    href = status === "DENIED" ? "/nemesis/build" : `/characters/${row.characterId}`;
+    if (status === "DENIED") await db.user.update({ where: { id: owner }, data: { npcDeniedAt: new Date() } });
   } else {
     const entry = await db.codexEntry.findUnique({ where: { id: input.targetId } });
     if (!entry) throw new ApiError(404, "That entry no longer exists.");
@@ -141,13 +156,14 @@ export async function setThreadFlags(viewer: Viewer, threadId: string, flags: { 
 }
 
 export async function pendingCounts() {
-  const [characters, npcs, codex, immunities, events, phone] = await Promise.all([
+  const [characters, npcs, codex, immunities, events, phone, files] = await Promise.all([
     db.character.count({ where: { moderationStatus: "PENDING", isNpc: false } }),
     db.character.count({ where: { moderationStatus: "PENDING", isNpc: true, droppedAt: null } }),
     db.codexEntry.count({ where: { moderationStatus: "PENDING" } }),
     db.immunity.count({ where: { status: { in: ["ASKED", "GRANTED"] } } }),
     db.timelineEvent.count({ where: { moderationStatus: "PENDING" } }),
     phoneWaiting(),
+    db.threatFile.count({ where: { moderationStatus: "PENDING", character: { droppedAt: null } } }),
   ]);
-  return { characters, npcs, codex, immunities, events, phone, total: characters + npcs + codex + immunities + events + phone };
+  return { characters, npcs, codex, immunities, events, phone, files, total: characters + npcs + codex + immunities + events + phone + files };
 }

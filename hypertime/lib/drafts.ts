@@ -7,7 +7,7 @@ import { db } from "./db";
 const MOST = 80_000;
 const MOST_DRAFTS = 200;
 
-export const draftKey = z.string().regex(/^(new-thread|new-event|character|npc|(thread|fight|edit):[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12})$/, "There is no such draft.");
+export const draftKey = z.string().regex(/^(new-thread|new-event|new-fight|character|npc|(thread|fight|edit|threat):[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12})$/, "There is no such draft.");
 /** The form that wrote it reads it again, so all that matters here is that it is a plain object of a fair size. */
 export const draftSchema = z.object({ key: draftKey, data: z.record(z.string().max(40), z.json()).nullable(), base: z.iso.datetime().nullable().default(null) }).refine((d) => JSON.stringify(d.data).length <= MOST, "This is too long to keep on your account.");
 

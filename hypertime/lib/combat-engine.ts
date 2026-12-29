@@ -74,7 +74,7 @@ export const defendRestores = (f: Pick<Fighter, "energy" | "maxEnergy"> & { stat
   Math.min(f.maxEnergy - f.energy, Math.ceil(f.maxEnergy * RULES.defendRestore * (has(f.statuses, "poisoned") ? RULES.poisonedRestore : 1)));
 
 /** A cooldown this long never runs out: an ultimate comes once in a fight. */
-const SPENT = 999;
+export const SPENT = 999;
 
 /** Why somebody cannot use an ability this turn, in a few words, or null when they can. */
 export function whyNot(f: Fighter, ability: AbilitySpec): string | null {
@@ -89,7 +89,7 @@ export function whyNot(f: Fighter, ability: AbilitySpec): string | null {
 }
 
 /** What a turn starts with, before anybody chooses: statuses hurt, and a power that drains takes its share. */
-function begin(f: Fighter, events: TurnEvent[]) {
+export function begin(f: Fighter, events: TurnEvent[]) {
   for (const s of f.statuses) {
     if (!s.tick || f.hp === 0) continue;
     const damage = Math.min(f.hp, s.tick);
@@ -104,7 +104,7 @@ function begin(f: Fighter, events: TurnEvent[]) {
 }
 
 /** The end of somebody's turn: their statuses and cooldowns are one turn closer to over. */
-function finish(f: Fighter) {
+export function finish(f: Fighter) {
   f.statuses = f.statuses.map((s) => ({ ...s, turns: s.turns - 1 })).filter((s) => s.turns > 0);
   for (const [id, turns] of Object.entries(f.cooldowns)) {
     if (turns >= SPENT) continue;

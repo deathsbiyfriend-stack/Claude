@@ -3,6 +3,7 @@ import { readDesign, withoutBorrowed } from "../cards/design";
 import { pictureFiles } from "../cards/pictures";
 import { db } from "../db";
 import { getRanks } from "../economy";
+import { leaveBossFights } from "../nemesis/fights";
 import { notify, queueChanged } from "../notify";
 import { lockPlayer } from "../boosters/purse";
 import type { Viewer } from "../roles";
@@ -60,6 +61,9 @@ export async function moveNpc(viewer: Viewer, id: string, to: string | null) {
     return { npc, next, adopted };
   });
   const { npc, next } = done;
+  // Whatever they were for one player, they are not for the next. The threat file goes with them.
+  await leaveBossFights([id]);
+  await db.threatFile.updateMany({ where: { characterId: id }, data: { ownerId: next.id } });
   const href = `/characters/${id}`;
   if (!npc.isSystemNpc && npc.userId !== viewer.id) await notify(npc.userId, { type: "MODERATION", title: `${npc.name} is now ${forForum ? "one of the forum’s NPCs" : `one of ${next.username}’s NPCs`}`, body: "An admin moved them. Everything they did in your threads stays as it was.", href });
   if (!forForum && next.id !== viewer.id) await notify(next.id, { type: "MODERATION", title: `${npc.name} is yours now`, body: "An admin added them to your NPCs. You can write as them, and change their sheet and card.", href });

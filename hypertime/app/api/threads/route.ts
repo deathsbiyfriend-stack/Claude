@@ -12,7 +12,7 @@ const query = z.object({ category: z.string().max(80).optional(), page: z.coerce
 export const GET = route(async (req) => {
   const { category, page } = query.parse(Object.fromEntries(req.nextUrl.searchParams));
   const result = await listThreads(await getViewer(), { category, page });
-  return { ...result, threads: result.threads.map(({ posts, _count, encounters, ...t }) => ({ ...t, replies: _count.posts, status: posts[0]?.moderationStatus, speaker: posts[0]?.character ?? null, fighting: encounters.length > 0 })) };
+  return { ...result, threads: result.threads.map(({ posts, _count, encounters, ...t }) => ({ ...t, replies: _count.posts, status: posts[0]?.moderationStatus, speaker: posts[0]?.character ?? null, fighting: encounters.some((e) => e.status === "ACTIVE") })) };
 });
 
 export const POST = route(async (req) => {

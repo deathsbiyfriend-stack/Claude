@@ -20,7 +20,11 @@ export async function ThreadList({ threads, showBoard }: { threads: ThreadListIt
               <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
                 {t.pinned && <Pin className="size-4 text-gold-ink" aria-label="Pinned" />}
                 {t.locked && <Lock className="size-4 text-muted-foreground" aria-label="Locked" />}
-                {t.encounters.length > 0 && <Swords className="size-4 text-crimson-ink" aria-label="Fight in progress" />}
+                {t.encounters[0]?.kind === "BOSS" ? (
+                  <span className="rounded-sm bg-crimson px-1.5 py-0.5 text-xs font-bold text-white">{t.encounters[0].status === "ACTIVE" ? "Boss fight" : "Heroes needed"}</span>
+                ) : (
+                  t.encounters.length > 0 && <Swords className="size-4 text-crimson-ink" aria-label="Fight in progress" />
+                )}
                 <Link href={`/threads/${t.id}`} className="text-lg leading-tight font-bold [font-stretch:88%] outline-none after:absolute after:inset-0 after:rounded-md focus-visible:after:ring-3 focus-visible:after:ring-ring focus-visible:after:ring-inset">
                   {t.title}
                 </Link>

@@ -22,6 +22,7 @@ const COMMANDS: [string, string][] = [
   ["Characters", "`/sheet` shows a character\n`/characters` lists a player’s\n`/claims` says who is taken\n`/free` says who opened up\n`/wanted add` and `/wanted list` are for characters people hope to see\n`/ranking` is the leaderboard"],
   ["Writing", "`/forum post`, `/forum reply`, `/forum search`\nHold or right-click your own message, then Apps, to send it to the forum\n`/bump` revives a quiet thread"],
   ["Fights and dice", "`/combat show` plays your turn\n`/combat start` challenges someone\n`/combat log` replays a fight\n`/immunity list` says who is immune to what\n`/roll 2d6+3`, `/roll strength`"],
+  ["Boss fights", "`/nemesis fights` shows who needs heroes\n`/nemesis look` reads somebody’s threat file\n`/nemesis mine` is about your own"],
   ["The Time Stream", "`/timeline now`, `/timeline era`\n`/timeline add` writes into history"],
   ["Pulse", "`/pulse recent` shows what the characters are posting\n`/pulse profile` looks somebody up"],
   ["Lore", "`/codex search`, `/codex random`\n`/ask` answers questions\n`/wiki` links saved pages"],

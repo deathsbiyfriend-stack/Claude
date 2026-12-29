@@ -3,7 +3,7 @@ import { mayKeep, ON_SHOW } from "./npcs/filters";
 import { ABILITY_TYPES, type AbilityKind } from "./ability-text";
 import { tierInfo } from "./boosters/perks";
 import { pickStats, type StatBlock } from "./attributes";
-import { toAbilitySpecs } from "./combat";
+import { busyWith, toAbilitySpecs } from "./fighters";
 import { db, type Tx } from "./db";
 import { lockPlayer } from "./boosters/purse";
 import { getRanks, saveStats } from "./economy";
@@ -53,7 +53,7 @@ export async function getCharacter(id: string, viewer: Pick<Viewer, "id" | "role
   if (!character.approved && !retired && !mine && !isMod(viewer)) return null;
 
   // Beating an NPC is not something to brag about: only fights between two played characters count for them.
-  const counts = { status: "ENDED", ...(!character.isNpc && { combatants: { none: { character: { isNpc: true } } } }) } satisfies Prisma.EncounterWhereInput;
+  const counts = { kind: "DUEL", status: "ENDED", ...(!character.isNpc && { combatants: { none: { character: { isNpc: true } } } }) } satisfies Prisma.EncounterWhereInput;
   const [ranks, wins, fights, active, place] = await Promise.all([
     getRanks(),
     db.encounter.count({ where: { ...counts, winnerId: id } }),
@@ -272,7 +272,7 @@ export async function updateCharacter(viewer: Viewer, id: string, input: Charact
   await db.$transaction(async (tx) => {
     // Returning a rank or training waits here, so the points cannot be both given back and kept.
     await lockPlayer(tx, viewer.id);
-    const current = await tx.character.findUnique({ where: { id }, include: { stats: true, immunities: { where: { status: { in: ["ASKED", "GRANTED", "ACTIVE"] } } }, combatants: { where: { encounter: { status: { in: ["ACTIVE", "CHALLENGED"] } } }, take: 1 } } });
+    const current = await tx.character.findUnique({ where: { id }, include: { stats: true, immunities: { where: { status: { in: ["ASKED", "GRANTED", "ACTIVE"] } } }, combatants: { where: busyWith(id), take: 1 } } });
     if (!current?.stats || current.userId !== viewer.id || current.droppedAt || current.isNpc) throw new ApiError(404, "That character does not exist.");
     if (current.combatants.length > 0) throw new ApiError(409, `${current.name} is in a fight. Finish it before changing the sheet.`);
     await assertFonts(viewer.id, input.backstory, current.backstory);
@@ -329,7 +329,7 @@ export async function updateCharacter(viewer: Viewer, id: string, input: Charact
 /** Admins only. Sets the attributes to anything they like: no point cap, no ceiling, no review. */
 export async function setAttributes(viewer: Viewer, id: string, stats: StatBlock) {
   const { character, saved } = await db.$transaction(async (tx) => {
-    const character = await tx.character.findUnique({ where: { id }, include: { stats: true, combatants: { where: { encounter: { status: "ACTIVE" } }, take: 1 } } });
+    const character = await tx.character.findUnique({ where: { id }, include: { stats: true, combatants: { where: busyWith(id, ["ACTIVE"]), take: 1 } } });
     if (!character?.stats) throw new ApiError(404, "That character does not exist.");
     // How strong an NPC can be follows from the characters of their player. Staff change the forum's on the sheet itself.
     if (character.isNpc) throw new ApiError(400, "The points of an NPC are changed on their sheet.");

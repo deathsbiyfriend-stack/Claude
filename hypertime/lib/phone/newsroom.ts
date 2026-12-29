@@ -63,6 +63,17 @@ export const LINES = {
   ],
   yielded: (winner: string, loser: string) => [`${loser} has yielded to ${winner}. Knowing when to stop is a power too. #FightNight`, `No knockout tonight: ${loser} gave way, and ${winner} takes it. #FightNight`],
   drew: (a: string, b: string) => [`${a} and ${b} fought until the clock ran out. Neither of them went down. #FightNight`, `Nobody won, and nobody would say they lost: ${a} against ${b} ends in a draw. #FightNight`],
+  fell: (who: string, heroes: string, rounds: number) => [
+    `${who} has been stopped after ${rounds} rounds. Standing where they fell: ${heroes}. #BossFight`,
+    `Breathe out. ${heroes} did what nobody was sure could be done, and ${who} is finished. For now. #BossFight`,
+    `We are getting word that it is over. ${who} is down, and ${heroes} can hardly stand up themselves. #BossFight`,
+  ],
+  stood: (who: string, heroes: string, rounds: number) => [
+    `${heroes} went in. ${who} came out. We will bring you more when we can bear to. #BossFight`,
+    `${who} is still standing after ${rounds} rounds, and nobody else is. Please stay indoors. #BossFight`,
+    `The count is in: ${heroes} on one side, ${who} on the other, and one of them left on their feet. It was not the heroes. #BossFight`,
+  ],
+  fled: (who: string, heroes: string) => [`${who} is gone. ${heroes} are still looking at the place where they stood. #BossFight`, `No winner tonight. ${who} slipped away from ${heroes}, and somebody is going to lose sleep over it. #BossFight`],
   fixed: () => [
     "The history books have a new line, and it is written in ink. This always happened, and it always will. #TimeStream",
     "For the record, and for every version of it: this is a Fixed Point now. #TimeStream",
@@ -87,7 +98,7 @@ export const newStory = (threadId: string) =>
 export const fightOver = (encounterId: string, how: "won" | "yielded" | "drew") =>
   quietly(
     (async () => {
-      const fight = await db.encounter.findUnique({ where: { id: encounterId }, select: { threadId: true, winnerId: true, round: true, combatants: { orderBy: { challenger: "desc" }, select: { characterId: true, character: { select: { ...named.select, isNpc: true } } } } } });
+      const fight = await db.encounter.findUnique({ where: { id: encounterId, kind: "DUEL" }, select: { threadId: true, winnerId: true, round: true, combatants: { orderBy: { challenger: "desc" }, select: { characterId: true, character: { select: { ...named.select, isNpc: true } } } } } });
       // Beating up the hired help is not news.
       if (!fight || fight.combatants.length < 2 || fight.combatants.some((c) => c.character.isNpc)) return;
       const key = `fight:${encounterId}`;
@@ -96,6 +107,20 @@ export const fightOver = (encounterId: string, how: "won" | "yielded" | "drew") 
       const loser = winner === a ? b : a;
       const names = [onRecord(winner.character), onRecord(loser.character)] as const;
       await report({ key, desk: "wgbsofficial", threadId: fight.threadId, text: pick(fight.winnerId === null || how === "drew" ? LINES.drew(...names) : how === "yielded" ? LINES.yielded(...names) : LINES.won(...names, fight.round), key) });
+    })(),
+  );
+
+/** A Nemesis is always news, whoever they were before. */
+export const bossOver = (fightId: string) =>
+  quietly(
+    (async () => {
+      const fight = await db.bossFight.findUnique({ where: { id: fightId }, select: { outcome: true, rounds: true, encounter: { select: { threadId: true } }, nemesis: named, roster: { where: { score: { gt: 0 } }, orderBy: { score: "desc" }, select: { character: named } } } });
+      if (!fight?.nemesis || !fight.outcome || fight.outcome === "CANCELLED" || fight.roster.length === 0) return;
+      const key = `boss:${fightId}`;
+      const heroes = new Intl.ListFormat("en-GB", { type: "conjunction" }).format(fight.roster.map((r) => onRecord(r.character)));
+      const who = onRecord(fight.nemesis);
+      const lines = fight.outcome === "HEROES" ? LINES.fell(who, heroes, fight.rounds) : fight.outcome === "NEMESIS" ? LINES.stood(who, heroes, fight.rounds) : LINES.fled(who, heroes);
+      await report({ key, desk: "wgbsofficial", threadId: fight.encounter.threadId, text: pick(lines, key) });
     })(),
   );
 

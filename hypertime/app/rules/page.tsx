@@ -14,6 +14,8 @@ import { GRACE_DAYS, tierInfo, WELCOME_COINS } from "@/lib/boosters/perks";
 import { readSwitches } from "@/lib/boosters/state";
 import { DRAFT_DAYS } from "@/lib/draft-sync";
 import { FONTS, PAID_FONTS } from "@/lib/fonts";
+import { BOSS, TIERS } from "@/lib/nemesis/file";
+import { PAY } from "@/lib/nemesis/pay";
 import { NPC } from "@/lib/npcs/limits";
 import { GROUP, LIMITS } from "@/lib/phone/words";
 import { RULES } from "@/lib/rules";
@@ -39,6 +41,7 @@ const CONTENTS = [
   ["abilities", "Abilities"],
   ["powers", "Damage types and weaknesses"],
   ["fights", "Fights"],
+  ["boss-fights", "Boss fights"],
   ["posting", "Posting"],
   ["timeline", "The Time Stream"],
   ["phone", "The phone"],
@@ -325,8 +328,52 @@ export default async function RulesPage() {
             <p>There are no dice. Every turn’s working is printed in the thread for both sides to check. A fight that is still going after {RULES.maxRounds} rounds goes to whoever has more of their HP left.</p>
           </Section>
 
+          <Section id="boss-fights" title="Boss fights">
+            <p>
+              In a boss fight, two to five characters stand against one enemy, and another player plays that enemy. Everybody can have one <strong>Nemesis</strong>: a character you play, or one of your NPCs. Choose yours on the{" "}
+              <Link className="inline-link" href="/nemesis">
+                Nemesis page
+              </Link>
+              .
+            </p>
+            <p>
+              <strong>The threat file.</strong> Before the first fight you write down how they fight and how they can be stopped. A moderator reads it. It never makes anybody stronger: a Nemesis fights with their own sheet, and only their HP grows with the number of heroes. An Elite faces up to {TIERS.ELITE.heroes} heroes, a Boss up to {TIERS.BOSS.heroes}.
+            </p>
+            <p>
+              <strong>Joining.</strong> A boss fight is a thread. Read what you are up against, choose one character, and you are in. NPCs cannot join, and neither can the player of the Nemesis. The fight begins when they say so, with at least {BOSS.heroesMin} heroes. You can also just watch, and be told how it goes.
+            </p>
+            <div className="rounded-md bg-card p-5 text-base">
+              <p className="text-xl font-bold">How a round goes</p>
+              <ol className="mt-3 list-decimal space-y-2 pl-5">
+                <li>
+                  <strong>The heroes move</strong>, in whatever order they like. Besides everything from an ordinary fight, you can cover somebody, help somebody up, work on an objective, or answer a riddle.
+                </li>
+                <li>
+                  <strong>The Nemesis may answer</strong> after each of you, with a legendary attack. Those cost points, and there are only a few each round.
+                </li>
+                <li>
+                  <strong>The Nemesis takes a turn.</strong> Their biggest attack hits everybody, but it is announced a turn ahead. Do {BOSS.breaks * 100}% of their HP in damage before then and it never lands. A hit on a weak point counts twice.
+                </li>
+              </ol>
+              <p className="mt-3 text-muted-foreground">Each side has a set time for its turn, often a day. Whoever misses it only guards, so nobody is stuck waiting. If a side misses it twice in a row, the fight ends.</p>
+            </div>
+            <p>
+              <strong>Winning.</strong> Taking the last of their HP always works, and every Nemesis has one or two other ways to be stopped: taking their plan apart, holding out, breaking a weak point, or solving their riddle. The Nemesis wins when nobody is left standing, or after {BOSS.lastRound} rounds. They can also slip away, and then nobody wins.
+            </p>
+            <p>
+              <strong>Phases and arenas.</strong> A Nemesis can change as the fight goes on, and hit harder once it passes their breaking point. The place matters as well, and whatever it does, it does to both sides.
+            </p>
+            <p>
+              <strong>What you take home.</strong> Stopping an Elite is worth about {PAY.ELITE.hero} coins for each hero, and a Boss about {PAY.BOSS.hero}. Half is shared by how often you moved, the other half by what your moves did, and whoever did the most gets extra. A Nemesis who wins earns up to {PAY.BOSS.nemesis}. A fight of fewer than {PAY.fullFrom} rounds pays less, and the same two players are paid for the same match-up once in {PAY.days} days. There are trophies for your profile, each with a card frame, and a finished fight becomes part of the{" "}
+              <Link className="inline-link" href="/timeline">
+                Time Stream
+              </Link>
+              . Nobody loses anything on their sheet, and your record of wins and losses stays as it was.
+            </p>
+          </Section>
+
           <Section id="posting" title="Posting">
-            <p>What you write goes up straight away, in threads and in fights, and so does every edit. Only three things wait for a moderator: a character’s sheet, an immunity, and an event for the Time Stream.</p>
+            <p>What you write goes up straight away, in threads and in fights, and so does every edit. Only four things wait for a moderator: a character’s sheet, an immunity, a threat file, and an event for the Time Stream.</p>
             <p>
               The buttons above the writing box add bold, italics, colour, size, fonts and pictures, and put words on the left, in the middle or on the right. You can save the colours you use most, one for each character’s speech for example. Colours are adjusted slightly so they can be read on every background. There are {FONTS.length - PAID_FONTS.length} fonts to start with and more in the{" "}
               <Link className="inline-link" href="/shop#fonts">

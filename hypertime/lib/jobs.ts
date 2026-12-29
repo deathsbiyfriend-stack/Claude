@@ -14,6 +14,8 @@ export async function lockQuietThreads(now = new Date()) {
       locked: false,
       pinned: false,
       lastPostAt: { lt: new Date(now.getTime() - QUIET_THREAD_DAYS * DAY) },
+      // Heroes may still be on their way.
+      encounters: { none: { kind: "BOSS", status: { in: ["CHALLENGED", "ACTIVE"] } } },
       posts: { none: { isOpening: false, moderationStatus: { not: "DENIED" } } },
       AND: { posts: { some: { isOpening: true, moderationStatus: "APPROVED" } } },
     },

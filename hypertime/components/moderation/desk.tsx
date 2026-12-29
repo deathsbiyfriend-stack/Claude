@@ -20,8 +20,9 @@ import { ImmunityDesk } from "./immunity-desk";
 import { PhoneDesk } from "./phone-desk";
 import { ReviewForm, type ReviewAction } from "./review-form";
 import { SheetReview } from "./sheet-review";
+import { ThreatReview } from "./threat-review";
 
-type Kind = "CHARACTER" | "NPC" | "CODEX" | "TIMELINE_EVENT";
+type Kind = "CHARACTER" | "NPC" | "THREAT_FILE" | "CODEX" | "TIMELINE_EVENT";
 type Item = { key: string; id: string; seen?: Date; title: string; by: string; ownerId: string | null; since: Date; image: string | null; /** The tier of whoever sent it in, which only decides how soon it is read. */ booster?: number; body: ReactNode };
 
 const DONE: Record<ReviewAction, string> = { APPROVE: "Approved", DENY: "Sent back" };
@@ -50,6 +51,18 @@ export function Desk({ queue, phone, log, tab }: { queue: Queue; phone: { queue:
     booster: c.user.boosterTier,
     image: c.portraitUrl,
     body: <SheetReview character={c} strength={{ of: c.strongest, range: c.range, fits: c.fits }} />,
+  }));
+  const threats: Item[] = queue.files.map((f) => ({
+    key: `${f.id}:${+new Date(f.updatedAt)}`,
+    id: f.id,
+    seen: f.updatedAt,
+    title: f.character.name,
+    by: f.owner.username,
+    ownerId: f.owner.id,
+    since: f.submittedAt,
+    booster: f.owner.boosterTier,
+    image: f.character.portraitUrl,
+    body: <ThreatReview row={f} />,
   }));
   const events: Item[] = queue.events.map((e) => ({
     key: `${e.id}:${+new Date(e.updatedAt)}`,
@@ -88,6 +101,7 @@ export function Desk({ queue, phone, log, tab }: { queue: Queue; phone: { queue:
   const tabs = [
     { value: "characters", label: "Characters", count: queue.totals.characters },
     { value: "npcs", label: "NPCs", count: queue.totals.npcs },
+    { value: "nemesis", label: "Nemesis", count: queue.totals.files },
     { value: "timeline", label: "Time Stream", count: queue.totals.events },
     { value: "codex", label: "Codex", count: queue.totals.codex },
     { value: "immunity", label: "Immunity", count: queue.totals.immunities },
@@ -111,6 +125,9 @@ export function Desk({ queue, phone, log, tab }: { queue: Queue; phone: { queue:
       </TabsContent>
       <TabsContent value="npcs">
         <Triage kind="NPC" items={npcs} empty="No NPCs are waiting" />
+      </TabsContent>
+      <TabsContent value="nemesis">
+        <Triage kind="THREAT_FILE" items={threats} empty="No threat files are waiting" />
       </TabsContent>
       <TabsContent value="timeline">
         <Triage kind="TIMELINE_EVENT" items={events} empty="No events are waiting" />
@@ -220,6 +237,11 @@ const VERB: Record<string, string> = {
   NPC_TRANSFER: "moved the NPC",
   NPC_ADOPT: "found a new player for the NPC",
   NPC_HARD_DELETE: "erased the NPC",
+  NEMESIS_DESIGNATE: "chose their Nemesis:",
+  NEMESIS_UNDESIGNATE: "let their Nemesis stand down:",
+  NEMESIS_FILE_CREATE: "wrote a threat file for",
+  NEMESIS_FILE_EDIT: "changed the threat file of",
+  NEMESIS_FILE_DELETE: "deleted the threat file of",
   RESET_LINK: "made a password reset link for",
   SET_STATS: "set the attributes of",
   UNRANK: "took the ranking place of",

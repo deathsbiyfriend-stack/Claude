@@ -18,13 +18,14 @@ import { freeToClaim } from "@/lib/claims";
 import { boardOverview, deskFor, latestNews, latestPosts } from "@/lib/home";
 import { latestPosts as latestOnPulse } from "@/lib/phone/pulse";
 import type { Viewer } from "@/lib/roles";
+import { fightsNow } from "@/lib/nemesis/read";
 import { latestEvents } from "@/lib/timeline/read";
 import { years } from "@/lib/timeline/stream";
 import { getViewer } from "@/lib/viewer";
 
 export default async function HomePage() {
   const viewer = await getViewer();
-  const [boards, announcements, dropped, posts, history, top, pulse] = await Promise.all([
+  const [boards, announcements, dropped, posts, history, top, pulse, bosses] = await Promise.all([
     boardOverview(viewer),
     latestNews(),
     freeToClaim(),
@@ -32,6 +33,7 @@ export default async function HomePage() {
     latestEvents(3),
     listRoster({ ranked: true, take: 5 }),
     viewer ? latestOnPulse(3) : [],
+    fightsNow(viewer, 3),
   ]);
 
   return (
@@ -43,6 +45,28 @@ export default async function HomePage() {
 
         <aside className="space-y-10">
           <OnlineCount />
+          {bosses.length > 0 && (
+            <section data-testid="home-bosses">
+              <h2 className="mb-3 text-2xl">
+                <Link href="/nemesis" className="hover:underline">
+                  Boss fights
+                </Link>
+              </h2>
+              <ul className="space-y-1.5">
+                {bosses.map((f) => (
+                  <li key={f.id}>
+                    <Link href={`/threads/${f.threadId}#fight`} className="flex items-center gap-3 rounded-md border-l-[6px] border-crimson bg-card px-3 py-2.5 hover:bg-accent">
+                      <Portrait src={f.nemesis.portraitUrl} name={f.nemesis.name} className="w-11" sizes="44px" />
+                      <span className="min-w-0 leading-snug">
+                        <span className="block truncate font-bold">{f.nemesis.name}</span>
+                        <span className="block text-sm text-muted-foreground">{f.stage === "LIVE" ? `Round ${f.rounds} against ${f.heroes.length} heroes` : f.heroes.length < f.seats ? `Needs heroes: ${f.heroes.length} of ${f.seats} are in` : "Everybody is in"}</span>
+                      </span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
           {announcements.length > 0 && (
             <section>
               <h2 className="mb-3 text-2xl">Announcements</h2>

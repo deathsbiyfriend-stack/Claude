@@ -1,5 +1,6 @@
 import { ApiError } from "./api";
 import { endFight } from "./combat";
+import { leaveBossFights } from "./nemesis/fights";
 import { db } from "./db";
 import { audit } from "./moderation";
 import { endSessions } from "./realtime";
@@ -28,9 +29,11 @@ export async function banUser(viewer: Viewer, input: { userId: string; days: num
   await audit(viewer.id, { targetType: "USER", targetId: target.id, action: "BAN", comment: `${length}. ${input.reason}` });
   endSessions(target.id);
 
-  const fights = await db.encounter.findMany({ where: { status: { in: ["CHALLENGED", "ACTIVE"] }, combatants: { some: { OR: [{ playedById: target.id }, { character: { userId: target.id } }] } } }, select: { id: true } });
+  const fights = await db.encounter.findMany({ where: { kind: "DUEL", status: { in: ["CHALLENGED", "ACTIVE"] }, combatants: { some: { OR: [{ playedById: target.id }, { character: { userId: target.id } }] } } }, select: { id: true } });
   // One may finish on its own in the meantime, which is fine.
   for (const fight of fights) await endFight(viewer, fight.id).catch((error) => void (error instanceof ApiError || console.error(error)));
+  // A boss fight goes on without a hero, and not without its Nemesis. They stay a Nemesis: a ban can be over tomorrow.
+  await leaveBossFights((await db.character.findMany({ where: { userId: target.id }, select: { id: true } })).map((c) => c.id), { stays: true });
 }
 
 export async function liftBan(viewer: Viewer, userId: string) {

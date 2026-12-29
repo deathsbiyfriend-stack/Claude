@@ -3,6 +3,7 @@ import Form from "next/form";
 import { notFound } from "next/navigation";
 import { ADMIN_TABS, AdminNav } from "@/components/admin/admin-nav";
 import { Announcements, Players, RankTable, StockList } from "@/components/admin/admin-panels";
+import { ArenaDesk } from "@/components/admin/arena-desk";
 import { BoosterPanel } from "@/components/admin/booster-panel";
 import { DiscordPanel } from "@/components/admin/discord-panel";
 import { EmailPanel } from "@/components/admin/email-panel";
@@ -20,6 +21,7 @@ import { TROPHIES } from "@/lib/cards/catalog";
 import { db } from "@/lib/db";
 import { getRanks } from "@/lib/economy";
 import { emailEnabled } from "@/lib/email";
+import { arenaDesk } from "@/lib/nemesis/arenas";
 import { npcOffice } from "@/lib/npcs/office";
 import { phoneOffice } from "@/lib/phone/admin";
 import { risesWithRank } from "@/lib/pricing";
@@ -53,6 +55,7 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
       {tab === "boosters" && <BoosterPanel desk={await boosterDesk()} />}
       {tab === "phone" && <PhonePanel office={await phoneOffice()} />}
       {tab === "npcs" && <NpcsTab q={q} />}
+      {tab === "arenas" && <ArenaDesk arenas={await arenaDesk()} />}
       {tab === "announcements" && <Announcements items={await db.announcement.findMany({ orderBy: [{ pinned: "desc" }, { publishedAt: "desc" }], select: { id: true, title: true, content: true, pinned: true, publishedAt: true } })} />}
       {tab === "ranks" && <RankTable ranks={await getRanks()} />}
       {tab === "shop" && (

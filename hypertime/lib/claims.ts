@@ -3,6 +3,8 @@ import { removeImage } from "./uploads";
 import { ApiError } from "./api";
 import { returnToken } from "./characters";
 import { endFight } from "./combat";
+import { busyWith } from "./fighters";
+import { leaveBossFights } from "./nemesis/fights";
 import { lockPlayer } from "./boosters/purse";
 import { db, type Tx } from "./db";
 import { coinsChanged } from "./economy";
@@ -13,8 +15,6 @@ import { notify, queueChanged } from "./notify";
 import { settlePhone } from "./phone/accounts";
 import { phoneFiles } from "./phone/images";
 import type { Viewer } from "./roles";
-
-const OPEN = { in: ["ACTIVE" as const, "CHALLENGED" as const] };
 
 /**
  * Ends a claim, and says so on the announcements page. The update only matches a character who is still
@@ -45,10 +45,10 @@ async function endClaim(tx: Tx, character: { id: string; claimedAs: string | nul
 export async function dropCharacter(viewer: Viewer, id: string) {
   const character = await db.character.findUnique({
     where: { id },
-    include: { user: { select: { username: true } }, _count: { select: { posts: true, combatants: true } }, combatants: { where: { encounter: { status: OPEN } }, take: 1 } },
+    include: { user: { select: { username: true } }, _count: { select: { posts: true, combatants: true } }, combatants: { where: busyWith(id), take: 1 } },
   });
   if (!character || character.userId !== viewer.id || character.droppedAt || character.isNpc) throw new ApiError(404, "That character does not exist.");
-  if (character.combatants.length > 0) throw new ApiError(409, `${character.name} is in a fight. Finish it or yield first.`);
+  if (character.combatants.length > 0) throw new ApiError(409, `${character.name} is in a fight. Finish it, yield, or leave it first.`);
 
   const unused = !character.claimedAs && character._count.posts === 0 && character._count.combatants === 0;
   const files = unused ? [...(await pictureFiles(id)), ...(await phoneFiles(id))] : [];
@@ -70,6 +70,7 @@ export async function dropCharacter(viewer: Viewer, id: string) {
     return returnWelcome(tx, character);
   });
   if (lost > 0) coinsChanged(viewer.id);
+  if (!unused) await leaveBossFights([id]);
   await settlePhone(id);
   await Promise.all(files.map(removeImage));
   queueChanged();
@@ -80,7 +81,7 @@ export async function dropCharacter(viewer: Viewer, id: string) {
 export async function rejectCharacter(viewer: Viewer, id: string, reason: string) {
   const character = await db.character.findUnique({
     where: { id },
-    include: { user: { select: { username: true, role: true } }, combatants: { where: { encounter: { status: OPEN } }, select: { encounterId: true } } },
+    include: { user: { select: { username: true, role: true } }, combatants: { where: { encounter: { kind: "DUEL", status: { in: ["ACTIVE", "CHALLENGED"] } } }, select: { encounterId: true } } },
   });
   if (!character || character.droppedAt) throw new ApiError(404, "That character no longer exists.");
   if (viewer.role !== "ADMIN" && character.userId === viewer.id) throw new ApiError(403, "Ask another moderator to decide on your own character.");
@@ -96,6 +97,7 @@ export async function rejectCharacter(viewer: Viewer, id: string, reason: string
   });
   await settlePhone(id);
   for (const fight of character.combatants) await endFight(viewer, fight.encounterId).catch((error) => void (error instanceof ApiError || console.error(error)));
+  await leaveBossFights([id]);
   await audit(viewer.id, { targetType: "CHARACTER", targetId: id, action: "REJECT", comment: reason });
   if (character.userId !== viewer.id) await notify(character.userId, { type: "MODERATION", title: `${character.name} was rejected`, body: reason, href: `/characters/${id}` });
   queueChanged();
