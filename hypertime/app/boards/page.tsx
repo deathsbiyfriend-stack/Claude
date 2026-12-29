@@ -18,7 +18,7 @@ export default async function BoardsPage() {
           <div className="flex flex-wrap gap-2">
             {viewer?.role === "ADMIN" && (
               <Button asChild variant="outline">
-                <Link href="/admin?tab=boards">Add or edit boards</Link>
+                <Link href="/admin?tab=boards">Add, edit or move boards</Link>
               </Button>
             )}
             <Button asChild>

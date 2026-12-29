@@ -99,7 +99,7 @@ The forum's name and tagline are in `lib/site.ts`.
 - **The wanted list.** Everyone can name three characters they hope somebody will play, at `/wanted`. When a moderator approves one, whoever asked is told and the name comes off. Names nobody takes on leave after 60 days.
 - **Theme songs** can be a YouTube video or a link to an audio file. A YouTube link is checked when it is saved, because some videos may not play on other sites. YouTube’s rules say its player may never be hidden or covered, so it stays in view while it plays, and nothing is loaded from YouTube until then.
 
-Boards, factions, ranks, shop stock and announcements are edited at `/admin`. A board or faction can only be deleted while nothing is in it.
+Boards, factions, ranks, shop stock and announcements are edited at `/admin`. Boards and their sections can be moved up and down there: `boards.order` always says what the page shows (`lib/boards.ts`). A board or faction can only be deleted while nothing is in it.
 
 Admins can take a character out of the ranking with a button on the character’s page. It is meant for the likes of the Endless. They keep their sheet, stand in a section of their own on the roster, and no longer count towards anybody’s place or their faction’s combined total.
 

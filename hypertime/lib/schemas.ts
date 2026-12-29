@@ -336,6 +336,9 @@ export const boardSchema = z.object({
   inCharacter: z.boolean(),
 });
 
+/** Every board there is, from top to bottom. */
+export const boardOrderSchema = z.object({ slugs: z.array(z.string().max(120)).min(1).max(1000) });
+
 export const factionSchema = z.object({
   name: trimmed(3, 60, "The name"),
   motto: trimmed(3, 140, "The motto"),

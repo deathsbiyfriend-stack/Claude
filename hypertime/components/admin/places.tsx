@@ -2,12 +2,13 @@
 import { Plus } from "lucide-react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import Link from "@/components/link";
-import { bySection } from "@/lib/board-sections";
+import { bySection, moveBoard, moveSection } from "@/lib/board-sections";
 import type { Board } from "@/lib/boards";
-import { api, useRequest } from "@/lib/client";
+import { api, errorMessage, useRequest } from "@/lib/client";
+import { cn } from "@/lib/utils";
 import { Field, FormError } from "../field";
 import { WritingBox } from "../forum/writing-box";
 import { ImageUpload } from "../image-upload";
@@ -15,38 +16,108 @@ import { Button } from "../ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "../ui/dialog";
 import { Input } from "../ui/input";
 import { Switch } from "../ui/switch";
+import { MoveButtons, useGlide, type Way } from "./arrange";
 
 const select = "h-10 w-full rounded-md border border-input bg-field px-3 outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50";
 const NEW = "\n";
 
-export function BoardEditor({ boards }: { boards: (Board & { threads: number })[] }) {
+type Row = Board & { threads: number };
+
+/** The order somebody is making. It shows at once and saves itself, one request at a time, and only the latest. */
+function useOrder(boards: Row[]) {
+  const router = useRouter();
+  const [mine, setMine] = useState<Row[] | null>(null);
+  const [saving, setSaving] = useState(false);
+  const next = useRef<string[] | null>(null);
+  // The page brings the list anew after every save. That one counts, unless there is a newer order still on its way.
+  const [seen, setSeen] = useState(boards);
+  if (seen !== boards) {
+    setSeen(boards);
+    if (!saving) setMine(null);
+  }
+
+  const arrange = async (rows: Row[]) => {
+    setMine(rows);
+    next.current = rows.map((b) => b.slug);
+    if (saving) return;
+    setSaving(true);
+    try {
+      while (next.current) {
+        const slugs = next.current;
+        next.current = null;
+        await api("/api/admin/boards", { method: "PUT", json: { slugs } });
+      }
+      toast.success("Order saved", { id: "board-order" });
+    } catch (e) {
+      next.current = null;
+      setMine(null);
+      toast.error(errorMessage(e), { id: "board-order" });
+    }
+    setSaving(false);
+    router.refresh();
+  };
+  return [mine ?? boards, arrange] as const;
+}
+
+export function BoardEditor({ boards }: { boards: Row[] }) {
   const [editing, setEditing] = useState<string | null>(null);
-  const sections = bySection(boards);
+  const [rows, arrange] = useOrder(boards);
+  const [list, moving] = useGlide<HTMLDivElement>();
+  const [moved, setMoved] = useState<{ id: string; words: string } | null>(null);
+  useEffect(() => {
+    const timer = moved && setTimeout(() => setMoved(null), 1600);
+    return () => void (timer && clearTimeout(timer));
+  }, [moved]);
+  const sections = bySection(rows);
   const names = sections.map((s) => s.section);
+  const move = (id: string, by: Way, name: string, place: number, of: number, inside: string, order: Row[]) => {
+    moving(id, by);
+    setMoved({ id, words: `${name} is now number ${place + by + 1} of ${of}${inside}.` });
+    void arrange(order);
+  };
+  const glow = (id: string) => moved?.id === id && "ring-2 ring-gold";
   return (
-    <div className="max-w-4xl space-y-8">
+    <div ref={list} className="max-w-4xl space-y-8 [overflow-anchor:none]">
       {editing === NEW ? (
         <BoardForm sections={names} onDone={() => setEditing(null)} />
       ) : (
-        <Button variant="gold" onClick={() => setEditing(NEW)}>
-          <Plus /> Add a location
-        </Button>
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
+          <Button variant="gold" onClick={() => setEditing(NEW)}>
+            <Plus /> Add a location
+          </Button>
+          {rows.length > 1 && <p className="min-w-0 flex-1 basis-64 text-muted-foreground">Press the arrows to move a location, or a whole section, up or down. To put a location in another section, press Edit.</p>}
+        </div>
       )}
-      {sections.map(({ section, boards }) => (
-        <section key={section}>
-          <h2 className="mb-3 text-2xl [overflow-wrap:anywhere]">{section}</h2>
+      <p className="sr-only" role="status">
+        {moved?.words}
+      </p>
+      {sections.map(({ section, boards }, place) => (
+        <section key={section} data-glide={`section ${section}`}>
+          <div className={cn("mb-3 flex items-center gap-3 rounded-md transition-shadow duration-300", glow(`section ${section}`))}>
+            {sections.length > 1 && (
+              <MoveButtons
+                id={`section ${section}`}
+                name={`the section ${section}`}
+                first={place === 0}
+                last={place === sections.length - 1}
+                onMove={(by) => move(`section ${section}`, by, section, place, sections.length, "", moveSection(rows, section, by))}
+              />
+            )}
+            <h2 className="min-w-0 text-2xl [overflow-wrap:anywhere]">{section}</h2>
+          </div>
           <ul className="space-y-1.5">
-            {boards.map((b) =>
+            {boards.map((b, i) =>
               editing === b.slug ? (
-                <li key={b.slug}>
+                <li key={b.slug} data-glide={b.slug}>
                   <BoardForm board={b} sections={names} onDone={() => setEditing(null)} />
                 </li>
               ) : (
-                <li key={b.slug} className="flex flex-wrap items-center gap-x-4 gap-y-2 overflow-hidden rounded-md bg-card p-2.5 pr-4">
-                  <span className="relative h-14 w-20 shrink-0 overflow-hidden rounded-sm bg-well">
+                <li key={b.slug} data-glide={b.slug} className={cn("flex flex-wrap items-center gap-x-3 gap-y-2 overflow-hidden rounded-md bg-card p-2.5 pr-4", glow(b.slug))}>
+                  <MoveButtons className="flex-col" id={b.slug} name={b.name} first={i === 0} last={i === boards.length - 1} onMove={(by) => move(b.slug, by, b.name, i, boards.length, ` in ${section}`, moveBoard(rows, b.slug, by))} />
+                  <span className="relative h-14 w-14 shrink-0 overflow-hidden rounded-sm bg-well sm:w-20">
                     <Image src={b.art} alt="" fill sizes="80px" className="object-cover" />
                   </span>
-                  <span className="min-w-0 flex-1 basis-40">
+                  <span className="min-w-0 flex-1 basis-28">
                     <Link href={`/boards/${b.slug}`} className="text-lg leading-tight font-bold hover:underline">
                       {b.name}
                     </Link>
@@ -55,14 +126,16 @@ export function BoardEditor({ boards }: { boards: (Board & { threads: number })[
                       {!b.inCharacter && ", out of character"}
                     </span>
                   </span>
-                  <Button variant="outline" size="sm" onClick={() => setEditing(b.slug)}>
-                    Edit
-                  </Button>
-                  {b.threads === 0 && (
-                    <DeleteDialog name={b.name} path={`/api/admin/boards/${b.slug}`}>
-                      Nobody has posted there yet, so nothing else is lost.
-                    </DeleteDialog>
-                  )}
+                  <span className="ml-auto flex items-center gap-1.5">
+                    {b.threads === 0 && (
+                      <DeleteDialog name={b.name} path={`/api/admin/boards/${b.slug}`}>
+                        Nobody has posted there yet, so nothing else is lost.
+                      </DeleteDialog>
+                    )}
+                    <Button variant="outline" size="sm" onClick={() => setEditing(b.slug)}>
+                      Edit
+                    </Button>
+                  </span>
                 </li>
               ),
             )}

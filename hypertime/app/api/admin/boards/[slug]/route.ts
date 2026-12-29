@@ -1,4 +1,5 @@
 import { ApiError, readBody, route } from "@/lib/api";
+import { saveBoard } from "@/lib/boards";
 import { db } from "@/lib/db";
 import { boardSchema } from "@/lib/schemas";
 import { requireAdmin } from "@/lib/viewer";
@@ -9,7 +10,8 @@ type Ctx = RouteContext<"/api/admin/boards/[slug]">;
 export const PATCH = route<Ctx>(async (req, { params }) => {
   await requireAdmin();
   const { art, ...input } = await readBody(req, boardSchema);
-  await db.board.update({ where: { slug: (await params).slug }, data: { ...input, art: art ?? undefined } });
+  const { slug } = await params;
+  await saveBoard(slug, (tx) => tx.board.update({ where: { slug }, data: { ...input, art: art ?? undefined } }));
 });
 
 export const DELETE = route<Ctx>(async (_req, { params }) => {
