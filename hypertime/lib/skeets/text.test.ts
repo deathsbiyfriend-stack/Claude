@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { plainName } from "./names";
+import { isGamingPing, plainName } from "./names";
 import { attributeNamed, bar, clip, excerpt, firstPicture, plain, statBars, toDiscord, stack } from "./text";
 
 const SITE = "https://forum.example";
@@ -11,6 +11,10 @@ describe("plainName", () => {
     expect(plainName("Justice League Dark")).toBe("justice-league-dark");
     expect(plainName("📥┃ʀᴇᴠɪᴇᴡ-ǫᴜᴇᴜᴇ")).toBe("review-queue");
     expect(plainName("🔥")).toBe("");
+  });
+  it("knows the gaming role however staff wrote it", () => {
+    for (const name of ["Gaming Ping", "🎮 Gaming Pings", "˙⋆✮ 𝐆𝐚𝐦𝐢𝐧𝐠 𝐏𝐢𝐧𝐠 ✮⋆.°", "ɢᴀᴍɪɴɢ ᴘɪɴɢ", "GamingPing", "game-pings"]) expect(isGamingPing(name), name).toBe(true);
+    for (const name of ["Gaming", "Event pings", "Fight pings", "Gaming Moderator", "Ping"]) expect(isGamingPing(name), name).toBe(false);
   });
 });
 

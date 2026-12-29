@@ -3,7 +3,7 @@ import { ApiError } from "../api";
 import { activeBan } from "../ban-rules";
 import { db } from "../db";
 import { at, button, COLOR, embed, hex, row, type Card } from "./cards";
-import { FORUM_ROLES, forumRole, guild, harmless, roleNamed, teamsHere } from "./home";
+import { FORUM_ROLES, forumRole, gamingRole, guild, harmless, roleNamed, teamsHere } from "./home";
 import { plain } from "./text";
 
 /**
@@ -60,10 +60,11 @@ export const MENUS = {
     emoji: "🔔",
     about: "Pick what you want to be called for. Nothing else will ping you.",
     color: COLOR.gold,
-    options: () => [
+    options: (g) => [
       { name: "Event pings", emoji: "🌋", about: "Site-wide stories everyone can join" },
       { name: "Free character pings", emoji: "🎭", about: "When somebody from DC opens up again" },
       { name: "Fight pings", emoji: "⚔️", about: "When two characters start swinging" },
+      { name: "Gaming Ping", emoji: "🎮", about: "When somebody wants to play a game together", open: true, role: gamingRole(g) },
     ],
   },
   requests: {

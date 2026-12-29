@@ -9,3 +9,6 @@ export const plainName = (name: string) =>
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-|-$/g, "");
+
+/** Staff made this role by hand, so it may say "Gaming Ping", "🎮 Gaming Pings" or "GamePing". */
+export const isGamingPing = (name: string) => /^gam(e|es|er|ers|ing)-?pings?$/.test(plainName(name));
