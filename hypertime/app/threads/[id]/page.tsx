@@ -9,6 +9,7 @@ import { CardsProvider } from "@/components/cards/cards-context";
 import { NpcTag } from "@/components/characters/npc-tag";
 import { ChallengeButton } from "@/components/combat/challenge-button";
 import { FightPanel } from "@/components/combat/fight-panel";
+import { ThreadLine } from "@/components/comics/thread-line";
 import { BossPanel } from "@/components/nemesis/boss-panel";
 import { BossStrip } from "@/components/nemesis/boss-strip";
 import { Post } from "@/components/forum/post";
@@ -26,6 +27,7 @@ import { getBoard } from "@/lib/boards";
 import { cardsFor, looksFor } from "@/lib/cards/cards";
 import type { CardLive } from "@/lib/cards/view";
 import { getOpenEncounter } from "@/lib/combat";
+import { comicOfThread } from "@/lib/comics/around";
 import { db } from "@/lib/db";
 import { getBossFight, heroesToCall } from "@/lib/nemesis/read";
 import { firstSpeaker } from "@/lib/npcs/groups";
@@ -50,13 +52,14 @@ export default async function ThreadPage({ params }: PageProps<"/threads/[id]">)
   const mod = isMod(viewer);
   const board = await getBoard(thread.category);
 
-  const [encounter, boss, speakers, items, events, talk] = await Promise.all([
+  const [encounter, boss, speakers, items, events, talk, comic] = await Promise.all([
     getOpenEncounter(thread.id),
     getBossFight(thread.id, viewer),
     viewer ? speakersFor(viewer) : [],
     viewer ? db.inventory.findMany({ where: { userId: viewer.id, item: { type: "CONSUMABLE" } }, include: { item: true } }) : [],
     eventsOfThread(viewer, thread),
     viewer ? talkOf(thread.id) : 0,
+    board?.inCharacter ? comicOfThread(viewer, thread) : { issue: null, offer: false },
   ]);
 
   const flat = thread.posts.flatMap((p) => [p, ...p.replies]);
@@ -78,6 +81,8 @@ export default async function ThreadPage({ params }: PageProps<"/threads/[id]">)
   const leads = new Set([...new Map(thread.posts.filter((p) => p.character).toReversed().map((p) => [p.character!.id, p.id])).values()]);
   const canReply = Boolean(viewer) && (!thread.locked || mod);
   const opening = thread.posts.find((p) => p.isOpening);
+  const wrote = flat.some((p) => p.mine);
+  const placeable = events.length === 0 && board?.inCharacter && viewer && (mod || wrote);
   // eslint-disable-next-line react-hooks/purity -- a server component renders once per request
   const now = Date.now();
 
@@ -129,7 +134,12 @@ export default async function ThreadPage({ params }: PageProps<"/threads/[id]">)
               {opening && opening.status !== "APPROVED" && <StatusTag status={opening.status} />}
             </div>
             {boss && <BossStrip fight={boss} locked={thread.locked} />}
-            {events.length > 0 ? (
+            {comic.issue && (
+              <div className="mt-4">
+                <ThreadLine comic={comic} threadId={thread.id} />
+              </div>
+            )}
+            {events.length > 0 && (
               <ul className="mt-4 flex flex-wrap gap-2" aria-label="On the Time Stream">
                 {events.map((e) => (
                   <li key={e.id} className="min-w-0">
@@ -143,14 +153,16 @@ export default async function ThreadPage({ params }: PageProps<"/threads/[id]">)
                   </li>
                 ))}
               </ul>
-            ) : (
-              board?.inCharacter &&
-              viewer &&
-              (mod || flat.some((p) => p.mine)) && (
-                <Link href={`/timeline?add=1&thread=${thread.id}`} className="inline-link mt-3 inline-flex items-center gap-2 font-semibold">
-                  <History className="size-4.5" aria-hidden /> Place on timeline
-                </Link>
-              )
+            )}
+            {viewer && (placeable || (comic.offer && wrote)) && (
+              <p className="mt-3 flex flex-wrap gap-x-6 gap-y-2">
+                {placeable && (
+                  <Link href={`/timeline?add=1&thread=${thread.id}`} className="inline-link inline-flex items-center gap-2 font-semibold">
+                    <History className="size-4.5" aria-hidden /> Place on timeline
+                  </Link>
+                )}
+                {comic.offer && wrote && <ThreadLine comic={comic} threadId={thread.id} />}
+              </p>
             )}
           </div>
         </div>

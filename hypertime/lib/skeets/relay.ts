@@ -2,6 +2,9 @@ import { randomUUID } from "node:crypto";
 import { DiscordAPIError, EmbedBuilder, GuildScheduledEventStatus, type GuildTextBasedChannel, type MessageCreateOptions } from "discord.js";
 import { activeBan } from "../ban-rules";
 import { listBoards } from "../boards";
+import { comicQueue } from "../comics/desk";
+import { LIVE } from "../comics/kinds";
+import { winners } from "../comics/read";
 import type { CombatLog } from "../combat-engine";
 import { db } from "../db";
 import { registry } from "../immunity";
@@ -14,6 +17,7 @@ import { byPlace, teamLine } from "../teams";
 import { wantedList } from "../wanted";
 import { at, calledBy, characterReview, codexReview, COLOR, cornerField, embed, eventReview, fixedPointCard, immunityReview, immunityWords, link, npcReview, row, threadCard, turnLine, wantedCard, withPicture, type FeedThread } from "./cards";
 import { boardCard, bossesSince, callCard, callClosed, endLine, lastMoves, threatReview } from "./bosses";
+import { comicCard, comicPending, comicSelect, adReview, monthCard, noPrizeReview, pictureReview, runReview } from "./comics";
 import { boosterPlaces, boosterPosts, boosters, lookSoon } from "./boosters";
 import { channelFor, edit, FORUM_ROLES, forumRole, getSettings, guild, harmless, memberOf, ping, PINGS, saveSettings, teamsHere } from "./home";
 import { makeForumRole } from "./menus";
@@ -87,6 +91,54 @@ async function fixedPoints() {
     if (!event) continue;
     const message = await channel.send({ content: voice.fixedPoint(), allowedMentions: SILENT, ...fixedPointCard(event) });
     await remember(`fixed:${id}`, { channelId: channel.id, messageId: message.id });
+  }
+}
+
+/** One message when a comic comes out, and one for each issue after that. The older ones stay, so the channel tells the story of the comic too. */
+async function comics() {
+  const { channel } = channelFor("feed");
+  if (!channel) return;
+  const [out, known] = await Promise.all([
+    db.comicRun.findMany({ where: { deletedAt: null, status: { in: [...LIVE] }, newestAt: { gt: since() } }, orderBy: { newestAt: "asc" }, take: 30, select: { ...comicSelect, canonizedAt: true } }),
+    db.discordPost.findMany({ where: { key: { startsWith: "comic:" }, open: true } }),
+  ]);
+  const posted = new Map(known.map((k) => [k.key, k]));
+  for (const run of out) {
+    const latest = run.issues[0]?.issueNumber;
+    if (latest === undefined) continue;
+    const key = `comic:${run.id}`;
+    const post = posted.get(key);
+    const last = Number((post?.state as State | undefined)?.issue ?? 0);
+    if (post && last >= latest) continue;
+    // One from before Skeets was here has no message, but its next issue is no first appearance either.
+    const first = !post && run.canonizedAt !== null && run.canonizedAt > since();
+    const message = await channel.send({ content: first ? voice.comic() : voice.issue(), allowedMentions: SILENT, ...comicCard(run, first) });
+    await remember(key, { channelId: channel.id, messageId: message.id, open: true, state: { issue: latest } });
+  }
+  // A comic that was taken off the rack takes its last message with it.
+  const ids = known.map((k) => k.key.slice(6));
+  const still = new Set((await db.comicRun.findMany({ where: { id: { in: ids }, deletedAt: null, status: { in: [...LIVE] } }, select: { id: true } })).map((r) => r.id));
+  for (const post of known.filter((k) => !still.has(k.key.slice(6)))) {
+    await unpost(post);
+    await db.discordPost.deleteMany({ where: { key: post.key } });
+  }
+}
+
+/** Who won the month, once, in one message. */
+async function comicMonths() {
+  const { channel } = channelFor("news");
+  if (!channel) return;
+  const fresh = await db.comicWinner.findMany({ where: { createdAt: { gt: since() } }, distinct: ["month"], orderBy: { month: "asc" }, select: { month: true } });
+  if (fresh.length === 0) return;
+  const posted = await rowsFor(fresh.map((f) => `month:${f.month}`));
+  // As a guest sees them: a cover that only adults may see is named here, and not shown.
+  const [covers, letters] = await Promise.all([winners("COVER", null, 12), winners("LETTER", null, 12)]);
+  for (const { month } of fresh) {
+    if (posted.has(`month:${month}`)) continue;
+    const list = [...covers.map((w) => ({ ...w, kind: "COVER" as const })), ...letters.map((w) => ({ ...w, kind: "LETTER" as const }))].filter((w) => w.month === month).map(({ cover, letter, ...w }) => ({ ...w, cover: cover?.src ?? null, words: letter }));
+    if (list.length === 0) continue;
+    const message = await channel.send({ content: voice.month(), allowedMentions: SILENT, ...monthCard(month, list) });
+    await remember(`month:${month}`, { channelId: channel.id, messageId: message.id });
   }
 }
 
@@ -402,7 +454,8 @@ const reviewKey = (type: string, id: string) => `review:${type}:${id}`;
 async function review() {
   const { channel } = channelFor("review");
   if (!channel) return;
-  const queue = await getQueue();
+  // His channel is for staff, so they see here what they see on the desk.
+  const [queue, rack] = await Promise.all([getQueue(), comicQueue(50, { id: "", role: "MODERATOR" })]);
   const waiting = [
     ...(await Promise.all(queue.characters.map(async (c) => ({ key: reviewKey("CHARACTER", c.id), seen: c.updatedAt, card: characterReview(c, await rivalsOf(c)) })))),
     ...queue.npcs.map((c) => ({ key: reviewKey("CHARACTER", c.id), seen: c.updatedAt, card: npcReview(c) })),
@@ -410,6 +463,10 @@ async function review() {
     ...queue.events.map((e) => ({ key: reviewKey("TIMELINE_EVENT", e.id), seen: e.updatedAt, card: eventReview(e) })),
     ...queue.files.map((r) => ({ key: reviewKey("THREAT_FILE", r.id), seen: r.updatedAt, card: threatReview(r) })),
     ...queue.immunities.map((r) => ({ key: reviewKey("IMMUNITY", r.id), seen: r.createdAt, card: immunityReview(r) })),
+    ...rack.runs.map((r) => ({ key: reviewKey("COMIC_RUN", r.id), seen: r.updatedAt, card: runReview(r) })),
+    ...rack.pictures.map((p) => ({ key: reviewKey("COMIC_COVER", p.id), seen: p.updatedAt, card: pictureReview(p) })),
+    ...rack.ads.map((a) => ({ key: reviewKey("COMIC_AD", a.id), seen: a.updatedAt, card: adReview(a) })),
+    ...rack.noPrizes.map((n) => ({ key: reviewKey("NO_PRIZE", n.id), seen: n.createdAt, card: noPrizeReview(n) })),
   ];
   const posted = await rowsFor(waiting.map((w) => w.key));
   for (const { key, seen, card } of waiting) {
@@ -438,6 +495,8 @@ async function review() {
 
 async function stillPending(type: string, id: string) {
   if (type === "IMMUNITY") return (await db.immunity.count({ where: { id, status: { in: ["ASKED", "GRANTED"] } } })) > 0;
+  const comic = await comicPending(type, id);
+  if (comic !== null) return comic;
   const where = { id, moderationStatus: "PENDING" as const };
   return (type === "CHARACTER" ? await db.character.count({ where: { ...where, droppedAt: null } }) : type === "CODEX" ? await db.codexEntry.count({ where }) : type === "TIMELINE_EVENT" ? await db.timelineEvent.count({ where }) : type === "THREAT_FILE" ? await db.threatFile.count({ where: { ...where, character: { droppedAt: null } } }) : 0) > 0;
 }
@@ -456,9 +515,9 @@ async function immunityOutcome(id: string) {
 const FREE = ["POST", "CARD_PICTURE"];
 
 async function closeReview(post: { key: string; channelId: string | null; messageId: string | null; state: Prisma.JsonValue }, type: string, id: string) {
-  const last = type === "IMMUNITY" ? await immunityOutcome(id) : await db.moderationAction.findFirst({ where: { targetType: type, targetId: id, action: { in: ["APPROVE", "DENY", "TIMELINE_EVENT_APPROVE", "TIMELINE_EVENT_DENY"] } }, orderBy: { createdAt: "desc" }, include: { moderator: { select: { username: true } } } });
+  const last = type === "IMMUNITY" ? await immunityOutcome(id) : await db.moderationAction.findFirst({ where: { targetType: type, targetId: id, action: { in: ["APPROVE", "DENY", "TIMELINE_EVENT_APPROVE", "TIMELINE_EVENT_DENY", "NO_PRIZE_AWARD", "NO_PRIZE_DECLINE"] } }, orderBy: { createdAt: "desc" }, include: { moderator: { select: { username: true } } } });
   const [old] = JSON.parse(String((post.state as State).card ?? "[{}]"));
-  const ok = last?.action.endsWith("APPROVE");
+  const ok = last?.action.endsWith("APPROVE") || last?.action === "NO_PRIZE_AWARD";
   const e = new EmbedBuilder()
     .setAuthor(old.author ?? null)
     .setTitle(old.title ?? "Submission")
@@ -502,6 +561,9 @@ const DID: Record<string, string> = {
   DISCORD_CONFIG_SET: "chose the Discord", SWAP_WEAKNESS: "approved new weaknesses for", GRANT_IMMUNITY: "gave a first yes to an immunity for", CONFIRM_IMMUNITY: "confirmed an immunity for", DENY_IMMUNITY: "turned down an immunity for", END_IMMUNITY: "ended the immunity of", BOOSTER_ADJUST: "changed the booster perks of", EDIT: "edited",
   NPC_DELETE: "deleted the NPC", NPC_TRANSFER: "moved the NPC", NPC_ADOPT: "found a new player for the NPC", NPC_HARD_DELETE: "erased the NPC",
   NEMESIS_DESIGNATE: "chose their Nemesis:", NEMESIS_UNDESIGNATE: "let their Nemesis stand down:", NEMESIS_FILE_CREATE: "wrote a threat file for", NEMESIS_FILE_EDIT: "changed the threat file of", NEMESIS_FILE_DELETE: "deleted the threat file of",
+  COMIC_DELETE: "took a comic off the rack:", COMIC_HARD_DELETE: "erased a comic:", COMIC_ISSUE_REMOVE: "took an issue out of", COMIC_LETTER_REMOVE: "removed a letter:", COMIC_LETTER_KEEP: "let a reported letter stay in",
+  COMIC_ORDER_REMOVE: "removed the reading order", COMIC_ORDER_OFFICIAL: "made this reading order official:", COMIC_ORDER_UNOFFICIAL: "made this reading order unofficial:", COMIC_TRADE_REMOVE: "removed the trade paperback",
+  COMIC_PICK: "put on the newsstand:", COMIC_UNPICK: "took off the newsstand:", NO_PRIZE_AWARD: "gave a No-Prize for", NO_PRIZE_DECLINE: "turned down a No-Prize for",
 };
 
 /** What came of a report from the phone, whatever it was about. */
@@ -536,7 +598,7 @@ export async function logFault(where: string, error: unknown) {
 
 // ---- Players: direct messages and roles
 
-const MAIN = ["MODERATION", "COMBAT", "THREAD", "WANTED", "BOOSTER", "PHONE"];
+const MAIN = ["MODERATION", "COMBAT", "THREAD", "WANTED", "BOOSTER", "PHONE", "COMIC"];
 
 async function messages() {
   const links = await db.discordLink.findMany({ where: { alerts: { not: "OFF" }, user: { bans: { none: activeBan() } } }, include: { user: { select: { sessionVersion: true } } } });
@@ -551,7 +613,7 @@ async function messages() {
     const card: MessageCreateOptions = {
       content: (voice.dm[n.type] ?? voice.dm.QUEUE)(),
       embeds: [embed(plain(n.title), n.type === "COMBAT" ? COLOR.red : COLOR.gold).setDescription(n.body ? clip(plain(n.body), 3000) : null)],
-      components: n.href ? [row(link(n.href, n.type === "PHONE" ? "Open your phone" : "Open the forum"))] : [],
+      components: n.href ? [row(link(n.href, n.type === "PHONE" ? "Open your phone" : n.type === "COMIC" ? "Take me there" : "Open the forum"))] : [],
     };
     await dm(to.discordId, card);
   }
@@ -637,7 +699,7 @@ async function comingUp() {
 
 async function tidy() {
   await db.discordCode.deleteMany({ where: { expiresAt: { lt: new Date() } } });
-  await db.discordPost.deleteMany({ where: { open: false, updatedAt: { lt: new Date(Date.now() - 60 * DAY) }, OR: ["review:", "quiet:", "event:", "news:", "fixed:", "freed:", "fight:", "boss:", "greet:", "boost:"].map((p) => ({ key: { startsWith: p } })) } });
+  await db.discordPost.deleteMany({ where: { open: false, updatedAt: { lt: new Date(Date.now() - 60 * DAY) }, OR: ["review:", "quiet:", "event:", "news:", "fixed:", "freed:", "fight:", "boss:", "month:", "greet:", "boost:"].map((p) => ({ key: { startsWith: p } })) } });
 }
 
 // ---- Running it all
@@ -663,7 +725,7 @@ export const health = { lastSweep: 0 };
 export async function sweep() {
   if (!guild() || !getSettings().since) return;
   if (!(await holdLease())) return void setTimeout(() => wake(0), 10_000).unref();
-  const jobs = { news, fixedPoints, claims, wanted, immunities, feed, goneThreads, fights, bossFights, review, overdue, log, hellos, boosters, messages, teamRooms, rewordMenus, boosterPlaces, roles, boosterPosts, comingUp } as Record<string, () => Promise<void>>;
+  const jobs = { news, fixedPoints, comicMonths, claims, wanted, immunities, feed, comics, goneThreads, fights, bossFights, review, overdue, log, hellos, boosters, messages, teamRooms, rewordMenus, boosterPlaces, roles, boosterPosts, comingUp } as Record<string, () => Promise<void>>;
   if (Date.now() > hourly) {
     hourly = Date.now() + HOUR;
     Object.assign(jobs, { quietThreads, tidy });

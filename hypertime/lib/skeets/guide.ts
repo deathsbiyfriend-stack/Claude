@@ -3,6 +3,7 @@ import { getRanks, MILESTONE_REPLIES, REWARDS } from "../economy";
 import { coinsForPost, WRITING_PAY } from "../writing-coins";
 import { GRACE_DAYS, tierInfo, WELCOME_COINS } from "../boosters/perks";
 import { readSwitches, topTier } from "../boosters/state";
+import { COMICS } from "../comics/kinds";
 import { DAMAGE } from "../powers";
 import { TIERS } from "../nemesis/file";
 import { PAY } from "../nemesis/pay";
@@ -111,7 +112,7 @@ Characters from before this keep working. To give yours a type and a weakness, e
 - Join a thread from ${room("open-scenes")}. Those are open to everyone.
 - Hoping somebody will play a certain character? \`/wanted add\` puts them on the list, and I message you when they are claimed.
 - Look at people's roles. They show time zones and how often somebody writes.
-- What you post is up straight away. Only character sheets, threat files and events for the Time Stream wait for a moderator.
+- What you post is up straight away. Only character sheets, threat files, first comics and events for the Time Stream wait for a moderator.
 - Your writing is saved as you go, so you can start on your phone and finish on a computer.
 - Every character can have their own look around their posts, with colors, a ring, a picture and fonts. Choose **Design their card** on their page.
 
@@ -130,6 +131,22 @@ Once you agree, start the thread on ${page("/boards", "the website")}. If it goe
 
 It is all story. An event never changes anybody's stats, claims or fights.`,
     links: [["/timeline", "Open the Time Stream"], ["/rules#timeline", "How it works"]],
+  },
+  comics: {
+    label: "Comics",
+    emoji: "📚",
+    words: () => `Any thread you wrote in can become a comic. ${page("/rack", "The comic rack")} is where they all stand.
+
+- **Make one:** open a thread and press **Turn it into a comic**, or start from ${page("/comics/runs/new", "a new comic")}. Each thread is one issue.
+- **The Cover Studio** draws the cover: logos, art, colors, paper, and extra covers in foil.
+- **The Interior Studio** decides how the pages look: grids, balloons, captions, a splash page, a letters page and ads.
+- A moderator reads your first comics. After ${COMICS.trustedPosts} posts you can put them out yourself. New pictures work the same way.
+- **Reading:** follow a comic, and I message you when the next issue is out. Write to its letters page, and the maker can answer in print.
+- **Found a mistake in a story?** Report it. If you are right, you win a **No-Prize**: an envelope with nothing in it, a badge, and ${COMICS.prize} coins.
+- Vote once a month for the best cover and the best letter.
+
+Here, \`/comics new\` shows what just came in, and \`/comics mine\` is your own Long Box. A comic never changes anybody's stats, claims or fights.`,
+    links: [["/rack", "Open the comic rack"], ["/rules#comics", "How it works"]],
   },
   phone: {
     label: "The phone",

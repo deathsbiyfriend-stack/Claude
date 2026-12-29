@@ -75,7 +75,7 @@ The forum's name and tagline are in `lib/site.ts`.
 - **Damage** = (attribute + rank attack bonus + ability power + speed edge) − (guard − opening), and never less than 1. There are no dice.
 - **Guard is a third of Durability.** Subtracting all of Durability plus the rank HP bonus made nearly every hit between equals land for exactly 1. To go back to that version, set `guardDivisor: 1` and `rankHpInGuard: true` in `lib/rules.ts`.
 - **Fights need consent.** One player challenges, the other accepts, and a thread holds one open fight at a time.
-- **Only character sheets, new NPCs, threat files, immunities, Codex drafts and events for the Time Stream wait for a moderator.** Posts, edits, fight writing and card pictures show at once. Moderators can remove a post or send it back afterwards. A post that was sent back is hidden until its author saves a change, and then it is up again without anybody reading it. `postWaiting()` in `lib/forum.ts` lets through whatever was waiting from before that changed.
+- **Only character sheets, new NPCs, threat files, immunities, Codex drafts, events for the Time Stream and comics wait for a moderator.** (The first comic and the first pictures, that is. See [Comics](#comics).) Posts, edits, fight writing and card pictures show at once. Moderators can remove a post or send it back afterwards. A post that was sent back is hidden until its author saves a change, and then it is up again without anybody reading it. `postWaiting()` in `lib/forum.ts` lets through whatever was waiting from before that changed.
 - **Editing a sheet sends it back to the queue.** Moderators see what changed, and cannot review their own. Admins can.
 - **Two canon characters each, four at most.** The other two slots are bought in the shop. Original characters have no limit. Everyone has room for one for free, and it opens up again if that one is dropped. Each other application spends one OC token (`characters.tokenSpent`). The token comes back if the character is deleted before it was ever approved. The limits are in `lib/rules.ts` and the prices are in the shop tab. They apply to staff as well.
 - **A dropped character keeps their posts.** The row stays because other people's threads depend on it. It gives up its slot, its teams and its place on the roster, and `/announcements` says it is free to claim. A moderator rejecting an approved character does the same, except that the player keeps the sheet and can send it in again. The notice uses the name a moderator approved, so nobody can publish an unread edit by dropping it.
@@ -116,7 +116,7 @@ A character has one main team and up to four sub-teams, all optional. The order 
 - **Fixed Points** are set by moderators and changed only by admins. Skeets announces each one in the news channel.
 - **Eras** are renamed at `/admin/timeline/eras`. The last one, Now, is protected in the API as well.
 - **Flashpoints and branches are asleep.** The tables are there, but their buttons are hidden and the API answers 403 until `FEATURE_TIMELINE_BRANCHES=true`.
-- **Run events** are for collected editions, which do not exist yet. `addRunEvent` is what those should call when a run becomes canon.
+- **Run events** come from comics. `addRunEvent` puts one on the Time Stream when a comic becomes canon, after the events of the threads in it.
 - **Hundreds of events stay quick.** `layout.ts` works out where everything goes from set heights, so the page only draws what is near the screen once there are more than 200.
 
 ## The phone
@@ -152,6 +152,20 @@ Every player can have one Nemesis: an enemy they play themselves, against two to
 - **Other ways to win.** Every file has at least one besides HP: stop the plan (objectives), hold out until a round, break a weak point, or solve a riddle. The answer to a riddle never leaves the server.
 - **Rewards** (`rewards.ts`) are paid once, together with the result, the trophies, the event for the Time Stream and the story on Pulse. The same two players earn coins from the same match-up once in 14 days, so nobody can farm it with a friend.
 - **Arenas** are changed at `/admin?tab=arenas`.
+
+## Comics
+
+Any thread can become an issue of a comic, under the name of Skepseis Comics. `/rack` is where they stand. The rules are in `lib/comics`, with every number in `kinds.ts`, and the pages are in `app/comics`, `app/rack` and `components/comics`:
+
+- **The thread stays the story.** An issue (`comic_issues`) points at a thread and copies nothing, so a post that is edited, hidden or deleted changes in the comic as well. A thread is in one comic at a time. `count.ts` keeps the word count and the first appearances up to date, and `around.ts` is what threads, profiles, character pages and the front page show.
+- **Lettering** (`lettering.ts`) reads a post the way a letterer would: "speech", *thoughts*, (whispers), –narration–, !!screams!! and [KRAKOOM!]. Everything else is a caption, and no word of the story is left out. ((Notes to each other)) are not part of it.
+- **Pages** (`compose.ts`) are laid out from set heights, so that the server, the reader and the Interior Studio all get the same ones. On a phone they open panel by panel. The place somebody stopped at is kept as a number from 0 to 1, which still makes sense after the pages have changed.
+- **Covers** are one drawing (`cover-draw.ts`). The browser shows it as an SVG while somebody works on it, and `print.ts` turns the same SVG into a WebP of 1000 by 1500. The letters are outlines made by `scripts/make-letters.py`, so a cover looks the same everywhere. Covers are printed again when the rating, the price, the imprint or the credits change. Raise `EDITION` when the drawing itself changes.
+- **Who may see what** is in `access.ts`. Drafts are for their maker and the people credited. Pictures nobody has checked are for their maker and the moderators, and everybody else sees the plain cover.
+- **Moderators read the first ones.** A comic that is approved takes its cover picture along. Comics, pictures and ads go out without waiting once their maker has twenty approved posts, counted from the last time one was sent back (`User.comicDeniedAt`).
+- **Adults Only** is about heavier themes. Nothing explicit is allowed there either. Whoever has not pressed "I am 18 or older" (`User.adultAt`) sees how many are hidden, and not which.
+- **Cover and Letter of the Month** are counted by `lib/jobs.ts` once the month is over. Winners are kept, so a cover that won cannot be deleted.
+- **A deleted comic can come back for 30 days.** Then the same job clears it. Its threads are never touched.
 
 ## Writing
 
@@ -247,6 +261,6 @@ Imported Codex text comes from the [DC Database](https://dc.fandom.com) under [C
 
 The pictures of Skeets in `public/art` were drawn for this project. The character belongs to DC.
 
-The extra lettering on character cards and the fonts in posts come from [Fontsource](https://fontsource.org) under open licences, which are in each package.
+The extra lettering on character cards, the fonts in posts and the titles on comic covers come from [Fontsource](https://fontsource.org) under open licences, which are in each package.
 
 The four tracks in `public/audio` were generated by `scripts/make-audio.py`.

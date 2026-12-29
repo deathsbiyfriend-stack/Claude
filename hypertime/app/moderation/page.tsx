@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Desk } from "@/components/moderation/desk";
 import { PageHeader } from "@/components/page-header";
+import { comicQueue, comicsWaiting } from "@/lib/comics/desk";
 import { boosterSheets, getModerationLog, getQueue, LATE_HOURS } from "@/lib/moderation-queue";
 import { phoneQueue } from "@/lib/phone/desk";
 import { cn } from "@/lib/utils";
@@ -13,9 +14,9 @@ export default async function ModerationPage({ searchParams }: PageProps<"/moder
   // proxy.ts already turns guests away. This is the check that counts, against the role in the database.
   const viewer = await getViewer();
   if (!viewer || !isMod(viewer)) notFound();
-  const [{ tab }, queue, log, boosters, phone] = await Promise.all([searchParams, getQueue(), getModerationLog(), boosterSheets(), phoneQueue(viewer)]);
+  const [{ tab }, queue, log, boosters, phone, comics, counts] = await Promise.all([searchParams, getQueue(), getModerationLog(), boosterSheets(), phoneQueue(viewer), comicQueue(50, viewer), comicsWaiting()]);
   const onPhone = phone.posts.length + phone.comments.length + phone.statuses.length + phone.reports.length;
-  const waiting = onPhone + queue.totals.characters + queue.totals.npcs + queue.totals.files + queue.totals.events + queue.totals.codex + queue.totals.immunities;
+  const waiting = onPhone + queue.totals.characters + queue.totals.npcs + queue.totals.files + queue.totals.events + queue.totals.codex + queue.totals.immunities + counts.comics + counts.comicArt + counts.noPrizes;
   return (
     <div className="page pb-16">
       <PageHeader title="Moderation">
@@ -26,7 +27,7 @@ export default async function ModerationPage({ searchParams }: PageProps<"/moder
           </span>
         )}
       </PageHeader>
-      <Desk queue={queue} phone={{ queue: phone, count: onPhone }} log={log} tab={typeof tab === "string" ? tab : ""} />
+      <Desk queue={queue} phone={{ queue: phone, count: onPhone }} comics={{ queue: comics, counts }} log={log} tab={typeof tab === "string" ? tab : ""} />
     </div>
   );
 }

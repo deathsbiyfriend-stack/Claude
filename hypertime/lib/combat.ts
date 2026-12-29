@@ -1,6 +1,7 @@
 import { ApiError } from "./api";
 import { pickStats } from "./attributes";
 import { callTime, takeTurn, whoGoesFirst, type CombatAction, type CombatLog } from "./combat-engine";
+import { threadTurned } from "./comics/count";
 import { db } from "./db";
 import { getRanks } from "./economy";
 import { calledBy } from "./cards/view";
@@ -166,6 +167,7 @@ export async function resolve(viewer: Viewer, input: ResolveInput) {
     body: log.damage > 0 ? `${log.damage} damage. ${log.target.name} has ${log.target.hp} of ${log.target.maxHp} HP.` : thread.title,
     href,
   });
+  await threadTurned(thread.id);
   threadChanged(thread.id);
   return { postId: post.id, log, coins };
 }

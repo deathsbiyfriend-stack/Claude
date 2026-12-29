@@ -5,6 +5,7 @@ import { lockPlayer } from "./boosters/purse";
 import { keysOf, PIECES, type Part } from "./cards/catalog";
 import { DEFAULT_POST } from "./cards/post-look";
 import { allowance } from "./characters";
+import { finishOf, plainFinish } from "./comics/finishes";
 import { db, type Tx } from "./db";
 import { coinsChanged, getRanks, saveStats } from "./economy";
 import { fontOf } from "./fonts";
@@ -132,6 +133,7 @@ function loses(p: Row, ranks: Rank[]) {
   if (kind === "BANNER" || kind === "SCENE") return "It comes off your profile.";
   if (kind === "FONT") return "You cannot write in it any more. What you already posted in it stays as it is.";
   if (kind === "PHONE") return "Phones that wear it go back to the plain one.";
+  if (kind === "COMIC") return "Variant covers that wear it go back to plain foil or the plain hologram.";
   return kind === "CARD" ? "It comes off every card that wears it." : "Your characters take it off.";
 }
 
@@ -173,10 +175,12 @@ async function giveUp(tx: Tx, userId: string, p: Row, ranks: Rank[]) {
   if (p.type === "COSMETIC") {
     await tx.inventory.deleteMany({ where: { userId, itemId } });
     await tx.characterCosmetic.deleteMany({ where: { itemId, character: { userId } } });
-    const design = p.item!.design as { part?: Part; key?: string; font?: string; skin?: string };
+    const design = p.item!.design as { part?: Part; key?: string; font?: string; skin?: string; finish?: string };
     if (p.item!.cosmeticType === "CARD" && design.part && design.key) await takeOff(tx, userId, design.part, design.key);
     if (p.item!.cosmeticType === "FONT" && design.font) await putBackFont(tx, userId, design.font);
     if (p.item!.cosmeticType === "PHONE" && design.skin) await tx.phoneAccount.updateMany({ where: { character: { userId }, skinKey: design.skin }, data: { skinKey: null } });
+    const finish = p.item!.cosmeticType === "COMIC" ? finishOf(design.finish) : undefined;
+    if (finish) await tx.comicVariant.updateMany({ where: { run: { ownerId: userId }, finish: finish.key }, data: { finish: plainFinish(finish.for) } });
     return;
   }
   const undo = p.undo as Undo | null;

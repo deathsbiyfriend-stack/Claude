@@ -66,6 +66,7 @@ export async function getQueue() {
 }
 export type Queue = Awaited<ReturnType<typeof getQueue>>;
 
+const GONE: Record<string, true> = { COMIC_HARD_DELETE: true, COMIC_ORDER_REMOVE: true, COMIC_TRADE_REMOVE: true, COMIC_LETTER_REMOVE: true };
 /** The latest actions, each with the name and address of what it was done to. Deleted targets have neither. */
 export async function getModerationLog(take = 60, where?: Prisma.ModerationActionWhereInput) {
   const actions = await db.moderationAction.findMany({ where, orderBy: { createdAt: "desc" }, take, include: { moderator: { select: { username: true } } } });
@@ -92,6 +93,16 @@ export async function getModerationLog(take = 60, where?: Prisma.ModerationActio
     db.phoneReport.findMany({ where: { id: { in: ids("PHONE_REPORT") } }, select: { id: true, kind: true, reported: { select: { username: true } } } }),
     db.phoneAccount.findMany({ where: { id: { in: ids("PHONE_ACCOUNT") } }, select: { id: true, handle: true } }),
   ]);
+  const runName = { select: { id: true, title: true } } as const;
+  const [runs, art, ads, letters, orders, trades, noPrizes] = await Promise.all([
+    db.comicRun.findMany({ where: { id: { in: ids("COMIC_RUN") } }, ...runName }),
+    db.comicPicture.findMany({ where: { id: { in: ids("COMIC_COVER") } }, select: { id: true, owner: { select: { username: true } } } }),
+    db.comicHouseAd.findMany({ where: { id: { in: ids("COMIC_AD") } }, select: { id: true, headline: true, run: runName } }),
+    db.comicLetter.findMany({ where: { id: { in: ids("COMIC_LETTER") } }, select: { id: true, run: runName } }),
+    db.comicReadingOrder.findMany({ where: { id: { in: ids("COMIC_ORDER") } }, ...runName }),
+    db.comicTradePaperback.findMany({ where: { id: { in: ids("COMIC_TRADE") } }, ...runName }),
+    db.comicNoPrize.findMany({ where: { id: { in: ids("NO_PRIZE") } }, select: { id: true, run: runName } }),
+  ]);
   const targets = new Map<string, { title: string; href: string }>([
     ...posted.map((p) => [p.id, { title: `a post by @${p.author.handle}`, href: `/phone/pulse/${p.id}` }] as const),
     ...commented.map((c) => [c.id, { title: `a comment by @${c.author.handle}`, href: `/phone/pulse/${c.postId}` }] as const),
@@ -113,11 +124,20 @@ export async function getModerationLog(take = 60, where?: Prisma.ModerationActio
       const [what, , slug] = d.key.split(":");
       return [d.id, slug ? { title: `${what} for ${slug}`, href: `/factions/${slug}` } : { title: d.key, href: "/admin?tab=discord" }] as const;
     }),
+    ...runs.map((r) => [r.id, { title: r.title, href: `/comics/runs/${r.id}` }] as const),
+    ...art.map((p) => [p.id, { title: `a comic picture of ${p.owner.username}`, href: `/u/${p.owner.username}` }] as const),
+    ...ads.map((x) => [x.id, { title: `the ad “${x.headline}” in ${x.run.title}`, href: `/comics/runs/${x.run.id}` }] as const),
+    ...letters.map((l) => [l.id, { title: l.run.title, href: `/comics/runs/${l.run.id}#letters` }] as const),
+    ...orders.map((o) => [o.id, { title: o.title, href: `/comics/reading-orders/${o.id}` }] as const),
+    ...trades.map((t) => [t.id, { title: t.title, href: `/comics/trades/${t.id}` }] as const),
+    ...noPrizes.map((n) => [n.id, { title: `a mistake in ${n.run.title}`, href: `/comics/runs/${n.run.id}` }] as const),
   ]);
   return actions.map((a) => {
     // Whatever is gone for good leaves its name in the comment.
-    const deleted = a.action === "TIMELINE_EVENT_DELETE" ? { title: a.comment ?? "an event", href: "/timeline" } : a.action === "NPC_HARD_DELETE" ? { title: a.comment ?? "an NPC", href: "/admin?tab=npcs" } : a.action === "PHONE_RESERVE" || a.action === "PHONE_RELEASE" ? { title: a.comment ?? "a handle", href: "/admin?tab=phone" } : null;
-    return { id: a.id, action: a.action, targetType: a.targetType, comment: deleted ? null : a.comment, createdAt: a.createdAt, moderator: a.moderator.username, target: deleted ?? targets.get(a.targetId) ?? null };
+    const deleted = a.action === "TIMELINE_EVENT_DELETE" ? { title: a.comment ?? "an event", href: "/timeline" } : a.action === "NPC_HARD_DELETE" ? { title: a.comment ?? "an NPC", href: "/admin?tab=npcs" } : a.action === "PHONE_RESERVE" || a.action === "PHONE_RELEASE" ? { title: a.comment ?? "a handle", href: "/admin?tab=phone" }  : GONE[a.action] ? { title: a.comment ?? "something from the rack", href: "/rack" } : null;
+    const target = deleted ?? targets.get(a.targetId) ?? null;
+    // Some actions note down the name as well, for when it is gone. It is not said twice.
+    return { id: a.id, action: a.action, targetType: a.targetType, comment: deleted || a.comment === target?.title ? null : a.comment, createdAt: a.createdAt, moderator: a.moderator.username, target };
   });
 }
 export type LogEntry = Awaited<ReturnType<typeof getModerationLog>>[number];

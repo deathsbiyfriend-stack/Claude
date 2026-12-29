@@ -1,5 +1,5 @@
 "use client";
-import { LogOut, Menu, Music2, Plus, Settings, Shield, UserRound, Users, Wrench } from "lucide-react";
+import { Archive, LogOut, Menu, Music2, Plus, Settings, Shield, UserRound, Users, Wrench } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import Link from "@/components/link";
@@ -62,6 +62,11 @@ export function UserMenu({ pending }: { pending: number }) {
         <DropdownMenuItem asChild>
           <Link href="/me/npcs">
             <Users /> Your NPCs
+          </Link>
+        </DropdownMenuItem>
+        <DropdownMenuItem asChild>
+          <Link href="/me/shelf">
+            <Archive /> Your comics
           </Link>
         </DropdownMenuItem>
         <DropdownMenuItem asChild>

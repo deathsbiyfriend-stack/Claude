@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import Link from "@/components/link";
 import { api, errorMessage } from "@/lib/client";
 import { categoryLabel } from "@/lib/codex-labels";
+import type { ComicQueue } from "@/lib/comics/desk";
 import type { LogEntry, Queue } from "@/lib/moderation-queue";
 import type { PhoneQueue } from "@/lib/phone/desk";
 import { cn } from "@/lib/utils";
@@ -15,6 +16,7 @@ import { EmptyState } from "../page-header";
 import { TimeAgo } from "../time-ago";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../ui/tabs";
 import { useViewer } from "../viewer-context";
+import { AdReview, NoPrizeReview, NothingFromTheRack, PictureReview, ReportedLetters, RunReview, USES } from "./comic-review";
 import { EventReview } from "./event-review";
 import { ImmunityDesk } from "./immunity-desk";
 import { PhoneDesk } from "./phone-desk";
@@ -22,12 +24,12 @@ import { ReviewForm, type ReviewAction } from "./review-form";
 import { SheetReview } from "./sheet-review";
 import { ThreatReview } from "./threat-review";
 
-type Kind = "CHARACTER" | "NPC" | "THREAT_FILE" | "CODEX" | "TIMELINE_EVENT";
-type Item = { key: string; id: string; seen?: Date; title: string; by: string; ownerId: string | null; since: Date; image: string | null; /** The tier of whoever sent it in, which only decides how soon it is read. */ booster?: number; body: ReactNode };
+type Kind = "CHARACTER" | "NPC" | "THREAT_FILE" | "CODEX" | "TIMELINE_EVENT" | "COMIC_RUN" | "COMIC_COVER" | "COMIC_AD" | "NO_PRIZE";
+type Item = { key: string; /** Where one list holds two kinds of thing. */ kind?: Kind; id: string; seen?: Date; title: string; by: string; ownerId: string | null; since: Date; image: string | null; /** The tier of whoever sent it in, which only decides how soon it is read. */ booster?: number; body: ReactNode };
 
 const DONE: Record<ReviewAction, string> = { APPROVE: "Approved", DENY: "Sent back" };
 
-export function Desk({ queue, phone, log, tab }: { queue: Queue; phone: { queue: PhoneQueue; count: number }; log: LogEntry[]; tab: string }) {
+export function Desk({ queue, phone, comics, log, tab }: { queue: Queue; phone: { queue: PhoneQueue; count: number }; comics: { queue: ComicQueue; counts: { comics: number; comicArt: number; noPrizes: number } }; log: LogEntry[]; tab: string }) {
   const characters: Item[] = queue.characters.map((c) => ({
     key: `${c.id}:${+new Date(c.updatedAt)}`,
     id: c.id,
@@ -98,6 +100,25 @@ export function Desk({ queue, phone, log, tab }: { queue: Queue; phone: { queue:
     ),
   }));
 
+  const rack = comics.queue;
+  const runs: Item[] = rack.runs.map((r) => ({
+    key: `${r.id}:${+new Date(r.updatedAt)}`,
+    id: r.id,
+    seen: r.updatedAt,
+    title: r.title,
+    by: r.owner.username,
+    ownerId: r.owner.id,
+    since: r.submittedAt ?? r.updatedAt,
+    booster: r.owner.boosterTier,
+    image: r.cover?.src ?? null,
+    body: <RunReview run={r} />,
+  }));
+  const art: Item[] = [
+    ...rack.pictures.map((p): Item => ({ key: `${p.id}:${+new Date(p.updatedAt)}`, kind: "COMIC_COVER", id: p.id, seen: p.updatedAt, title: p.alt || `A picture ${USES[p.use]}`, by: p.owner.username, ownerId: p.owner.id, since: p.createdAt, booster: p.owner.boosterTier, image: p.file, body: <PictureReview picture={p} /> })),
+    ...rack.ads.map((a): Item => ({ key: `${a.id}:${+new Date(a.updatedAt)}`, kind: "COMIC_AD", id: a.id, seen: a.updatedAt, title: a.headline, by: a.run.owner.username, ownerId: a.run.owner.id, since: a.createdAt, booster: a.run.owner.boosterTier, image: a.picture?.file ?? null, body: <AdReview ad={a} /> })),
+  ];
+  const noPrizes: Item[] = rack.noPrizes.map((p) => ({ key: p.id, id: p.id, title: `${p.run.title}${p.issue ? ` #${p.issue.issueNumber}` : ""}`, by: p.reporter.username, ownerId: p.reporter.id, since: p.createdAt, booster: p.reporter.boosterTier, image: null, body: <NoPrizeReview prize={p} /> }));
+
   const tabs = [
     { value: "characters", label: "Characters", count: queue.totals.characters },
     { value: "npcs", label: "NPCs", count: queue.totals.npcs },
@@ -106,6 +127,9 @@ export function Desk({ queue, phone, log, tab }: { queue: Queue; phone: { queue:
     { value: "codex", label: "Codex", count: queue.totals.codex },
     { value: "immunity", label: "Immunity", count: queue.totals.immunities },
     { value: "phone", label: "Phone", count: phone.count },
+    { value: "comics", label: "Comics", count: comics.counts.comics },
+    { value: "comic-art", label: "Comic art", count: comics.counts.comicArt },
+    { value: "no-prizes", label: "No-Prizes", count: comics.counts.noPrizes },
     { value: "log", label: "Log", count: 0 },
   ];
   const start = tabs.some((t) => t.value === tab) ? tab : (tabs.find((t) => t.count > 0)?.value ?? "characters");
@@ -141,6 +165,16 @@ export function Desk({ queue, phone, log, tab }: { queue: Queue; phone: { queue:
       <TabsContent value="phone">
         <PhoneDesk queue={phone.queue} />
       </TabsContent>
+      <TabsContent value="comics">
+        <ReportedLetters letters={rack.letters} />
+        {runs.length > 0 ? <Triage kind="COMIC_RUN" items={runs} empty="" /> : rack.letters.length === 0 && <NothingFromTheRack />}
+      </TabsContent>
+      <TabsContent value="comic-art">
+        <Triage kind="COMIC_COVER" items={art} empty="No pictures or ads are waiting" />
+      </TabsContent>
+      <TabsContent value="no-prizes">
+        <Triage kind="NO_PRIZE" items={noPrizes} empty="No mistakes have been reported" />
+      </TabsContent>
       <TabsContent value="log">
         <Log log={log} />
       </TabsContent>
@@ -163,7 +197,7 @@ function Triage({ kind, items, empty }: { kind: Kind; items: Item[]; empty: stri
     start(async () => {
       remove(item.key);
       try {
-        await api("/api/moderation/action", { json: { targetType: kind === "NPC" ? "CHARACTER" : kind, targetId: item.id, action, comment: comment || undefined, seen: item.seen } });
+        await api("/api/moderation/action", { json: { targetType: kind === "NPC" ? "CHARACTER" : (item.kind ?? kind), targetId: item.id, action, comment: comment || undefined, seen: item.seen } });
         setHandled((keys) => [...keys, item.key]);
         toast.success(`${DONE[action]}: ${item.title}`);
       } catch (e) {
@@ -289,6 +323,19 @@ const VERB: Record<string, string> = {
   PHONE_DESK: "added a news desk:",
   PHONE_DESK_EDIT: "changed the news desk",
   PHONE_DESK_CLOSE: "closed the news desk",
+  COMIC_DELETE: "took a comic off the rack:",
+  COMIC_HARD_DELETE: "erased a comic:",
+  COMIC_ISSUE_REMOVE: "took an issue out of",
+  COMIC_LETTER_REMOVE: "removed a letter:",
+  COMIC_LETTER_KEEP: "let a reported letter stay in",
+  COMIC_ORDER_REMOVE: "removed the reading order",
+  COMIC_ORDER_OFFICIAL: "made this reading order official:",
+  COMIC_ORDER_UNOFFICIAL: "made this reading order unofficial:",
+  COMIC_TRADE_REMOVE: "removed the trade paperback",
+  COMIC_PICK: "put on the newsstand:",
+  COMIC_UNPICK: "took off the newsstand:",
+  NO_PRIZE_AWARD: "gave a No-Prize for",
+  NO_PRIZE_DECLINE: "turned down a No-Prize for",
 };
 
 function Log({ log }: { log: LogEntry[] }) {

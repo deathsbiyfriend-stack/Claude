@@ -133,7 +133,7 @@ export function TimelineEventCard({ event, id, turn, eras, teams, faces, earlier
             {detail ? <Story>{detail.description}</Story> : problem ? <p className="text-lg text-muted-foreground">{problem}</p> : <p className="font-prose text-lg leading-relaxed text-muted-foreground">{event?.excerpt}</p>}
           </div>
 
-          {(people.length > 0 || team || detail?.thread) && (
+          {(people.length > 0 || team || detail?.thread || detail?.comic) && (
             <dl className="mt-6 grid gap-x-8 gap-y-4 border-t pt-5 sm:grid-cols-2">
               {people.length > 0 && (
                 <div className="sm:col-span-2">
@@ -155,6 +155,16 @@ export function TimelineEventCard({ event, id, turn, eras, teams, faces, earlier
                     <Link href={`/factions/${team.slug}`} className="inline-flex items-center gap-2 font-bold hover:underline">
                       <span className="size-3 rounded-[2px]" style={{ background: team.color }} aria-hidden />
                       {team.name}
+                    </Link>
+                  </dd>
+                </div>
+              )}
+              {detail?.comic && (
+                <div>
+                  <dt className="mb-1 text-sm text-muted-foreground">On the comic rack</dt>
+                  <dd>
+                    <Link href={detail.comic.href} className="inline-link font-bold">
+                      {detail.comic.title}
                     </Link>
                   </dd>
                 </div>

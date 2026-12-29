@@ -16,6 +16,7 @@ import { RankInsignia } from "@/components/rank-badge";
 import { BannerButton } from "@/components/shop/banner-button";
 import { BuyButton } from "@/components/shop/buy-button";
 import { CustomBanner } from "@/components/shop/custom-banner";
+import { FinishWindow } from "@/components/shop/finish-window";
 import { FontWindow } from "@/components/shop/font-window";
 import { ResistanceButton } from "@/components/shop/resistance-dialog";
 import { TrainingButton } from "@/components/shop/training-dialog";
@@ -33,6 +34,8 @@ import { db } from "@/lib/db";
 import { getRanks, MILESTONE_REPLIES, onSaleTo, REWARDS } from "@/lib/economy";
 import { WRITING_PAY } from "@/lib/writing-coins";
 import { fontOf, FONTS, PAID_FONTS } from "@/lib/fonts";
+import { coverForShow } from "@/lib/comics/covers";
+import { finishOf } from "@/lib/comics/finishes";
 import { skinOf } from "@/lib/phone/skins";
 import { priceAtRank } from "@/lib/pricing";
 import { readResistances, readWeaknesses } from "@/lib/powers";
@@ -77,6 +80,11 @@ export default async function ShopPage() {
     const skin = i.cosmeticType === "PHONE" ? skinOf((i.design as { skin?: string }).skin) : undefined;
     return skin ? [{ item: i, skin }] : [];
   });
+  const finishes = items.flatMap((i) => {
+    const finish = i.cosmeticType === "COMIC" ? finishOf((i.design as { finish?: string }).finish) : undefined;
+    return finish ? [{ id: i.id, name: i.name, cost: i.cost, finish, owned: mine.has(i.id) }] : [];
+  });
+  const sample = finishes.length > 0 ? await coverForShow(viewer) : null;
   const fonts = items.flatMap((i) => {
     const font = i.cosmeticType === "FONT" ? fontOf((i.design as { font?: string }).font) : undefined;
     return font ? [{ id: i.id, name: i.name, cost: i.cost, font: font.key, owned: mine.has(i.id) }] : [];
@@ -211,7 +219,7 @@ export default async function ShopPage() {
         <p className="mb-5 text-muted-foreground">Press anything to try it on. Once it is yours, any of your characters can wear it.</p>
         <Wardrobe
           coins={viewer?.coins ?? null}
-          items={items.flatMap((i) => (i.cosmeticType && i.cosmeticType !== "BANNER" && i.cosmeticType !== "SCENE" && i.cosmeticType !== "CARD" && i.cosmeticType !== "FONT" && i.cosmeticType !== "PHONE" ? [{ id: i.id, name: i.name, type: i.cosmeticType, cost: i.cost, design: i.design as Record<string, string>, owned: mine.has(i.id) }] : []))}
+          items={items.flatMap((i) => (i.cosmeticType && i.cosmeticType !== "BANNER" && i.cosmeticType !== "SCENE" && i.cosmeticType !== "CARD" && i.cosmeticType !== "FONT" && i.cosmeticType !== "PHONE" && i.cosmeticType !== "COMIC" ? [{ id: i.id, name: i.name, type: i.cosmeticType, cost: i.cost, design: i.design as Record<string, string>, owned: mine.has(i.id) }] : []))}
         />
       </section>
 
@@ -276,6 +284,24 @@ export default async function ShopPage() {
               </li>
             ))}
           </ul>
+          {!viewer && <div className="mt-6">{signIn}</div>}
+        </section>
+      )}
+
+      {finishes.length > 0 && (
+        <section aria-labelledby="comics" className="mt-16 scroll-mt-24">
+          <h2 id="comics" className="text-3xl">
+            Comic covers
+          </h2>
+          <p className="mb-6 max-w-3xl text-muted-foreground">
+            A foil or hologram variant shines when the light moves over it. Silver foil and the rainbow hologram are free, and so is everything else in the Cover Studio. These four are the extras.{" "}
+            {viewer && (
+              <Link href="/me/shelf" className="inline-link">
+                Your comics are in your Long Box
+              </Link>
+            )}
+          </p>
+          <FinishWindow items={finishes} coins={viewer?.coins ?? null} sample={sample ?? { cover: null, title: "Your comic" }} />
           {!viewer && <div className="mt-6">{signIn}</div>}
         </section>
       )}

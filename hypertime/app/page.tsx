@@ -2,6 +2,7 @@ import { ArrowRight, Newspaper, Swords, Wrench } from "lucide-react";
 import Image from "next/image";
 import { Portrait, UserAvatar } from "@/components/avatar";
 import { toLoadout } from "@/components/cosmetics";
+import { HomeCorner } from "@/components/comics/home-corner";
 import { BoardList } from "@/components/forum/board-list";
 import { HeroPanels } from "@/components/hero-panels";
 import Link from "@/components/link";
@@ -15,6 +16,7 @@ import { TimeAgo } from "@/components/time-ago";
 import { Button } from "@/components/ui/button";
 import { listRoster } from "@/lib/characters";
 import { freeToClaim } from "@/lib/claims";
+import { comicsForHome } from "@/lib/comics/around";
 import { boardOverview, deskFor, latestNews, latestPosts } from "@/lib/home";
 import { latestPosts as latestOnPulse } from "@/lib/phone/pulse";
 import type { Viewer } from "@/lib/roles";
@@ -25,7 +27,7 @@ import { getViewer } from "@/lib/viewer";
 
 export default async function HomePage() {
   const viewer = await getViewer();
-  const [boards, announcements, dropped, posts, history, top, pulse, bosses] = await Promise.all([
+  const [boards, announcements, dropped, posts, history, top, pulse, bosses, comics] = await Promise.all([
     boardOverview(viewer),
     latestNews(),
     freeToClaim(),
@@ -34,6 +36,7 @@ export default async function HomePage() {
     listRoster({ ranked: true, take: 5 }),
     viewer ? latestOnPulse(3) : [],
     fightsNow(viewer, 3),
+    comicsForHome(viewer),
   ]);
 
   return (
@@ -67,6 +70,7 @@ export default async function HomePage() {
               </ul>
             </section>
           )}
+          <HomeCorner comics={comics} />
           {announcements.length > 0 && (
             <section>
               <h2 className="mb-3 text-2xl">Announcements</h2>

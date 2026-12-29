@@ -29,6 +29,7 @@ enum CosmeticType {
   CARD
   FONT
   PHONE
+  COMIC
 }
 
 enum ItemType {
@@ -98,6 +99,10 @@ model User {
   pictureDeniedAt  DateTime?
   // The last time a moderator turned down one of their NPCs. Only posts from after it count towards being trusted with them.
   npcDeniedAt      DateTime?
+  // The last time a moderator turned down a comic or a picture for one. It works the same way.
+  comicDeniedAt    DateTime?
+  // When they said that they are 18 or older, for comics marked Adults Only.
+  adultAt          DateTime?
   // Goes up when the password changes, which ends every session started before.
   sessionVersion   Int       @default(0)
   emailConfirmedAt DateTime?
@@ -127,29 +132,45 @@ model User {
   notifications      Notification[]
   transactions       CoinTransaction[]
   codexEntries       CodexEntry[]
-  bans               Ban[]              @relation("banned")
-  bansGiven          Ban[]              @relation("bannedBy")
+  bans               Ban[]                  @relation("banned")
+  bansGiven          Ban[]                  @relation("bannedBy")
   tokens             AccountToken[]
   discord            DiscordLink?
   drafts             Draft[]
   wanted             WantedCharacter[]
-  immunitiesGranted  Immunity[]         @relation("immunitiesGranted")
-  immunitiesReviewed Immunity[]         @relation("immunitiesReviewed")
+  immunitiesGranted  Immunity[]             @relation("immunitiesGranted")
+  immunitiesReviewed Immunity[]             @relation("immunitiesReviewed")
   stipends           BoosterStipend[]
   timelineEvents     TimelineEvent[]
   timelineBranches   TimelineBranch[]
-  activePhone        PhoneAccount?      @relation("activePhone", fields: [activePhoneId], references: [id], onDelete: SetNull)
+  activePhone        PhoneAccount?          @relation("activePhone", fields: [activePhoneId], references: [id], onDelete: SetNull)
   pulseWritten       PulsePost[]
-  phoneBlocks        PhoneBlock[]       @relation("blocks")
-  phoneBlockedBy     PhoneBlock[]       @relation("blockedBy")
-  phoneReports       PhoneReport[]      @relation("reported")
-  phoneReportsMade   PhoneReport[]      @relation("reporter")
-  phoneReportsClosed PhoneReport[]      @relation("closedReports")
+  phoneBlocks        PhoneBlock[]           @relation("blocks")
+  phoneBlockedBy     PhoneBlock[]           @relation("blockedBy")
+  phoneReports       PhoneReport[]          @relation("reported")
+  phoneReportsMade   PhoneReport[]          @relation("reporter")
+  phoneReportsClosed PhoneReport[]          @relation("closedReports")
   threatFiles        ThreatFile[]
   bossFights         BossFight[]
   bossSeats          BossSeat[]
   bossWatches        BossWatch[]
   nemesisTrophies    NemesisTrophy[]
+  comicRuns          ComicRun[]
+  comicCredits       ComicCredit[]
+  comicPictures      ComicPicture[]
+  comicCovers        ComicCover[]
+  comicImprints      ComicSubImprint[]
+  comicLetters       ComicLetter[]          @relation("letterWriter")
+  comicReports       ComicLetter[]          @relation("letterReporter")
+  comicOrders        ComicReadingOrder[]
+  comicOrderVotes    ComicOrderVote[]
+  comicProgress      ComicReadingProgress[]
+  comicSubscriptions ComicSubscription[]
+  comicNoPrizes      ComicNoPrize[]         @relation("noPrizeReporter")
+  comicTrades        ComicTradePaperback[]
+  comicVotes         ComicVote[]
+  comicPicks         ComicPick[]
+  comicAwards        ComicAward[]
 
   @@index([activePhoneId])
   @@map("users")
@@ -240,23 +261,24 @@ model Character {
   createdAt        DateTime         @default(now())
   updatedAt        DateTime         @updatedAt
 
-  user        User                @relation(fields: [userId], references: [id], onDelete: Cascade)
-  stats       CharacterStats?
-  abilities   Ability[]
-  cosmetics   CharacterCosmetic[]
-  memberships FactionMember[]
-  posts       Post[]
-  combatants  Combatant[]
-  notices     Announcement[]
-  immunities  Immunity[]
-  looks       CardLook[]
-  pictures    CardPicture[]
-  threadLooks ThreadLook[]
-  phone       PhoneAccount?
-  threatFile  ThreatFile?
-  bossFights  BossFight[]
-  bossSeats   BossSeat[]
-  purchases   Purchase[]
+  user            User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  stats           CharacterStats?
+  abilities       Ability[]
+  cosmetics       CharacterCosmetic[]
+  memberships     FactionMember[]
+  posts           Post[]
+  combatants      Combatant[]
+  notices         Announcement[]
+  immunities      Immunity[]
+  looks           CardLook[]
+  pictures        CardPicture[]
+  threadLooks     ThreadLook[]
+  phone           PhoneAccount?
+  threatFile      ThreatFile?
+  bossFights      BossFight[]
+  bossSeats       BossSeat[]
+  purchases       Purchase[]
+  firstAppearance ComicFirstAppearance?
 
   // Two more, only for NPCs, are in the migration that added them: Prisma cannot write an index with a condition.
   @@index([userId])
@@ -465,6 +487,8 @@ model Thread {
   encounters Encounter[]
   pulse      PulsePost[]
   looks      ThreadLook[]
+  // One thread is one issue of one comic at most. See lib/comics.
+  comicIssue ComicIssue?
 
   @@index([authorId])
   @@index([factionId])
@@ -1271,6 +1295,7 @@ model PulsePost {
   tags             String[]            @default([])
   threadId         String?             @db.Uuid
   timelineEventId  String?             @db.Uuid
+  comicRunId       String?             @db.Uuid
   // What a headline is about, so that nothing is reported twice.
   newsKey          String?             @unique
   moderationStatus ModerationStatus    @default(APPROVED)
@@ -1282,6 +1307,7 @@ model PulsePost {
   writtenBy     User?          @relation(fields: [writtenById], references: [id], onDelete: SetNull)
   thread        Thread?        @relation(fields: [threadId], references: [id], onDelete: SetNull)
   timelineEvent TimelineEvent? @relation(fields: [timelineEventId], references: [id], onDelete: SetNull)
+  comicRun      ComicRun?      @relation(fields: [comicRunId], references: [id], onDelete: SetNull)
   images        PulseImage[]
   comments      PulseComment[]
   likes         PulseLike[]
@@ -1291,6 +1317,7 @@ model PulsePost {
   @@index([moderationStatus, createdAt])
   @@index([threadId])
   @@index([timelineEventId])
+  @@index([comicRunId])
   @@index([writtenById])
   @@index([tags], type: Gin)
   @@map("pulse_posts")
@@ -1588,4 +1615,678 @@ model PhoneReport {
   @@index([reportedUserId])
   @@index([closedById])
   @@map("phone_reports")
+}
+
+// ---- The Comic Rack: threads collected as comics. Nothing in here ever changes a character or a fight. See lib/comics.
+
+enum ComicRunType {
+  SOLO
+  TEAM_BOOK
+  ARC
+  LIMITED_SERIES
+  ONGOING_SERIES
+  ONE_SHOT
+  ANNUAL
+  EVENT
+}
+
+// CANON is a run that was let in. After that its owner says how it is going.
+enum ComicRunStatus {
+  DRAFT
+  SUBMITTED
+  CANON
+  ONGOING
+  COMPLETED
+  HIATUS
+  CANCELLED
+}
+
+enum ComicCodeRating {
+  ALL_AGES
+  TEEN
+  MATURE
+  ADULTS_ONLY
+}
+
+enum ComicVariantType {
+  MAIN
+  ALT
+  SKETCH
+  FOIL
+  HOLO
+  INCENTIVE
+}
+
+enum ComicPageShape {
+  STANDARD
+  WIDESCREEN
+  SQUARE
+  TABLOID
+  VERTICAL_STRIP
+}
+
+enum ComicPanelGrid {
+  CLASSIC_6
+  CLASSIC_9
+  SPLASH
+  TWIN
+  TRIPTYCH
+  ASYMMETRIC_4
+  ASYMMETRIC_5
+  CINEMATIC_2
+  Z_FLOW
+  WEBTOON
+}
+
+enum ComicSplashStyle {
+  FULL_BLEED
+  FRAMED
+  SPLIT
+}
+
+enum ComicPictureUse {
+  COVER
+  SPLASH
+  PIN_UP
+  AD
+  SOAPBOX
+  LOGO
+}
+
+enum ComicLetterStatus {
+  SUBMITTED
+  PUBLISHED
+  DECLINED
+}
+
+enum ComicNoPrizeStatus {
+  SUBMITTED
+  VERIFIED
+  DECLINED
+}
+
+enum ComicVoteKind {
+  COVER
+  LETTER
+}
+
+enum ComicAwardKind {
+  LETTER_OF_THE_MONTH
+  COVER_OF_THE_MONTH
+  NO_PRIZE
+}
+
+model ComicRun {
+  id               String          @id @default(uuid(7)) @db.Uuid
+  title            String
+  subtitle         String?
+  // Runs with the same series name stand together, like volumes of one title.
+  series           String?
+  type             ComicRunType
+  status           ComicRunStatus  @default(DRAFT)
+  ownerId          String          @db.Uuid
+  coverId          String?         @db.Uuid
+  codeRating       ComicCodeRating @default(TEEN)
+  blurb            String          @db.Text
+  // The writers' own notes: BibleData from lib/comics/schemas.ts. Only the owner and the people credited see them.
+  seriesBible      Json?
+  // Genres, and "crossover:<id of a run>".
+  tags             String[]        @default([])
+  // A team's slug.
+  faction          String?
+  wordCount        Int             @default(0)
+  issueCount       Int             @default(0)
+  submittedAt      DateTime?
+  canonizedAt      DateTime?
+  // When the newest issue came out, for putting the rack in order.
+  newestAt         DateTime?
+  startedAt        DateTime?
+  completedAt      DateTime?
+  modComment       String?
+  publisherImprint String          @default("SKEPSEIS COMICS")
+  subImprintId     String?         @db.Uuid
+  // Which preset the inside started from. The look itself is in interior.
+  houseStylePreset String?
+  // Interior and Dress from lib/comics/interior.ts.
+  interior         Json?
+  tradeDress       Json?
+  soapboxTitle     String?
+  soapboxBody      String?         @db.Text
+  soapboxPictureId String?         @db.Uuid
+  soapboxSignature String?
+  // Off the shelves, but its owner can still bring it back for thirty days.
+  deletedAt        DateTime?
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+
+  owner          User                   @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  cover          ComicCover?            @relation("RunCover", fields: [coverId], references: [id], onDelete: SetNull)
+  subImprint     ComicSubImprint?       @relation(fields: [subImprintId], references: [id], onDelete: SetNull)
+  soapboxPicture ComicPicture?          @relation(fields: [soapboxPictureId], references: [id], onDelete: SetNull)
+  credits        ComicCredit[]
+  issues         ComicIssue[]
+  covers         ComicCover[]           @relation("MadeFor")
+  variants       ComicVariant[]
+  letters        ComicLetter[]
+  subscriptions  ComicSubscription[]
+  houseAds       ComicHouseAd[]
+  noPrizes       ComicNoPrize[]
+  progress       ComicReadingProgress[]
+  picks          ComicPick[]
+  pulse          PulsePost[]
+
+  @@index([ownerId])
+  @@index([status, type])
+  @@index([status, newestAt])
+  @@index([coverId])
+  @@index([subImprintId])
+  @@index([soapboxPictureId])
+  @@map("comic_runs")
+}
+
+model ComicCredit {
+  id       String  @id @default(uuid(7)) @db.Uuid
+  runId    String  @db.Uuid
+  // A player here, or a name for somebody who is not.
+  userId   String? @db.Uuid
+  name     String?
+  role     String // see ROLES in lib/comics/kinds.ts
+  position Int     @default(0)
+
+  run  ComicRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+  user User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([runId, userId, role])
+  @@index([userId])
+  @@map("comic_credits")
+}
+
+model ComicIssue {
+  id              String          @id @default(uuid(7)) @db.Uuid
+  runId           String          @db.Uuid
+  threadId        String          @unique @db.Uuid
+  issueNumber     Int
+  title           String?
+  coverId         String?         @db.Uuid
+  nextIssueTeaser String?         @db.Text
+  wordCount       Int             @default(0)
+  panelGrid       ComicPanelGrid?
+  pageShape       ComicPageShape?
+  // Posts that stay in the thread but not in the comic, such as a word between players.
+  leaveOut        String[]        @default([]) @db.Uuid
+  // When readers first saw it in this run.
+  publishedAt     DateTime?
+  createdAt       DateTime        @default(now())
+
+  run              ComicRun                 @relation(fields: [runId], references: [id], onDelete: Cascade)
+  thread           Thread                   @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  cover            ComicCover?              @relation("IssueCover", fields: [coverId], references: [id], onDelete: SetNull)
+  splash           ComicSplash?
+  recap            ComicRecap?
+  pinUps           ComicPinUp[]
+  letters          ComicLetter[]
+  orderEntries     ComicReadingOrderEntry[]
+  tradeEntries     ComicTradeEntry[]
+  firstAppearances ComicFirstAppearance[]
+  noPrizes         ComicNoPrize[]
+
+  @@unique([runId, issueNumber])
+  @@index([coverId])
+  @@map("comic_issues")
+}
+
+// Every picture somebody uploads for a comic. Only its owner and moderators see it until it is let through.
+model ComicPicture {
+  id               String           @id @default(uuid(7)) @db.Uuid
+  ownerId          String           @db.Uuid
+  use              ComicPictureUse
+  file             String
+  width            Int
+  height           Int
+  alt              String           @default("")
+  blur             String
+  moderationStatus ModerationStatus @default(PENDING)
+  modComment       String?
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+
+  owner     User              @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  covers    ComicCover[]
+  splashes  ComicSplash[]
+  pinUps    ComicPinUp[]
+  ads       ComicHouseAd[]
+  imprints  ComicSubImprint[]
+  soapboxes ComicRun[]
+
+  @@index([ownerId, use])
+  @@index([moderationStatus, createdAt])
+  @@map("comic_pictures")
+}
+
+model ComicCover {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  ownerId        String   @db.Uuid
+  // The run whose rating, imprint and price it carries.
+  madeForId      String?  @db.Uuid
+  name           String
+  layout         String
+  // CoverDesign from lib/comics/cover.ts: all ten layers.
+  layersJson     Json
+  accentColor    String
+  secondaryColor String
+  artId          String?  @db.Uuid
+  // The finished cover as one picture, and what it was printed from. A different key means it has to be printed again.
+  print          String?
+  printKey       String?
+  blur           String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  owner    User                  @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  madeFor  ComicRun?             @relation("MadeFor", fields: [madeForId], references: [id], onDelete: SetNull)
+  art      ComicPicture?         @relation(fields: [artId], references: [id], onDelete: SetNull)
+  runs     ComicRun[]            @relation("RunCover")
+  issues   ComicIssue[]          @relation("IssueCover")
+  variants ComicVariant[]
+  trades   ComicTradePaperback[]
+  votes    ComicVote[]
+  wins     ComicWinner[]
+
+  @@index([ownerId])
+  @@index([madeForId])
+  @@index([artId])
+  @@map("comic_covers")
+}
+
+model ComicVariant {
+  id        String           @id @default(uuid(7)) @db.Uuid
+  runId     String           @db.Uuid
+  type      ComicVariantType @default(ALT)
+  label     String?
+  // Which foil or hologram it is printed on: FINISHES in lib/comics/finishes.ts.
+  finish    String?
+  coverId   String           @db.Uuid
+  position  Int              @default(0)
+  createdAt DateTime         @default(now())
+
+  run   ComicRun   @relation(fields: [runId], references: [id], onDelete: Cascade)
+  cover ComicCover @relation(fields: [coverId], references: [id], onDelete: Cascade)
+
+  @@index([runId])
+  @@index([coverId])
+  @@map("comic_variants")
+}
+
+model ComicLetter {
+  id            String            @id @default(uuid(7)) @db.Uuid
+  runId         String            @db.Uuid
+  issueId       String?           @db.Uuid
+  authorId      String            @db.Uuid
+  subject       String?
+  body          String            @db.Text
+  status        ComicLetterStatus @default(SUBMITTED)
+  response      String?           @db.Text
+  respondedById String?           @db.Uuid
+  publishedAt   DateTime?
+  // Somebody asked a moderator to look at it.
+  reportedAt    DateTime?
+  reportedById  String?           @db.Uuid
+  reportNote    String?
+  createdAt     DateTime          @default(now())
+
+  run        ComicRun      @relation(fields: [runId], references: [id], onDelete: Cascade)
+  issue      ComicIssue?   @relation(fields: [issueId], references: [id], onDelete: SetNull)
+  author     User          @relation("letterWriter", fields: [authorId], references: [id], onDelete: Cascade)
+  reportedBy User?         @relation("letterReporter", fields: [reportedById], references: [id], onDelete: SetNull)
+  votes      ComicVote[]
+  wins       ComicWinner[]
+
+  @@index([runId, status])
+  @@index([issueId])
+  @@index([authorId])
+  @@index([reportedById])
+  @@index([status, publishedAt])
+  @@map("comic_letters")
+}
+
+model ComicReadingOrder {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  title       String
+  description String   @db.Text
+  curatorId   String   @db.Uuid
+  isOfficial  Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  curator  User                     @relation(fields: [curatorId], references: [id], onDelete: Cascade)
+  entries  ComicReadingOrderEntry[]
+  votes    ComicOrderVote[]
+  progress ComicReadingProgress[]
+
+  @@index([curatorId])
+  @@map("comic_reading_orders")
+}
+
+model ComicReadingOrderEntry {
+  id       String  @id @default(uuid(7)) @db.Uuid
+  orderId  String  @db.Uuid
+  issueId  String  @db.Uuid
+  position Int
+  note     String?
+
+  order ComicReadingOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  issue ComicIssue        @relation(fields: [issueId], references: [id], onDelete: Cascade)
+
+  @@unique([orderId, issueId])
+  @@index([orderId, position])
+  @@index([issueId])
+  @@map("comic_reading_order_entries")
+}
+
+model ComicOrderVote {
+  orderId   String   @db.Uuid
+  userId    String   @db.Uuid
+  helpful   Boolean
+  createdAt DateTime @default(now())
+
+  order ComicReadingOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  user  User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([orderId, userId])
+  @@index([userId])
+  @@map("comic_order_votes")
+}
+
+// Where somebody stopped reading: in a run, a reading order or a trade paperback. Exactly one of the three is set.
+model ComicReadingProgress {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  userId    String   @db.Uuid
+  runId     String?  @db.Uuid
+  orderId   String?  @db.Uuid
+  tradeId   String?  @db.Uuid
+  issueId   String   @db.Uuid
+  // Counted in text, not pages, because a different layout has different pages. From 0 to 1.
+  place     Float    @default(0)
+  // Issues they reached the end of.
+  read      String[] @default([]) @db.Uuid
+  updatedAt DateTime @updatedAt
+
+  user  User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  run   ComicRun?            @relation(fields: [runId], references: [id], onDelete: Cascade)
+  order ComicReadingOrder?   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  trade ComicTradePaperback? @relation(fields: [tradeId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, runId])
+  @@unique([userId, orderId])
+  @@unique([userId, tradeId])
+  @@index([runId])
+  @@index([orderId])
+  @@index([tradeId])
+  @@map("comic_reading_progress")
+}
+
+model ComicFirstAppearance {
+  id           String   @id @default(uuid(7)) @db.Uuid
+  characterId  String   @unique @db.Uuid
+  issueId      String   @db.Uuid
+  registeredAt DateTime @default(now())
+
+  character Character  @relation(fields: [characterId], references: [id], onDelete: Cascade)
+  issue     ComicIssue @relation(fields: [issueId], references: [id], onDelete: Cascade)
+
+  @@index([issueId])
+  @@map("comic_first_appearances")
+}
+
+model ComicSubscription {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  userId    String   @db.Uuid
+  runId     String   @db.Uuid
+  createdAt DateTime @default(now())
+
+  user User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  run  ComicRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, runId])
+  @@index([runId])
+  @@map("comic_subscriptions")
+}
+
+// A continuity error somebody spotted, and explained away.
+model ComicNoPrize {
+  id          String             @id @default(uuid(7)) @db.Uuid
+  reporterId  String             @db.Uuid
+  runId       String             @db.Uuid
+  issueId     String?            @db.Uuid
+  description String             @db.Text
+  // How it makes sense after all, if they have an idea. That is how the first No-Prizes were won.
+  explanation String?            @db.Text
+  status      ComicNoPrizeStatus @default(SUBMITTED)
+  modComment  String?
+  awardedAt   DateTime?
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+
+  reporter User        @relation("noPrizeReporter", fields: [reporterId], references: [id], onDelete: Cascade)
+  run      ComicRun    @relation(fields: [runId], references: [id], onDelete: Cascade)
+  issue    ComicIssue? @relation(fields: [issueId], references: [id], onDelete: SetNull)
+
+  @@index([reporterId, createdAt])
+  @@index([runId])
+  @@index([issueId])
+  @@index([status, createdAt])
+  @@map("comic_no_prizes")
+}
+
+model ComicSubImprint {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  name      String
+  ownerId   String   @db.Uuid
+  logoId    String?  @db.Uuid
+  createdAt DateTime @default(now())
+
+  owner User          @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  logo  ComicPicture? @relation(fields: [logoId], references: [id], onDelete: SetNull)
+  runs  ComicRun[]
+
+  @@unique([ownerId, name])
+  @@index([logoId])
+  @@map("comic_sub_imprints")
+}
+
+model ComicSplash {
+  id        String           @id @default(uuid(7)) @db.Uuid
+  issueId   String           @unique @db.Uuid
+  pictureId String           @db.Uuid
+  caption   String?          @db.Text
+  style     ComicSplashStyle @default(FULL_BLEED)
+  // Which part of the picture matters, in percent. It stays in view on every page shape.
+  focusX    Int              @default(50)
+  focusY    Int              @default(35)
+
+  issue   ComicIssue   @relation(fields: [issueId], references: [id], onDelete: Cascade)
+  picture ComicPicture @relation(fields: [pictureId], references: [id], onDelete: Cascade)
+
+  @@index([pictureId])
+  @@map("comic_splashes")
+}
+
+model ComicRecap {
+  id           String  @id @default(uuid(7)) @db.Uuid
+  issueId      String  @unique @db.Uuid
+  overrideBody String? @db.Text
+  isDisabled   Boolean @default(false)
+
+  issue ComicIssue @relation(fields: [issueId], references: [id], onDelete: Cascade)
+
+  @@map("comic_recaps")
+}
+
+// Only the ads somebody wrote. The ones for the next issue and for other runs are worked out when a page is put together.
+model ComicHouseAd {
+  id               String           @id @default(uuid(7)) @db.Uuid
+  runId            String           @db.Uuid
+  headline         String
+  body             String?          @db.Text
+  pictureId        String?          @db.Uuid
+  placement        String           @default("END") // MID | END | BACK
+  position         Int              @default(0)
+  moderationStatus ModerationStatus @default(PENDING)
+  modComment       String?
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+
+  run     ComicRun      @relation(fields: [runId], references: [id], onDelete: Cascade)
+  picture ComicPicture? @relation(fields: [pictureId], references: [id], onDelete: SetNull)
+
+  @@index([runId])
+  @@index([pictureId])
+  @@index([moderationStatus, createdAt])
+  @@map("comic_house_ads")
+}
+
+model ComicPinUp {
+  id           String  @id @default(uuid(7)) @db.Uuid
+  issueId      String  @db.Uuid
+  pictureId    String  @db.Uuid
+  caption      String?
+  artistCredit String?
+  pinUpType    String  @default("SOLO") // SOLO | TEAM | VARIANT
+  position     Int     @default(0)
+
+  issue   ComicIssue   @relation(fields: [issueId], references: [id], onDelete: Cascade)
+  picture ComicPicture @relation(fields: [pictureId], references: [id], onDelete: Cascade)
+
+  @@index([issueId])
+  @@index([pictureId])
+  @@map("comic_pin_ups")
+}
+
+model ComicTradePaperback {
+  id           String   @id @default(uuid(7)) @db.Uuid
+  title        String
+  subtitle     String?
+  ownerId      String   @db.Uuid
+  coverId      String?  @db.Uuid
+  spineText    String?
+  backBlurb    String?  @db.Text
+  volumeNumber Int      @default(1)
+  // TradeExtras from lib/comics/schemas.ts.
+  extras       Json?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  owner    User                   @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  cover    ComicCover?            @relation(fields: [coverId], references: [id], onDelete: SetNull)
+  entries  ComicTradeEntry[]
+  progress ComicReadingProgress[]
+
+  @@index([ownerId])
+  @@index([coverId])
+  @@map("comic_trade_paperbacks")
+}
+
+model ComicTradeEntry {
+  id       String @id @default(uuid(7)) @db.Uuid
+  tradeId  String @db.Uuid
+  issueId  String @db.Uuid
+  position Int
+
+  trade ComicTradePaperback @relation(fields: [tradeId], references: [id], onDelete: Cascade)
+  issue ComicIssue          @relation(fields: [issueId], references: [id], onDelete: Cascade)
+
+  @@unique([tradeId, issueId])
+  @@index([tradeId, position])
+  @@index([issueId])
+  @@map("comic_trade_entries")
+}
+
+model ComicInteriorPreset {
+  id     String  @id @default(uuid(7)) @db.Uuid
+  key    String  @unique
+  name   String
+  config Json
+  isFree Boolean @default(true)
+  order  Int     @default(0)
+
+  @@map("comic_interior_presets")
+}
+
+// One vote a month for a cover and one for a letter. Voting again moves it.
+model ComicVote {
+  id        String        @id @default(uuid(7)) @db.Uuid
+  userId    String        @db.Uuid
+  kind      ComicVoteKind
+  month     String // 2027-01
+  coverId   String?       @db.Uuid
+  letterId  String?       @db.Uuid
+  createdAt DateTime      @default(now())
+
+  user   User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  cover  ComicCover?  @relation(fields: [coverId], references: [id], onDelete: Cascade)
+  letter ComicLetter? @relation(fields: [letterId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, kind, month])
+  @@index([kind, month])
+  @@index([coverId])
+  @@index([letterId])
+  @@map("comic_votes")
+}
+
+// The cover and the letter of each month that is over.
+model ComicWinner {
+  id        String        @id @default(uuid(7)) @db.Uuid
+  kind      ComicVoteKind
+  month     String
+  coverId   String?       @db.Uuid
+  letterId  String?       @db.Uuid
+  // What it is called and who made it, as it was that day.
+  title     String
+  username  String
+  runId     String?       @db.Uuid
+  votes     Int
+  createdAt DateTime      @default(now())
+
+  cover  ComicCover?  @relation(fields: [coverId], references: [id], onDelete: SetNull)
+  letter ComicLetter? @relation(fields: [letterId], references: [id], onDelete: SetNull)
+
+  @@unique([kind, month])
+  @@index([coverId])
+  @@index([letterId])
+  @@map("comic_winners")
+}
+
+// What the moderators put on the newsstand: five runs a month at most.
+model ComicPick {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  month      String
+  runId      String   @db.Uuid
+  blurb      String
+  position   Int      @default(0)
+  pickedById String?  @db.Uuid
+  createdAt  DateTime @default(now())
+
+  run      ComicRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+  pickedBy User?    @relation(fields: [pickedById], references: [id], onDelete: SetNull)
+
+  @@unique([month, runId])
+  @@index([runId])
+  @@index([pickedById])
+  @@map("comic_picks")
+}
+
+// A badge on somebody's profile. aboutId is the letter, cover or report it was given for.
+model ComicAward {
+  id        String         @id @default(uuid(7)) @db.Uuid
+  userId    String         @db.Uuid
+  kind      ComicAwardKind
+  aboutId   String         @db.Uuid
+  title     String
+  href      String
+  createdAt DateTime       @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, kind, aboutId])
+  @@map("comic_awards")
 }

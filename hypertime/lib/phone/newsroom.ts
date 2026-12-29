@@ -13,7 +13,7 @@ const HOUR = 60 * 60_000;
 export const HEADLINES_AN_HOUR = 6;
 
 type Desk = "dailyplanet" | "gothamgazette" | "wgbsofficial";
-type Story = { key: string; desk: Desk; text: string; threadId?: string; timelineEventId?: string };
+type Story = { key: string; desk: Desk; text: string; threadId?: string; timelineEventId?: string; comicRunId?: string };
 
 /** The same event always gets the same line, and two in a row rarely do. */
 export function pick(lines: string[], key: string) {
@@ -27,7 +27,7 @@ async function report(story: Story) {
   const desk = await db.phoneAccount.findFirst({ where: { handleNorm: story.desk, characterId: null, closedAt: null }, select: { id: true } });
   if (!desk) return null;
   if ((await db.pulsePost.count({ where: { newsKey: { not: null }, NOT: { newsKey: { startsWith: "welcome:" } }, createdAt: { gt: new Date(Date.now() - HOUR) } } })) >= HEADLINES_AN_HOUR) return null;
-  const { count } = await db.pulsePost.createMany({ data: [{ authorId: desk.id, content: story.text, tags: tagsIn(story.text), newsKey: story.key, threadId: story.threadId, timelineEventId: story.timelineEventId }], skipDuplicates: true });
+  const { count } = await db.pulsePost.createMany({ data: [{ authorId: desk.id, content: story.text, tags: tagsIn(story.text), newsKey: story.key, threadId: story.threadId, timelineEventId: story.timelineEventId, comicRunId: story.comicRunId }], skipDuplicates: true });
   if (count === 0) return null;
   const { id } = await db.pulsePost.findUniqueOrThrow({ where: { newsKey: story.key }, select: { id: true } });
   await published(id);
@@ -79,6 +79,14 @@ export const LINES = {
     "For the record, and for every version of it: this is a Fixed Point now. #TimeStream",
     "Our archive has checked twice. However you tell the story, this is in it. #TimeStream",
   ],
+  comic: (who: string | null) =>
+    who
+      ? [
+          `Somebody has turned it into a comic, and ${who} ${who.includes(" and ") ? "are" : "is"} in it. The first copies are on the rack. #NewComicDay`,
+          `Our arts desk has not looked up in an hour. There is a new comic out, starring ${who}. #NewComicDay`,
+          `At the newsstand this morning: ${who}, in full colour, and nobody who bought it is talking. #NewComicDay`,
+        ]
+      : ["There is a new comic on the rack, and a queue in front of it. #NewComicDay", "Our arts desk has not looked up in an hour. A new comic is out. #NewComicDay"],
   face: (who: string, name: string) => [`A new face in the story: ${name}. Find them on Pulse as ${who}. #NewInTown`, `Remember the name ${name}. You can say hello to ${who} from today. #NewInTown`, `${name} has arrived, and ${who} is online. Our style guide has been updated. #NewInTown`],
 };
 
@@ -125,6 +133,20 @@ export const bossOver = (fightId: string) =>
   );
 
 export const fixedPoint = (eventId: string) => quietly(report({ key: `fixed:${eventId}`, desk: "dailyplanet", timelineEventId: eventId, text: pick(LINES.fixed(), eventId) }));
+
+/** A new comic on the rack. What is only for adults does not go past everybody on the wall. */
+export const newComic = (runId: string) =>
+  quietly(
+    (async () => {
+      const run = await db.comicRun.findUnique({ where: { id: runId }, select: { codeRating: true, type: true, faction: true, issues: { orderBy: { issueNumber: "asc" }, take: 3, select: { thread: { select: { posts: { where: { moderationStatus: "APPROVED", characterId: { not: null } }, distinct: ["characterId"], take: 4, select: { character: named } } } } } } } });
+      if (!run || run.codeRating === "ADULTS_ONLY") return;
+      const cast = [...new Set(run.issues.flatMap((i) => i.thread.posts.flatMap((p) => (p.character ? [onRecord(p.character)] : []))))].slice(0, 3);
+      const key = `comic:${runId}`;
+      const who = cast.length > 0 ? new Intl.ListFormat("en-GB", { type: "conjunction" }).format(cast) : null;
+      const gotham = ["gotham-knights", "birds-of-prey", "red-hood-outlaws", "league-of-assassins"].includes(run.faction ?? "");
+      await report({ key, desk: gotham ? "gothamgazette" : "dailyplanet", comicRunId: runId, text: pick(LINES.comic(who), key) });
+    })(),
+  );
 
 export const newFace = (characterId: string) =>
   quietly(

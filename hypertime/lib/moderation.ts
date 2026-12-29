@@ -1,4 +1,8 @@
 import { ApiError } from "./api";
+import { threadTurned } from "./comics/count";
+import { comicsWaiting, judgeAd, judgePicture } from "./comics/desk";
+import { judgeError } from "./comics/prizes";
+import { publishRun, sendBackRun } from "./comics/runs";
 import { db } from "./db";
 import { award, REWARDS, settlePost } from "./economy";
 import { backUp, hideFromDiscord } from "./forum";
@@ -16,7 +20,7 @@ import { toSheet } from "./sheet-diff";
 import { eventLink, tellCause } from "./timeline/tell";
 import { wantedPlayed } from "./wanted";
 
-type Review = { targetType: "CHARACTER" | "POST" | "CODEX" | "TIMELINE_EVENT" | "THREAT_FILE"; targetId: string; action: "APPROVE" | "DENY" | "RELEASE_COMMENT" | "HIDE_COMMENT"; comment?: string; seen?: Date };
+type Review = { targetType: "CHARACTER" | "POST" | "CODEX" | "TIMELINE_EVENT" | "THREAT_FILE" | "COMIC_RUN" | "COMIC_COVER" | "COMIC_AD" | "NO_PRIZE"; targetId: string; action: "APPROVE" | "DENY" | "RELEASE_COMMENT" | "HIDE_COMMENT"; comment?: string; seen?: Date };
 
 export const audit = (moderatorId: string, r: { targetType: string; targetId: string; action: string; comment?: string | null }) =>
   db.moderationAction.create({ data: { moderatorId, targetType: r.targetType, targetId: r.targetId, action: r.action, comment: r.comment ?? null } });
@@ -33,6 +37,12 @@ export async function review(viewer: Viewer, input: Review) {
   if (input.action === "RELEASE_COMMENT" || input.action === "HIDE_COMMENT") return releaseComment(viewer, input);
   const status = input.action === "APPROVE" ? ("APPROVED" as const) : ("DENIED" as const);
   const comment = input.comment ?? null;
+  if (input.targetType === "NO_PRIZE") {
+    // Whoever reported it hears what the verdict was in words of its own.
+    await judgeError(viewer, input.targetId, status === "APPROVED" ? "VERIFIED" : "DECLINED", comment);
+    await award(viewer.id, REWARDS.moderationAction, "Reviewed a submission", `moderation:no-prize:${input.targetId}`);
+    return { status };
+  }
   let owner: string | null;
   let title: string;
   let href: string;
@@ -81,6 +91,7 @@ export async function review(viewer: Viewer, input: Review) {
     else {
       earned = await settlePost(post.id);
       if (post.isOpening) await hideFromDiscord(db, post.thread.id);
+      await threadTurned(post.thread.id);
       threadChanged(post.thread.id);
     }
   } else if (input.targetType === "TIMELINE_EVENT") {
@@ -106,6 +117,20 @@ export async function review(viewer: Viewer, input: Review) {
     title = `The threat file of ${row.character.alias || row.character.name}`;
     href = status === "DENIED" ? "/nemesis/build" : `/characters/${row.characterId}`;
     if (status === "DENIED") await db.user.update({ where: { id: owner }, data: { npcDeniedAt: new Date() } });
+  } else if (input.targetType === "COMIC_RUN") {
+    const run = await db.comicRun.findUnique({ where: { id: input.targetId }, select: { ownerId: true, title: true } });
+    if (!run) throw new ApiError(404, "That comic no longer exists.");
+    assertNotOwn(viewer, run.ownerId);
+    if (status === "APPROVED") await publishRun(input.targetId, input.seen);
+    else await sendBackRun(input.targetId, comment, input.seen);
+    owner = run.ownerId;
+    title = run.title;
+    href = status === "APPROVED" ? `/comics/runs/${input.targetId}` : `/comics/runs/${input.targetId}/edit`;
+  } else if (input.targetType === "COMIC_COVER" || input.targetType === "COMIC_AD") {
+    const judge = input.targetType === "COMIC_COVER" ? judgePicture : judgeAd;
+    const row = input.targetType === "COMIC_COVER" ? await db.comicPicture.findUnique({ where: { id: input.targetId }, select: { ownerId: true } }) : (await db.comicHouseAd.findUnique({ where: { id: input.targetId }, select: { run: { select: { ownerId: true } } } }))?.run;
+    assertNotOwn(viewer, row?.ownerId ?? null);
+    ({ owner, title, href } = await judge(input.targetId, status, comment, input.seen));
   } else {
     const entry = await db.codexEntry.findUnique({ where: { id: input.targetId } });
     if (!entry) throw new ApiError(404, "That entry no longer exists.");
@@ -156,7 +181,7 @@ export async function setThreadFlags(viewer: Viewer, threadId: string, flags: { 
 }
 
 export async function pendingCounts() {
-  const [characters, npcs, codex, immunities, events, phone, files] = await Promise.all([
+  const [characters, npcs, codex, immunities, events, phone, files, rack] = await Promise.all([
     db.character.count({ where: { moderationStatus: "PENDING", isNpc: false } }),
     db.character.count({ where: { moderationStatus: "PENDING", isNpc: true, droppedAt: null } }),
     db.codexEntry.count({ where: { moderationStatus: "PENDING" } }),
@@ -164,6 +189,7 @@ export async function pendingCounts() {
     db.timelineEvent.count({ where: { moderationStatus: "PENDING" } }),
     phoneWaiting(),
     db.threatFile.count({ where: { moderationStatus: "PENDING", character: { droppedAt: null } } }),
+    comicsWaiting(),
   ]);
-  return { characters, npcs, codex, immunities, events, phone, files, total: characters + npcs + codex + immunities + events + phone + files };
+  return { characters, npcs, codex, immunities, events, phone, files, ...rack, total: characters + npcs + codex + immunities + events + phone + files + rack.comics + rack.comicArt + rack.noPrizes };
 }

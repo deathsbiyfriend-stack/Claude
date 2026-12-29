@@ -17,6 +17,7 @@ import type { StatBlock } from "../lib/attributes";
 import type { DamageType, ExtraKey, Origin, Resistance, Weakness } from "../lib/powers";
 import type { Viewer } from "../lib/roles";
 import type { AbilityType, Attribute, Role } from "../generated/prisma/enums";
+import { demoComics } from "./demo-comics";
 import { demoPhones } from "./demo-phone";
 import { seedCore } from "./seed";
 
@@ -236,7 +237,11 @@ async function main() {
   await dropCharacter(deep, shayera.id);
 
   // A day on their phones.
-  await demoPhones({ bruce: { viewer: narrows, characterId: bruce.id }, clark: { viewer: daily, characterId: clark.id }, diana: { viewer: isle, characterId: diana.id }, arthur: { viewer: deep, characterId: arthur.id }, wally: { viewer: kid, characterId: flash.id }, hal: { viewer: lantern, characterId: hal.id } });
+  const cast = { bruce: { viewer: narrows, characterId: bruce.id }, clark: { viewer: daily, characterId: clark.id }, diana: { viewer: isle, characterId: diana.id }, arthur: { viewer: deep, characterId: arthur.id }, wally: { viewer: kid, characterId: flash.id }, hal: { viewer: lantern, characterId: hal.id } };
+  await demoPhones(cast);
+
+  // And what became of it all, in print.
+  await demoComics(cast, { mod, admin }, { rain, race, watch, embassy });
 
   console.log(`Demo data ready. Sign in as keystone.kid@example.com (player), clocktower@example.com (moderator) or oracle.desk@example.com (admin). Password: ${DEMO_PASSWORD}`);
 }

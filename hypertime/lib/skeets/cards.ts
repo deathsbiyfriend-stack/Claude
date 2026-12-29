@@ -76,7 +76,7 @@ const LONG = 3200;
 const cutShort = (text: string) => (text.length > LONG ? "\n\n**This is cut short.** Read the rest on the website before you decide." : "");
 const waiting = (at: Date) => `<t:${Math.floor(at.getTime() / 1000)}:R>`;
 
-export const reviewButtons = (type: "CHARACTER" | "CODEX" | "IMMUNITY" | "TIMELINE_EVENT" | "THREAT_FILE", id: string, seen: Date, href: string) =>
+export const reviewButtons = (type: "CHARACTER" | "CODEX" | "IMMUNITY" | "TIMELINE_EVENT" | "THREAT_FILE" | "COMIC_RUN" | "COMIC_COVER" | "COMIC_AD" | "NO_PRIZE", id: string, seen: Date, href: string) =>
   row(button(`rv:approve:${type}:${id}:${seen.getTime()}`, "Approve", ButtonStyle.Success), button(`rv:deny:${type}:${id}:${seen.getTime()}`, "Deny", ButtonStyle.Danger), link(href, "Open on the website"));
 
 /** Boosters are read sooner, so their cards say so. */

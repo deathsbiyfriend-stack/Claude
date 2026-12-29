@@ -12,6 +12,7 @@ import { coinsForPost, WRITING_PAY } from "@/lib/writing-coins";
 import { DAMAGE, DAMAGE_KEYS, DRAWBACKS, EXTRA_KEYS, extraOf, WEAKNESS_KINDS, type WeaknessKind } from "@/lib/powers";
 import { GRACE_DAYS, tierInfo, WELCOME_COINS } from "@/lib/boosters/perks";
 import { readSwitches } from "@/lib/boosters/state";
+import { COMICS, RATINGS } from "@/lib/comics/kinds";
 import { DRAFT_DAYS } from "@/lib/draft-sync";
 import { FONTS, PAID_FONTS } from "@/lib/fonts";
 import { BOSS, TIERS } from "@/lib/nemesis/file";
@@ -44,6 +45,7 @@ const CONTENTS = [
   ["boss-fights", "Boss fights"],
   ["posting", "Posting"],
   ["timeline", "The Time Stream"],
+  ["comics", "Comics"],
   ["phone", "The phone"],
   ["coins", "Coins"],
   ["boosting", "Boosting"],
@@ -410,6 +412,47 @@ export default async function RulesPage() {
             <p>It is all story. An event never changes anybody’s attributes, cards, claims or fights.</p>
           </Section>
 
+          <Section id="comics" title="Comics">
+            <p>
+              Any thread you wrote in can become an issue of a comic, and the{" "}
+              <Link className="inline-link" href="/rack">
+                comic rack
+              </Link>{" "}
+              is where all of them stand. The thread stays as it is. Skepseis Comics only prints it.
+            </p>
+            <ul className="list-disc space-y-1.5 pl-6">
+              <li>
+                Press <strong>Turn it into a comic</strong> on a thread, or start with a{" "}
+                <Link className="inline-link" href="/comics/runs/new">
+                  new comic
+                </Link>
+                . An issue holds up to {COMICS.words.toLocaleString("en-US")} words, and one of an annual twice that. A thread can be in one comic at a time.
+              </li>
+              <li>
+                <strong>What you write turns into panels.</strong> “Speech” goes into a balloon, *thoughts* into a cloud, and (whispers) into a balloon with a dotted line. !!SCREAMS!! burst, and [KRAKOOM!] is drawn right across the panel. ((Notes to each other)) stay out of the comic. Everything else becomes a caption, so any post works the way it is. The Interior Studio decides how the pages look.
+              </li>
+              <li>
+                A moderator reads a comic before it is out. Once you have {COMICS.trustedPosts} posts, yours go out straight away, and so do your covers and other pictures. A comic that is sent back takes that trust away until you have written {COMICS.trustedPosts} more.
+              </li>
+              <li>
+                <strong>The Comic Code</strong> says who a comic is for: {Object.values(RATINGS).map((r) => r.name).join(", ")}. The rule stays the same for all of them: nothing explicit, on any page. {RATINGS.ADULTS_ONLY.name} is for the darkest themes, and asks readers whether they are 18 before it opens.
+              </li>
+              <li>
+                <strong>Letters.</strong> Readers can write to a comic, and its maker chooses which letters to print and answers them. If a letter is not decent, report it.
+              </li>
+              <li>
+                <strong>No-Prizes.</strong> Did you find a mistake in a story? Report it on the page of the comic, up to {COMICS.noPrizesPerMonth} times a month. If a moderator agrees, you win an envelope with nothing in it, a badge and {COMICS.prize} coins.
+              </li>
+              <li>
+                Everybody has one vote a month for the best cover, and one for the best letter. The winners get {COMICS.prize} coins and a badge, and the cover is on the front page for a month.
+              </li>
+              <li>A comic you delete can come back for {COMICS.restoreDays} days.</li>
+            </ul>
+            <p>
+              Reading, making and collecting comics is free. The shop has four extra finishes for foil and hologram covers. A comic never changes anybody’s attributes, cards, claims or fights.
+            </p>
+          </Section>
+
           <Section id="phone" title="The phone">
             <p>
               Every approved character carries a phone, and the button at the top of the forum opens yours. It is part of the story: the characters post and write to each other there, not their players. If you play more than one, switch between them at the top of the home screen. Each has their own handle, followers and messages.
@@ -461,7 +504,7 @@ export default async function RulesPage() {
               <Link className="inline-link" href="/shop">
                 shop
               </Link>{" "}
-              on ranks, training, canon slots, OC tokens, resistances, fight supplies, looks, card decorations, fonts, your own banner and animated scenes for your profile.
+              on ranks, training, canon slots, OC tokens, resistances, fight supplies, looks, card decorations, fonts, comic covers, your own banner and animated scenes for your profile.
             </p>
             <p>
               <strong>Returning things.</strong> Your profile lists everything you bought, and most of it can go back. For {REFUNDS.fullDays} days you get all your coins back, up to {REFUNDS.fullTimes} times in {REFUNDS.everyDays} days. After that you get half. What you used up stays used: a health pack from a fight, a token that became a character, or a rank that has been in a fight since.

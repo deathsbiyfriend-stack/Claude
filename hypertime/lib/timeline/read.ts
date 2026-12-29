@@ -1,6 +1,7 @@
 import type { Prisma } from "../../generated/prisma/client";
 import { bareText } from "../bare-text";
 import { listBoards } from "../boards";
+import { comicOfEvent } from "../comics/around";
 import { db } from "../db";
 import { visibleThreads } from "../forum";
 import { mayPlay } from "../npcs/filters";
@@ -117,6 +118,7 @@ export async function getEvent(viewer: Who, id: string) {
   const team = slug ? await db.faction.findUnique({ where: { slug }, select: { slug: true, name: true, color: true } }) : null;
   const seen = (x: { id: string; title: string; moderationStatus: string; authorId: string }) => x.moderationStatus === "APPROVED" || x.authorId === viewer?.id;
   const rights = rightsOver(viewer, e);
+  const comic = await comicOfEvent(viewer, e);
   return {
     id: e.id,
     type: e.type,
@@ -132,6 +134,8 @@ export async function getEvent(viewer: Who, id: string) {
     /** The one chosen for it, for the form. `team` can also come from its first character. */
     faction: e.faction,
     thread,
+    /** The comic it stands for, or that tells the same thread. */
+    comic,
     runId: e.runId,
     causedBy: e.causedBy && seen(e.causedBy) ? { id: e.causedBy.id, title: e.causedBy.title } : null,
     ledTo: e.effects.filter(seen).map(({ id, title }) => ({ id, title })),

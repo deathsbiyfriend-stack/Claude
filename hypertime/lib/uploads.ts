@@ -19,10 +19,13 @@ const SIZES = {
   card: { width: 1200, height: 1200, fit: "inside" },
   phone: { width: 1080, height: 1080, fit: "inside" },
   wallpaper: { width: 720, height: 1280, fit: "cover" },
+  comic: { width: 1300, height: 1950, fit: "inside" },
+  logo: { width: 420, height: 420, fit: "inside" },
+  print: { width: 1000, height: 1500, fit: "cover" },
 } as const;
 export type UploadKind = keyof typeof SIZES;
-/** What anybody may upload by itself. Pictures for cards and phones belong to a character: see lib/cards/pictures.ts and lib/phone/images.ts. */
-export const UPLOAD_KINDS = Object.keys(SIZES).filter((k) => !["card", "phone", "wallpaper"].includes(k)) as [UploadKind, ...UploadKind[]];
+/** What anybody may upload by itself. Pictures for cards, phones and comics have rules of their own: see lib/cards/pictures.ts, lib/phone/images.ts and lib/comics/pictures.ts. */
+export const UPLOAD_KINDS = Object.keys(SIZES).filter((k) => !["card", "phone", "wallpaper", "comic", "logo", "print"].includes(k)) as [UploadKind, ...UploadKind[]];
 
 /** A database that runs out of disk takes the whole forum down with it, so pictures stop well before that. */
 const LIMIT_MB = Number(process.env.PICTURE_LIMIT_MB) || 250;

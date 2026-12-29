@@ -1,5 +1,6 @@
 import { ApiError } from "./api";
 import { getBoard } from "./boards";
+import { beforeThreadGoes, threadTurned } from "./comics/count";
 import { db, type Tx } from "./db";
 import { award, coinsChanged, MILESTONE_REPLIES, REWARDS, settlePost, takeBack } from "./economy";
 import { finishDraft } from "./drafts";
@@ -154,6 +155,7 @@ export async function onPosted(postId: string) {
       await notify(id, { type: "REPLY", title: `${who} replied`, body: thread.title, href });
     }
   }
+  await threadTurned(thread.id);
   threadChanged(thread.id);
   return earned;
 }
@@ -162,6 +164,7 @@ export async function onPosted(postId: string) {
 export async function backUp(post: { id: string; threadId: string }) {
   if (!(await db.coinTransaction.findUnique({ where: { dedupeKey: `post:${post.id}:approved` }, select: { id: true } }))) return onPosted(post.id);
   const earned = await settlePost(post.id);
+  await threadTurned(post.threadId);
   threadChanged(post.threadId);
   return earned;
 }
@@ -276,8 +279,11 @@ export async function deletePost(viewer: Viewer, postId: string, reason: string 
       await tx.coinTransaction.update({ where: { id: bonus.id }, data: { dedupeKey: null } });
       await takeBack(tx, post.authorId, bonus.amount, `"${thread.title}" is ${whole ? "gone" : `below ${MILESTONE_REPLIES} replies again`}`);
     }
-    if (whole) await tx.thread.delete({ where: { id: thread.id } });
-    else {
+    const issue = whole ? await beforeThreadGoes(tx, thread.id) : null;
+    if (whole) {
+      await tx.thread.delete({ where: { id: thread.id } });
+      await issue?.settle();
+    } else {
       await tx.post.delete({ where: { id: post.id } });
       // The newest one is gone, so the thread goes back to where the one before it was.
       const newest = await tx.post.findFirst({ where: { threadId: thread.id, moderationStatus: "APPROVED" }, orderBy: { createdAt: "desc" }, select: { createdAt: true } });
@@ -287,9 +293,11 @@ export async function deletePost(viewer: Viewer, postId: string, reason: string 
     for (const character of gaveUp) welcomes += await returnWelcome(tx, character);
     if (!mine) await tx.moderationAction.create({ data: { moderatorId: viewer.id, targetType: "THREAD", targetId: thread.id, action: whole ? "REMOVE_THREAD" : "REMOVE_POST", comment: `${whole ? `"${thread.title}" by ${post.author.username}` : `By ${post.author.username}`}. ${reason}` } });
     if (whole) await hideFromDiscord(tx, thread.id);
-    return { authorId: post.authorId, mine, whole, thread, coins: coins + (bonus?.amount ?? 0) + welcomes };
+    return { authorId: post.authorId, mine, whole, thread, coins: coins + (bonus?.amount ?? 0) + welcomes, issue };
   });
-  const { authorId, mine, whole, thread, coins } = done;
+  const { authorId, mine, whole, thread, coins, issue } = done;
+  if (!whole) await threadTurned(thread.id);
+  if (issue?.tell && issue.ownerId !== viewer.id) await notify(issue.ownerId, { type: "COMIC", title: `${issue.name} is gone`, body: `The thread "${thread.title}" was deleted, so it left your comic too.`, href: `/comics/runs/${issue.runId}/edit` });
   await finishDraft(viewer.id, `edit:${postId}`);
   if (coins > 0) coinsChanged(authorId);
   if (!mine) await notify(authorId, { type: "MODERATION", title: whole ? `Your thread "${thread.title}" was removed` : `Your post in "${thread.title}" was removed`, body: [reason, coins > 0 && `The ${coins} coins it earned went with it.`].filter(Boolean).join("\n\n"), href: whole ? `/boards/${thread.category}` : `/threads/${thread.id}` });

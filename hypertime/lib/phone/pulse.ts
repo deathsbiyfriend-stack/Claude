@@ -2,6 +2,8 @@ import { z } from "zod";
 import type { Prisma } from "../../generated/prisma/client";
 import type { ModerationStatus, PulsePostVisibility } from "../../generated/prisma/enums";
 import { ApiError } from "../api";
+import { onShelf } from "../comics/access";
+import { isLive } from "../comics/kinds";
 import { db } from "../db";
 import { visibleThreads } from "../forum";
 import { queueChanged } from "../notify";
@@ -30,7 +32,7 @@ export const notBlocked = (userId: string): Prisma.PhoneAccountWhereInput => ({ 
 export const friendOf = (id: string): Prisma.PhoneAccountWhereInput => ({ followers: { some: { followerId: id } }, following: { some: { followingId: id } } });
 
 /** A headline goes when the story behind it does: deleted, sent back, or taken off the Time Stream. */
-const STILL_TRUE = { OR: [{ newsKey: null }, { newsKey: { startsWith: "face:" } }, { newsKey: { startsWith: "welcome:" } }, { thread: { posts: { some: { isOpening: true, moderationStatus: "APPROVED" } } } }, { timelineEvent: { moderationStatus: "APPROVED" } }] } satisfies Prisma.PulsePostWhereInput;
+const STILL_TRUE = { OR: [{ newsKey: null }, { newsKey: { startsWith: "face:" } }, { newsKey: { startsWith: "welcome:" } }, { thread: { posts: { some: { isOpening: true, moderationStatus: "APPROVED" } } } }, { timelineEvent: { moderationStatus: "APPROVED" } }, { comicRun: onShelf(false) }] } satisfies Prisma.PulsePostWhereInput;
 /** Your own, always. Of the others: what is up, and what is for everybody or for a friend like you. */
 export const seenBy = (me: Pick<Me, "id" | "userId">): Prisma.PulsePostWhereInput => ({
   OR: [{ authorId: me.id }, { moderationStatus: "APPROVED", author: notBlocked(me.userId), AND: [STILL_TRUE], OR: [{ visibility: "PUBLIC", author: { isPrivate: false } }, { author: friendOf(me.id) }] }],
@@ -61,6 +63,7 @@ const postInclude = (meId: string) =>
     likes: { where: { accountId: meId }, take: 1 },
     thread: { select: { id: true, title: true, category: true, posts: { where: { isOpening: true }, take: 1, select: { moderationStatus: true } } } },
     timelineEvent: { select: { id: true, title: true, moderationStatus: true, era: { select: { name: true } } } },
+    comicRun: { select: { id: true, title: true, status: true, codeRating: true, deletedAt: true } },
     _count: { select: { likes: true, comments: { where: { moderationStatus: "APPROVED" } } } },
   }) satisfies Prisma.PulsePostInclude;
 type PostRow = Prisma.PulsePostGetPayload<{ include: ReturnType<typeof postInclude> }>;
@@ -71,9 +74,10 @@ function toPoll(poll: NonNullable<PostRow["poll"]>, mine: boolean): PollView {
   const open = closed || vote !== null || mine;
   return { id: poll.id, closesAt: poll.expiresAt.toISOString(), closed, mine: vote, total: poll.options.reduce((n, o) => n + o.voteCount, 0), options: poll.options.map((o) => ({ id: o.id, label: o.label, votes: open ? o.voteCount : null })) };
 }
-function attachedTo({ thread, timelineEvent }: Pick<PostRow, "thread" | "timelineEvent">): Attached | null {
+function attachedTo({ thread, timelineEvent, comicRun }: Pick<PostRow, "thread" | "timelineEvent" | "comicRun">): Attached | null {
   if (thread?.posts[0]?.moderationStatus === "APPROVED") return { kind: "thread", id: thread.id, title: thread.title, about: "A story on the boards", href: `/threads/${thread.id}` };
   if (timelineEvent?.moderationStatus === "APPROVED") return { kind: "event", id: timelineEvent.id, title: timelineEvent.title, about: `The Time Stream, ${timelineEvent.era.name}`, href: `/timeline#event-${timelineEvent.id}` };
+  if (comicRun && !comicRun.deletedAt && isLive(comicRun.status) && comicRun.codeRating !== "ADULTS_ONLY") return { kind: "comic", id: comicRun.id, title: comicRun.title, about: "On the comic rack", href: `/comics/runs/${comicRun.id}` };
   return null;
 }
 const toPost = (p: PostRow, meId: string): PostView => ({

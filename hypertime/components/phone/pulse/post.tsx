@@ -1,5 +1,5 @@
 "use client";
-import { BookOpen, EllipsisVertical, Flag, Heart, Hourglass, Link2, Lock, MessageCircle, Share2, Trash2, Waypoints } from "lucide-react";
+import { BookImage, BookOpen, EllipsisVertical, Flag, Heart, Hourglass, Link2, Lock, MessageCircle, Share2, Trash2, Waypoints } from "lucide-react";
 import { useState, type MouseEvent } from "react";
 import Link from "@/components/link";
 import type { CommentView, Face as FaceType, Picture, PollView, PostView } from "@/lib/phone/view";
@@ -151,7 +151,7 @@ export function PostCard({ post, whole }: { post: PostView; /** On a page of its
       {post.poll && <Poll poll={post.poll} onVote={vote} />}
       {post.attached && (
         <Link href={post.attached.href} className="ph-attached">
-          <span className="ph-attached-mark">{post.attached.kind === "event" ? <Waypoints /> : <BookOpen />}</span>
+          <span className="ph-attached-mark">{post.attached.kind === "event" ? <Waypoints /> : post.attached.kind === "comic" ? <BookImage /> : <BookOpen />}</span>
           <span className="min-w-0 flex-1 leading-snug">
             <span className="block truncate font-bold">{post.attached.title}</span>
             <span className="block truncate text-[0.88em] text-muted-foreground">{post.attached.about}</span>

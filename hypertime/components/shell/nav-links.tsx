@@ -9,12 +9,13 @@ export const NAV = [
   { href: "/factions", label: "Factions" },
   { href: "/timeline", label: "Timeline" },
   { href: "/codex", label: "Codex" },
+  { href: "/rack", label: "Comics", also: "/comics" },
   { href: "/shop", label: "Shop" },
   { href: "/announcements", label: "News" },
   { href: "/rules", label: "Rules" },
 ];
 
-const UNDER: Record<string, string> = { "/wanted": "/roster", "/registry": "/roster", "/nemesis": "/roster", "/nemesis/build": "/roster", "/nemesis/fights/new": "/roster" };
+const UNDER: Record<string, string> = { "/registry/first-appearances": "/rack", "/registry/no-prizes": "/rack", "/me/shelf": "/rack", "/me/pulls": "/rack", "/wanted": "/roster", "/registry": "/roster", "/nemesis": "/roster", "/nemesis/build": "/roster", "/nemesis/fights/new": "/roster" };
 
 export function useActive() {
   const here = usePathname();
@@ -33,7 +34,7 @@ export function NavLinks() {
               href={href}
               aria-current={active(href, also) ? "page" : undefined}
               className={cn(
-                "flex h-full items-center border-y-[3px] border-transparent px-2.5 font-semibold transition-colors hover:text-gold-ink xl:px-3.5",
+                "flex h-full items-center border-y-[3px] border-transparent px-2 text-[0.9375rem] font-semibold transition-colors hover:text-gold-ink xl:px-3.5 xl:text-base",
                 active(href, also) && "border-b-gold text-gold-ink",
               )}
             >

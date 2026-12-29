@@ -12,6 +12,8 @@ import Link from "@/components/link";
 import { CastGrid } from "@/components/characters/cast-grid";
 import { EmptyState, StatusTag } from "@/components/page-header";
 import { BanButton, LiftBanButton } from "@/components/moderation/ban-tools";
+import { Awards } from "@/components/comics/award";
+import { Rack, RunSlot } from "@/components/comics/rack";
 import { TakeDownBanner } from "@/components/moderation/banner-tools";
 import { SkinPicture } from "@/components/phone/skin-picture";
 import { TrophyWall } from "@/components/nemesis/character";
@@ -28,6 +30,7 @@ import { Button } from "@/components/ui/button";
 import { cardsFor } from "@/lib/cards/cards";
 import { itemName, piecesLent } from "@/lib/cards/catalog";
 import { banLength, whyNotBan } from "@/lib/ban-rules";
+import { comicsOf } from "@/lib/comics/around";
 import { skinOf } from "@/lib/phone/skins";
 import { trophyWall } from "@/lib/nemesis/rewards";
 import { getProfile } from "@/lib/profile";
@@ -50,7 +53,7 @@ export default async function ProfilePage({ params }: PageProps<"/u/[username]">
   const user = await load((await params).username);
   if (!user) notFound();
   const viewer = await getViewer();
-  const [cast, trophies] = await Promise.all([cardsFor(user.npcs.map((c) => c.id), viewer), trophyWall(user.id)]);
+  const [cast, trophies, comics] = await Promise.all([cardsFor(user.npcs.map((c) => c.id), viewer), trophyWall(user.id), comicsOf(user.id, viewer)]);
   const canBan = viewer !== null && whyNotBan(viewer, user) === null;
   const past = user.pastBans > 0 && `Banned ${user.pastBans === 1 ? "once" : `${user.pastBans} times`} before.`;
   const scale = sharedScale(user.characters.map((c) => c.stats));
@@ -221,6 +224,23 @@ export default async function ProfilePage({ params }: PageProps<"/u/[username]">
                 )}
               </section>
             )}
+            {comics.runs.length + comics.awards.length > 0 && (
+              <section id="comics" className="scroll-mt-24">
+                <h2 className="mb-4 text-3xl">On the comic rack</h2>
+                {comics.awards.length > 0 && (
+                  <div className={comics.runs.length > 0 ? "mb-8" : undefined}>
+                    <Awards awards={comics.awards} />
+                  </div>
+                )}
+                {comics.runs.length > 0 && (
+                  <Rack few>
+                    {comics.runs.map((r) => (
+                      <RunSlot key={r.id} run={r} />
+                    ))}
+                  </Rack>
+                )}
+              </section>
+            )}
             {trophies.length > 0 && (
               <section id="trophies" className="scroll-mt-24">
                 <h2 className="mb-4 text-3xl">From boss fights</h2>
@@ -286,7 +306,7 @@ export default async function ProfilePage({ params }: PageProps<"/u/[username]">
                   ) : (
                     <ul className="space-y-1.5">
                       {user.inventory.map((i) => {
-                        const design = i.item.design as { art?: string; position?: string; scene?: string; skin?: string };
+                        const design = i.item.design as { art?: string; position?: string; scene?: string; skin?: string; finish?: string };
                         const art = i.art ?? design.art;
                         return (
                           <li key={i.id} className="flex min-h-14 items-center gap-3 rounded-md bg-card px-3 py-2">
@@ -299,6 +319,8 @@ export default async function ProfilePage({ params }: PageProps<"/u/[username]">
                             ) : (
                               i.item.cosmeticType === "PHONE" ? (
                                 <span className="flex w-10 shrink-0 justify-center text-[0.26rem]">{skinOf(design.skin) && <SkinPicture skin={skinOf(design.skin)!} dark />}</span>
+                              ) : i.item.cosmeticType === "COMIC" ? (
+                                <span className="cx-print w-7 shrink-0 bg-linear-to-br from-[#1f5fae] to-[#d1242b]" data-finish={design.finish} aria-hidden />
                               ) : i.item.cosmeticType && (
                                 <span className="flex w-10 shrink-0 justify-center">
                                   <CosmeticPreview type={i.item.cosmeticType} design={i.item.design} className="h-10 w-auto" />
@@ -317,6 +339,10 @@ export default async function ProfilePage({ params }: PageProps<"/u/[username]">
                             ) : i.item.cosmeticType === "PHONE" ? (
                               <Button asChild variant="outline">
                                 <Link href="/phone/settings">Use it</Link>
+                              </Button>
+                            ) : i.item.cosmeticType === "COMIC" ? (
+                              <Button asChild variant="outline">
+                                <Link href="/me/shelf">Use it</Link>
                               </Button>
                             ) : !i.item.cosmeticType && <span className="num font-bold">×{i.quantity}</span>}
                           </li>

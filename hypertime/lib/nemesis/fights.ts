@@ -1,6 +1,7 @@
 import { ApiError } from "../api";
 import { fighterInclude, toAbilitySpecs, toFighter, takeItem } from "../fighters";
 import { pickStats } from "../attributes";
+import { threadTurned } from "../comics/count";
 import { db, type Tx } from "../db";
 import { finishDraft } from "../drafts";
 import { getRanks } from "../economy";
@@ -114,6 +115,7 @@ const playerIn = (fight: FightRow, characterId: string) => fight.roster.find((r)
 async function tell({ fight, before, b, by, events, post }: Told) {
   const { thread } = fight.encounter;
   const { s } = b;
+  await threadTurned(thread.id);
   threadChanged(thread.id);
   if (s.outcome) return settle(fight.id, by);
   const href = where(thread.id);

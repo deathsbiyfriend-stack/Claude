@@ -57,6 +57,10 @@ export async function runJobs() {
   const phones = await settlePhones();
   await (await import("./phone/statuses")).sweepStatuses();
   await (await import("./phone/images")).sweepPhotos();
+  // The comic rack: comics nobody came back for, pictures nobody used, and the votes of the month that is over.
+  await (await import("./comics/runs")).sweepRuns();
+  await (await import("./comics/pictures")).sweepPictures();
+  await (await import("./comics/prizes")).settleMonths();
   await db.draft.deleteMany({ where: { savedAt: { lt: new Date(Date.now() - DRAFT_DAYS * DAY) } } });
   if (phones) console.log(`Jobs: switched ${phones} phones on or off.`);
   if (posted || locked) console.log(`Jobs: put up ${posted} waiting posts and pictures, locked ${locked} quiet threads.`);

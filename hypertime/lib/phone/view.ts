@@ -32,7 +32,7 @@ export type Mine = Face & {
   unread: Unread;
 };
 
-export type Attached = { kind: "thread" | "event"; id: string; title: string; about: string; href: string };
+export type Attached = { kind: "thread" | "event" | "comic"; id: string; title: string; about: string; href: string };
 export type PollView = { id: string; closesAt: string; closed: boolean; mine: string | null; total: number; /** Without numbers until you have voted, or it is over. */ options: { id: string; label: string; votes: number | null }[] };
 export type Standing = { status: "PENDING" | "APPROVED" | "DENIED"; comment: string | null };
 export type PostView = Standing & {
