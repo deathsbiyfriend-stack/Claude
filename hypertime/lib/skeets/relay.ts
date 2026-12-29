@@ -12,7 +12,7 @@ import type { Sheet } from "../sheet-diff";
 import { siteUrl } from "../site-url";
 import { byPlace, teamLine } from "../teams";
 import { wantedList } from "../wanted";
-import { at, calledBy, characterReview, codexReview, COLOR, cornerField, embed, eventReview, fixedPointCard, immunityReview, immunityWords, link, row, threadCard, turnLine, wantedCard, withPicture, type FeedThread } from "./cards";
+import { at, calledBy, characterReview, codexReview, COLOR, cornerField, embed, eventReview, fixedPointCard, immunityReview, immunityWords, link, npcReview, row, threadCard, turnLine, wantedCard, withPicture, type FeedThread } from "./cards";
 import { boosterPlaces, boosterPosts, boosters, lookSoon } from "./boosters";
 import { channelFor, edit, FORUM_ROLES, forumRole, getSettings, guild, harmless, memberOf, ping, PINGS, saveSettings, teamsHere } from "./home";
 import { makeForumRole } from "./menus";
@@ -344,7 +344,7 @@ async function rivalsOf(c: { id: string; kind: string; name: string }) {
   const same = { id: { not: c.id }, kind: "CANON" as const, name: { equals: c.name, mode: "insensitive" as const } };
   const [holder, others] = await Promise.all([
     db.character.findFirst({ where: { ...same, claimedAs: { not: null } }, select: { user: { select: { username: true } } } }),
-    db.character.count({ where: { ...same, claimedAs: null, moderationStatus: "PENDING" } }),
+    db.character.count({ where: { ...same, isNpc: false, claimedAs: null, moderationStatus: "PENDING" } }),
   ]);
   return { holder: holder?.user.username ?? null, others };
 }
@@ -357,6 +357,7 @@ async function review() {
   const queue = await getQueue();
   const waiting = [
     ...(await Promise.all(queue.characters.map(async (c) => ({ key: reviewKey("CHARACTER", c.id), seen: c.updatedAt, card: characterReview(c, await rivalsOf(c)) })))),
+    ...queue.npcs.map((c) => ({ key: reviewKey("CHARACTER", c.id), seen: c.updatedAt, card: npcReview(c) })),
     ...queue.codex.map((c) => ({ key: reviewKey("CODEX", c.id), seen: c.createdAt, card: codexReview(c) })),
     ...queue.events.map((e) => ({ key: reviewKey("TIMELINE_EVENT", e.id), seen: e.updatedAt, card: eventReview(e) })),
     ...queue.immunities.map((r) => ({ key: reviewKey("IMMUNITY", r.id), seen: r.createdAt, card: immunityReview(r) })),
@@ -389,7 +390,7 @@ async function review() {
 async function stillPending(type: string, id: string) {
   if (type === "IMMUNITY") return (await db.immunity.count({ where: { id, status: { in: ["ASKED", "GRANTED"] } } })) > 0;
   const where = { id, moderationStatus: "PENDING" as const };
-  return (type === "CHARACTER" ? await db.character.count({ where }) : type === "CODEX" ? await db.codexEntry.count({ where }) : type === "TIMELINE_EVENT" ? await db.timelineEvent.count({ where }) : 0) > 0;
+  return (type === "CHARACTER" ? await db.character.count({ where: { ...where, droppedAt: null } }) : type === "CODEX" ? await db.codexEntry.count({ where }) : type === "TIMELINE_EVENT" ? await db.timelineEvent.count({ where }) : 0) > 0;
 }
 
 /** How a request ended, in the shape of a line from the staff log. */
@@ -423,7 +424,7 @@ async function closeReview(post: { key: string; channelId: string | null; messag
 async function overdue() {
   const { channel } = channelFor("review");
   if (!channel) return;
-  const [characters, theirs] = await Promise.all([db.character.findMany({ where: { moderationStatus: "PENDING", submittedAt: { lt: new Date(Date.now() - 2 * DAY) } }, select: { id: true } }), boosterSheets()]);
+  const [characters, theirs] = await Promise.all([db.character.findMany({ where: { moderationStatus: "PENDING", droppedAt: null, submittedAt: { lt: new Date(Date.now() - 2 * DAY) } }, select: { id: true } }), boosterSheets()]);
   const boosted = new Set(theirs.late.map((id) => reviewKey("CHARACTER", id)));
   const ids = [...new Set([...characters.map((c) => reviewKey("CHARACTER", c.id)), ...boosted])];
   const row = (await rowsFor(["overdue"])).get("overdue");
@@ -449,7 +450,8 @@ const DID: Record<string, string> = {
   END_FIGHT: "called off the fight in", BAN: "banned", UNBAN: "lifted the ban on", RESET_LINK: "made a password link for", SET_STATS: "set the attributes of", UNRANK: "took the ranking place of", RANK: "gave a ranking place back to", REMOVE_BANNER: "removed the banner of", REMOVE_POST: "removed a post in", REMOVE_THREAD: "removed the thread", REJECT: "took back the approval of", REMOVE_WANTED: "took a wish off the wanted list for",
   TIMELINE_EVENT_CREATE: "added to the Time Stream", TIMELINE_EVENT_APPROVE: "approved the event", TIMELINE_EVENT_DENY: "sent back the event", TIMELINE_EVENT_DELETE: "took this off the Time Stream:", TIMELINE_FIXED_POINT_CREATE: "made a Fixed Point of", TIMELINE_FIXED_POINT_EDIT: "changed the Fixed Point", TIMELINE_ERA_EDIT: "changed the era", TIMELINE_FLASHPOINT_CREATE: "added the Flashpoint", TIMELINE_BRANCH_CREATE: "opened the branch", TIMELINE_BRANCH_ARCHIVE: "archived the branch",
   PULSE_UP: "let onto Pulse", PULSE_DOWN: "took off Pulse", PULSE_BACK: "put back on Pulse", PHONE_VERIFY: "gave the tick on Pulse to", PHONE_UNVERIFY: "took the tick on Pulse from", PHONE_RESERVE: "kept back a handle:", PHONE_RELEASE: "freed up a handle:", PHONE_DESK: "added a news desk:", PHONE_DESK_EDIT: "changed the news desk", PHONE_DESK_CLOSE: "closed the news desk",
-  DISCORD_CONFIG_SET: "chose the Discord", SWAP_WEAKNESS: "approved new weaknesses for", GRANT_IMMUNITY: "gave a first yes to an immunity for", CONFIRM_IMMUNITY: "confirmed an immunity for", DENY_IMMUNITY: "turned down an immunity for", END_IMMUNITY: "ended the immunity of", BOOSTER_ADJUST: "changed the booster perks of",
+  DISCORD_CONFIG_SET: "chose the Discord", SWAP_WEAKNESS: "approved new weaknesses for", GRANT_IMMUNITY: "gave a first yes to an immunity for", CONFIRM_IMMUNITY: "confirmed an immunity for", DENY_IMMUNITY: "turned down an immunity for", END_IMMUNITY: "ended the immunity of", BOOSTER_ADJUST: "changed the booster perks of", EDIT: "edited",
+  NPC_DELETE: "deleted the NPC", NPC_TRANSFER: "moved the NPC", NPC_ADOPT: "found a new player for the NPC", NPC_HARD_DELETE: "erased the NPC",
 };
 
 /** What came of a report from the phone, whatever it was about. */
@@ -523,7 +525,7 @@ const retry = new Map<string, number>(); // discordId -> when to look for them a
 async function roles() {
   const g = guild()!;
   const links = await db.discordLink.findMany({
-    include: { user: { select: { bans: { where: activeBan(), take: 1, select: { id: true } }, characters: { where: { approved: true }, select: { memberships: { select: { faction: { select: { slug: true } } } } } } } } },
+    include: { user: { select: { bans: { where: activeBan(), take: 1, select: { id: true } }, characters: { where: { approved: true, isNpc: false }, select: { memberships: { select: { faction: { select: { slug: true } } } } } } } } },
   });
   const canGive = links.length > 0 && g.members.me!.permissions.has("ManageRoles");
   const everyone = canGive ? await makeForumRole(g).catch((error) => void console.error("Skeets could not make the Player role:", error.message)) : null;

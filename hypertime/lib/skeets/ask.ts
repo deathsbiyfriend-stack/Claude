@@ -8,6 +8,7 @@ import { ApiError } from "../api";
 import { listBoards } from "../boards";
 import { db } from "../db";
 import { viewerFrom } from "../discord-link";
+import { mayPlay, ON_SHOW } from "../npcs/filters";
 import { visibleThreads } from "../forum";
 import { isMod, type Viewer } from "../roles";
 import { button, calledBy, row, type Card } from "./cards";
@@ -75,25 +76,34 @@ const isId = (text: string) => z.uuid().safeParse(text).success;
 const like = (q: string) => ({ contains: q.slice(0, 60), mode: "insensitive" as const });
 export const choice = (name: string, value: string): Choice => ({ name: clip(name, 100), value: clip(value, 100) });
 
-type Whose = "all" | "mine" | "ready" | "others";
+/** `ready` is everybody they can write and fight as, the forum's NPCs included. `played` leaves out every NPC. `others` is whoever can stand against them. */
+type Whose = "all" | "mine" | "ready" | "played" | "others";
 
 /** Characters this person may see: everybody in play, and their own whatever state they are in. */
 function characterWhere(viewer: Viewer | null, whose: Whose) {
   const own = { userId: viewer?.id ?? "00000000-0000-0000-0000-000000000000", droppedAt: null };
   if (whose === "mine") return own;
-  if (whose === "ready") return { ...own, approved: true };
-  if (whose === "others") return { approved: true, NOT: { userId: own.userId } };
-  return { OR: [{ approved: true }, own] };
+  if (whose === "ready") return { approved: true, ...mayPlay(own.userId) };
+  if (whose === "played") return { ...own, approved: true, isNpc: false };
+  if (whose === "others") return { AND: [ON_SHOW, { OR: [{ userId: { not: own.userId } }, { isNpc: true }] }] };
+  return { OR: [ON_SHOW, own] };
 }
+/** The characters people play come before anybody's supporting cast. */
+const PLAYED_FIRST = [{ isSystemNpc: "asc" }, { isNpc: "asc" }] as const;
 
 export async function characterChoices(viewer: Viewer | null, q: string, whose: Whose) {
   const found = await db.character.findMany({
     where: { AND: [characterWhere(viewer, whose), q ? { OR: [{ name: like(q) }, { alias: like(q) }] } : {}] },
-    orderBy: [{ stats: { total: "desc" } }, { name: "asc" }],
+    orderBy: [...PLAYED_FIRST, { stats: { total: "desc" } }, { name: "asc" }],
     take: 25,
-    select: { id: true, name: true, alias: true, approved: true, user: { select: { username: true } } },
+    select: { id: true, name: true, alias: true, approved: true, isNpc: true, isSystemNpc: true, userId: true, user: { select: { username: true } } },
   });
-  return found.map((c) => choice(`${calledBy(c)}${c.alias ? ` (${c.name})` : ""}${whose === "mine" || whose === "ready" ? (c.approved ? "" : ", not approved") : `, ${c.user.username}`}`, c.id));
+  const about = (c: (typeof found)[number]) => {
+    if (c.isSystemNpc) return ", NPC of the forum";
+    if (whose === "all" || whose === "others") return `, ${c.isNpc ? "NPC of " : ""}${c.user.username}`;
+    return `${c.isNpc ? ", NPC" : ""}${c.approved ? "" : ", not approved"}`;
+  };
+  return found.map((c) => choice(`${calledBy(c)}${c.alias ? ` (${c.name})` : ""}${about(c)}`, c.id));
 }
 
 /** The character picked from the list, or the closest match for a name typed by hand. */
@@ -101,15 +111,15 @@ export async function findCharacter(viewer: Viewer | null, text: string | null, 
   const where = characterWhere(viewer, whose);
   const select = { id: true, name: true, alias: true } as const;
   if (!text) {
-    const mine = await db.character.findMany({ where: characterWhere(viewer, whose === "ready" ? "ready" : "mine"), orderBy: [{ approved: "desc" }, { stats: { total: "desc" } }], take: 1, select });
+    const mine = await db.character.findMany({ where: characterWhere(viewer, whose === "ready" || whose === "played" ? whose : "mine"), orderBy: [{ approved: "desc" }, ...PLAYED_FIRST, { stats: { total: "desc" } }], take: 1, select });
     if (!mine[0]) throw new ApiError(404, "You have no characters I can use yet. Make one on the website, and I will file the paperwork.");
     return mine[0];
   }
   const found = isId(text)
     ? await db.character.findFirst({ where: { AND: [where, { id: text }] }, select })
     : ((await db.character.findFirst({ where: { AND: [where, { OR: [{ name: { equals: text, mode: "insensitive" } }, { alias: { equals: text, mode: "insensitive" } }] }] }, select })) ??
-      (await db.character.findFirst({ where: { AND: [where, { OR: [{ name: like(text) }, { alias: like(text) }] }] }, orderBy: { stats: { total: "desc" } }, select })));
-  if (!found) throw new ApiError(404, `My databanks have no match for “${clip(text, 60)}”${whose === "mine" || whose === "ready" ? " among your characters" : ""}. Pick one from the list as you type.`);
+      (await db.character.findFirst({ where: { AND: [where, { OR: [{ name: like(text) }, { alias: like(text) }] }] }, orderBy: [...PLAYED_FIRST, { stats: { total: "desc" } }], select })));
+  if (!found) throw new ApiError(404, `My databanks have no match for “${clip(text, 60)}”${whose === "mine" || whose === "ready" || whose === "played" ? " among your characters" : ""}. Pick one from the list as you type.`);
   return found;
 }
 

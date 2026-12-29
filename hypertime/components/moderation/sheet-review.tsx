@@ -1,10 +1,11 @@
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, Check, X } from "lucide-react";
 import Link from "@/components/link";
 import { ATTRIBUTES } from "@/lib/attributes";
 import type { Queue } from "@/lib/moderation-queue";
 import { abilityNotes, sentences } from "@/lib/ability-text";
 import { DAMAGE, weaknessLine, type Weakness } from "@/lib/powers";
 import { describeAbility, diffSheet, savedSheet, toSheet, type SheetAbility, type SheetResistance } from "@/lib/sheet-diff";
+import { rangeWords } from "@/lib/npcs/limits";
 import { calculateTotal } from "@/lib/stats";
 import { teamLine } from "@/lib/teams";
 import { cn } from "@/lib/utils";
@@ -28,7 +29,7 @@ const weaknessText = (w: Weakness) => `${weaknessLine(w)}${w.why ? `. ${w.why}` 
 const resistanceText = (r: SheetResistance | null) => (r ? `Resists ${DAMAGE[r.type].label.toLowerCase()} damage${r.origin === "gear" ? ", thanks to gear" : ""}` : "No resistance");
 
 /** A character sheet laid out for review. On a resubmission, everything that moved is marked. */
-export function SheetReview({ character }: { character: Queue["characters"][number] }) {
+export function SheetReview({ character, strength }: { character: Queue["characters"][number]; /** NPCs only: what their player may give them. */ strength?: Pick<Queue["npcs"][number], "range" | "fits"> & { of: Queue["npcs"][number]["strongest"] } }) {
   const now = toSheet(character);
   const before = savedSheet(character.reviewedSheet);
   const diff = diffSheet(before, now);
@@ -48,13 +49,33 @@ export function SheetReview({ character }: { character: Queue["characters"][numb
           </h2>
           <p className="mt-2 text-muted-foreground">
             {[character.alias && character.name, character.species].filter(Boolean).join(", ")}
-            {(character.alias || character.species) && ". "}Played by{" "}
+            {(character.alias || character.species) && ". "}{strength ? "An NPC of" : "Played by"}{" "}
             <Link href={`/u/${character.user.username}`} className="font-bold text-foreground hover:underline">
               {character.user.username}
             </Link>
             {character.memberships.length > 0 && `, with ${teamLine(character.memberships.map((m) => m.faction.name))}`}.
           </p>
-          <p className="mt-3">{character.kind === "CANON" ? "A canon character, from DC." : character.tokenSpent ? "An original character. It used one OC token." : "An original character, in their player’s free place."}</p>
+          {strength ? (
+            <p className={cn("mt-3 flex items-start gap-2", !strength.fits && "font-bold")} data-testid="npc-strength">
+              {strength.fits ? <Check className="mt-0.5 size-5 shrink-0 text-good" aria-hidden /> : <X className="mt-0.5 size-5 shrink-0 text-crimson-ink" aria-hidden />}
+              <span>
+                {total} points.{" "}
+                {strength.of && strength.range ? (
+                  <>
+                    {strength.fits ? "That fits" : "That does not fit"}: {character.user.username}&rsquo;s strongest character,{" "}
+                    <Link href={`/characters/${strength.of.id}`} className="inline-link">
+                      {strength.of.name}
+                    </Link>
+                    , has {strength.of.total}, so it can be {rangeWords(strength.range)}.
+                  </>
+                ) : (
+                  `${character.user.username} has no approved character any more.`
+                )}
+              </span>
+            </p>
+          ) : (
+            <p className="mt-3">{character.kind === "CANON" ? "A canon character, from DC." : character.tokenSpent ? "An original character. It used one OC token." : "An original character, in their player’s free place."}</p>
+          )}
           <p className="mt-1.5 font-semibold">{diff.resubmitted ? "Resubmitted. Changes since the last review are marked." : "First submission."}</p>
           {character.lastRequest && <p className="mt-2 text-muted-foreground">Asked for last time: <span className="text-foreground">{character.lastRequest}</span></p>}
         </div>

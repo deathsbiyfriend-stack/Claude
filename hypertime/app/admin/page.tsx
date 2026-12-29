@@ -6,6 +6,7 @@ import { Announcements, Players, RankTable, StockList } from "@/components/admin
 import { BoosterPanel } from "@/components/admin/booster-panel";
 import { DiscordPanel } from "@/components/admin/discord-panel";
 import { EmailPanel } from "@/components/admin/email-panel";
+import { NpcDesk } from "@/components/admin/npc-desk";
 import { PhonePanel } from "@/components/admin/phone-panel";
 import { BoardEditor, FactionEditor } from "@/components/admin/places";
 import Link from "@/components/link";
@@ -19,6 +20,7 @@ import { TROPHIES } from "@/lib/cards/catalog";
 import { db } from "@/lib/db";
 import { getRanks } from "@/lib/economy";
 import { emailEnabled } from "@/lib/email";
+import { npcOffice } from "@/lib/npcs/office";
 import { phoneOffice } from "@/lib/phone/admin";
 import { risesWithRank } from "@/lib/pricing";
 import { getSkeets } from "@/lib/skeets/handle";
@@ -50,6 +52,7 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
       {tab === "discord" && <DiscordPanel report={(await getSkeets()?.report()) ?? null} />}
       {tab === "boosters" && <BoosterPanel desk={await boosterDesk()} />}
       {tab === "phone" && <PhonePanel office={await phoneOffice()} />}
+      {tab === "npcs" && <NpcsTab q={q} />}
       {tab === "announcements" && <Announcements items={await db.announcement.findMany({ orderBy: [{ pinned: "desc" }, { publishedAt: "desc" }], select: { id: true, title: true, content: true, pinned: true, publishedAt: true } })} />}
       {tab === "ranks" && <RankTable ranks={await getRanks()} />}
       {tab === "shop" && (
@@ -63,6 +66,21 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
           factions={(await db.faction.findMany({ orderBy: { name: "asc" }, include: { _count: { select: { members: true, threads: true } } } })).map(({ slug, name, motto, about, color, _count }) => ({ slug, name, motto, about, color, ..._count }))}
         />
       )}
+    </div>
+  );
+}
+
+async function NpcsTab({ q }: { q: string }) {
+  return (
+    <div className="space-y-8">
+      <Form action="/admin" className="flex max-w-xl gap-2">
+        <input type="hidden" name="tab" value="npcs" />
+        <Input name="q" type="search" defaultValue={q} placeholder="NPC or player" aria-label="Find an NPC" />
+        <Button type="submit" variant="secondary">
+          Find
+        </Button>
+      </Form>
+      <NpcDesk office={await npcOffice(q || undefined)} q={q} />
     </div>
   );
 }

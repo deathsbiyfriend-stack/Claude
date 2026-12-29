@@ -31,13 +31,13 @@ export const immunity: Module = {
             .setDescription("Ask the moderators for one")
             .addStringOption((o) => o.setName("character").setDescription("Who it is for. Leave empty for your main").setAutocomplete(true)),
         ),
-      complete: async (i, viewer) => (viewer ? characterChoices(viewer, i.options.getFocused(), "ready") : []),
+      complete: async (i, viewer) => (viewer ? characterChoices(viewer, i.options.getFocused(), "played") : []),
       actions: {
         list: act({ who: "anyone", run: () => list(1) }),
         request: act({
           who: "member",
           run: async (i, viewer) => {
-            const c = await findCharacter(viewer, i.options.getString("character"), "ready");
+            const c = await findCharacter(viewer, i.options.getString("character"), "played");
             const { most, taken } = await immunityRoom();
             return {
               embeds: [

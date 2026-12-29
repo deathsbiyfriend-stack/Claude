@@ -14,6 +14,7 @@ import { GRACE_DAYS, tierInfo, WELCOME_COINS } from "@/lib/boosters/perks";
 import { readSwitches } from "@/lib/boosters/state";
 import { DRAFT_DAYS } from "@/lib/draft-sync";
 import { FONTS, PAID_FONTS } from "@/lib/fonts";
+import { NPC } from "@/lib/npcs/limits";
 import { GROUP, LIMITS } from "@/lib/phone/words";
 import { RULES } from "@/lib/rules";
 import { unlocksAt } from "@/lib/unlocks";
@@ -31,6 +32,7 @@ const Section = ({ id, title, children }: { id: string; title: string; children:
 
 const CONTENTS = [
   ["characters", "Characters"],
+  ["npcs", "NPCs"],
   ["cards", "Character cards"],
   ["attributes", "Attributes"],
   ["ranks", "Ranks"],
@@ -93,6 +95,34 @@ export default async function RulesPage() {
               </Link>{" "}
               says they are free to claim. A moderator can also take back an approval. They have to say why, and you can change the sheet and send it in again.
             </p>
+          </Section>
+
+          <Section id="npcs" title="NPCs">
+            <p>
+              An NPC is supporting cast for your stories: a butler, an informant, a villain&rsquo;s right hand. Once you have an approved character, you can{" "}
+              <Link className="inline-link" href="/characters/new?npc=1">
+                make up to {NPC.each}
+              </Link>
+              , each with their own sheet and card. Boosters have room for more. You find yours under{" "}
+              <Link className="inline-link" href="/me/npcs">
+                Your NPCs
+              </Link>
+              .
+            </p>
+            <ul className="list-disc space-y-1.5 pl-6">
+              <li>
+                <strong>What they can do:</strong> post in threads next to your characters, fight, join teams and be part of the Time Stream. Everybody can see that they are an NPC.
+              </li>
+              <li>
+                <strong>How strong they are:</strong> at most half of your strongest approved character, and never more than {NPC.most} points. The least is {NPC.least}, unless your most is lower than that, and then they have exactly your most.
+              </li>
+              <li>
+                <strong>What they cannot do:</strong> have a phone, rank up, train, hold an immunity, or have a place in the ranking. They do not add to the total of a team, either. A fight against an NPC does not count as a win or a loss for your character.
+              </li>
+              <li>A moderator reads a new one first. After {NPC.trustedPosts} approved posts of yours, new ones go up at once. Editing one never sends it back.</li>
+              <li>If you delete one, their posts stay with the name crossed out, and you can bring them back for {NPC.restoreDays} days.</li>
+            </ul>
+            <p>Staff can also make NPCs for the whole forum, such as a dispatcher or a reporter. Anybody can write and fight as those.</p>
           </Section>
 
           <Section id="cards" title="Character cards">

@@ -29,7 +29,7 @@ export const threadListSelect = {
   lastPostAt: true,
   author: { select: { username: true, avatarUrl: true } },
   faction: { select: { slug: true, name: true, color: true } },
-  posts: { where: { isOpening: true }, take: 1, select: { moderationStatus: true, character: { select: { id: true, name: true, alias: true, portraitUrl: true } } } },
+  posts: { where: { isOpening: true }, take: 1, select: { moderationStatus: true, character: { select: { id: true, name: true, alias: true, portraitUrl: true, isNpc: true } } } },
   encounters: { where: { status: "ACTIVE" }, take: 1, select: { id: true } },
   _count: { select: { posts: { where: { isOpening: false, moderationStatus: "APPROVED" } } } },
 } satisfies Prisma.ThreadSelect;
@@ -49,11 +49,13 @@ export async function listThreads(viewer: Viewer | null, options: { category?: s
   return { threads, total, page, pages: Math.max(1, Math.ceil(total / pageSize)) };
 }
 
-/** Confirms the character is the author's own and approved for play. */
+/** Confirms that the author may speak as this character: one of their own, one of their NPCs, or one of the forum's. */
 export async function assertSpeaker(authorId: string, characterId: string | null | undefined) {
   if (!characterId) return null;
-  const character = await db.character.findFirst({ where: { id: characterId, userId: authorId }, include: { memberships: true } });
-  if (!character) throw new ApiError(404, "Choose one of your characters.");
+  const character = await db.character.findUnique({ where: { id: characterId }, include: { memberships: true } });
+  if (character?.isNpc && !character.isSystemNpc && character.approved && character.userId !== authorId) throw new ApiError(403, `${character.name} is somebody else’s NPC, so only their player can write as them.`);
+  if (!character || (character.userId !== authorId && !character.isSystemNpc)) throw new ApiError(404, "Choose one of your characters.");
+  if (character.isNpc && character.droppedAt) throw new ApiError(400, `${character.name} has been deleted. Bring them back before you write as them.`);
   if (!character.approved) throw new ApiError(409, `${character.name} is not approved for play yet.`);
   return character;
 }
@@ -66,7 +68,9 @@ export async function createThread(
   if (!board) throw new ApiError(422, "Choose a board.");
   const speaker = await assertSpeaker(viewer.id, input.characterId);
   if (board.inCharacter && !speaker) throw new ApiError(422, `Threads in ${board.name} are in character. Choose who is speaking, or post on an out-of-character board.`);
-  if (input.factionId && !speaker?.memberships.some((m) => m.factionId === input.factionId)) throw new ApiError(403, "Only members of that faction can start a faction thread.");
+  // Everybody can write as one of the forum's NPCs, so that alone does not make them a member of anything.
+  const member = speaker && (!speaker.isSystemNpc || isMod(viewer)) && speaker.memberships.some((m) => m.factionId === input.factionId);
+  if (input.factionId && !member) throw new ApiError(403, "Only members of that faction can start a faction thread.");
   await assertFonts(viewer.id, input.content);
 
   const thread = await db.thread.create({

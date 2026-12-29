@@ -6,6 +6,9 @@ import { z } from "zod";
 import { Portrait } from "@/components/avatar";
 import { Showcase } from "@/components/cards/showcase";
 import { LoadoutEditor, type Wearable } from "@/components/characters/loadout";
+import { MoveNpc } from "@/components/admin/npc-desk";
+import { NpcTag } from "@/components/characters/npc-tag";
+import { DeleteNpc, RestoreNpc } from "@/components/characters/npc-tools";
 import { CharacterTeams, DropButton } from "@/components/characters/owner-tools";
 import { RankingToggle } from "@/components/characters/ranking-toggle";
 import { SetAttributes } from "@/components/characters/set-attributes";
@@ -28,6 +31,7 @@ import { showcase } from "@/lib/cards/cards";
 import { getCharacter } from "@/lib/characters";
 import { forStrength } from "@/lib/boosters/purse";
 import { db } from "@/lib/db";
+import { daysToRestore, FORUM_NPCS, NPC_CANNOT, restorable } from "@/lib/npcs/limits";
 import { phoneOf } from "@/lib/phone/home";
 import { readMake } from "@/lib/powers";
 import { cn } from "@/lib/utils";
@@ -59,11 +63,11 @@ export default async function CharacterPage({ params }: PageProps<"/characters/[
       take: 5,
       select: { id: true, createdAt: true, thread: { select: { id: true, title: true } } },
     }),
-    c.mine ? db.inventory.findMany({ where: { userId: viewer!.id }, include: { item: true }, orderBy: { createdAt: "asc" } }) : [],
-    c.mine && c.approved ? db.faction.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true, color: true } }) : [],
-    c.mine && c.approved ? db.shopItem.findFirst({ where: { type: "RANK_UP" }, select: { id: true, cost: true, available: true } }) : null,
-    c.mine && c.approved ? forStrength(viewer!) : 0,
-    c.mine ? welcomeAtStake(db, c.id) : 0,
+    c.keeps ? db.inventory.findMany({ where: { userId: viewer!.id }, include: { item: true }, orderBy: { createdAt: "asc" } }) : [],
+    c.keeps && c.approved ? db.faction.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true, color: true } }) : [],
+    c.mine && c.approved && !c.isNpc ? db.shopItem.findFirst({ where: { type: "RANK_UP" }, select: { id: true, cost: true, available: true } }) : null,
+    c.mine && c.approved && !c.isNpc ? forStrength(viewer!) : 0,
+    c.mine && !c.isNpc ? welcomeAtStake(db, c.id) : 0,
     appearancesOf(c.id),
     phoneOf(c.id),
   ]);
@@ -74,12 +78,37 @@ export default async function CharacterPage({ params }: PageProps<"/characters/[
   const scale = Math.max(40, ...ATTRIBUTE_KEYS.map((k) => c.stats[k])) * 1.08;
   const display = c.alias || c.name;
   const dropped = c.droppedAt !== null;
-  const rejectable = isMod(viewer) && c.claimedAs !== null && (viewer?.role === "ADMIN" || (!c.mine && c.user.role !== "ADMIN"));
-  const status = dropped ? <StatusTag status="DENIED" label={c.kind === "CANON" ? "Dropped" : "Left the story"} className="bg-muted text-foreground" /> : c.moderationStatus !== "APPROVED" && <StatusTag status={c.moderationStatus} />;
-  const reviewable = isMod(viewer) && c.moderationStatus === "PENDING" && (!c.mine || viewer?.role === "ADMIN");
+  const rejectable = isMod(viewer) && (c.isNpc ? c.approved && !c.isSystemNpc : c.claimedAs !== null) && (viewer?.role === "ADMIN" || (!c.mine && c.user.role !== "ADMIN"));
+  const tag = c.isNpc && <NpcTag forum={c.isSystemNpc} className="flex h-6 w-fit px-2 text-[0.8125rem]" />;
+  const status = dropped ? <StatusTag status="DENIED" label={c.isNpc ? "Deleted" : c.kind === "CANON" ? "Dropped" : "Left the story"} className="bg-muted text-foreground" /> : c.moderationStatus !== "APPROVED" && <StatusTag status={c.moderationStatus} />;
+  const reviewable = isMod(viewer) && c.moderationStatus === "PENDING" && !dropped && (!c.mine || viewer?.role === "ADMIN");
 
   return (
     <>
+      {c.isNpc && (
+        <aside aria-label="About this NPC" className="border-b-4 border-npc bg-card" data-testid="npc-banner">
+          <div className="page flex flex-wrap items-center gap-x-8 gap-y-3 py-4">
+            <div className="min-w-0 flex-1 basis-80">
+              {dropped ? (
+                <>
+                  <p className="text-lg font-bold">This NPC has been deleted.</p>
+                  <p className="text-muted-foreground">
+                    Everything they said stays.{c.keeps && ` ${restorable(daysToRestore(c.droppedAt!))}`}
+                    {c.deletion?.byStaff && !isMod(viewer) && " An admin deleted them, so ask the staff if you want them back."}
+                  </p>
+                  {c.deletion?.reason && <p className="mt-1 [overflow-wrap:anywhere]">{c.deletion.reason}</p>}
+                </>
+              ) : (
+                <>
+                  <p className="text-lg font-bold">This is an NPC{c.isSystemNpc ? " of the forum" : ""}, supporting cast for a story.</p>
+                  <p className="text-muted-foreground">{c.isSystemNpc ? `${FORUM_NPCS} ${NPC_CANNOT}` : NPC_CANNOT}</p>
+                </>
+              )}
+            </div>
+            {dropped && (viewer?.role === "ADMIN" || (c.keeps && !(c.deletion?.byStaff && !isMod(viewer)))) && <RestoreNpc npc={{ id: c.id, name: display, droppedAt: c.droppedAt }} />}
+          </div>
+        </aside>
+      )}
       <section className="bg-well">
         <div className={cn("page grid grid-cols-1 gap-x-12 gap-y-8 py-10 md:grid-cols-[17rem_minmax(0,1fr)]", shown ? "lg:grid-cols-[22.5rem_minmax(0,1fr)]" : "lg:grid-cols-[20rem_minmax(0,1fr)]")}>
           {shown && <Showcase looks={looks} />}
@@ -87,6 +116,7 @@ export default async function CharacterPage({ params }: PageProps<"/characters/[
             {!shown && <Portrait src={c.portraitUrl} name={display} loadout={loadout} preload className="w-36 md:w-full" sizes="(min-width: 1024px) 320px, (min-width: 768px) 272px, 144px" />}
             <div className={cn("md:hidden", shown ? "flex flex-wrap gap-3" : "space-y-2")}>
               <RankBadge rank={c.stats.rank} />
+              {tag}
               {status}
             </div>
           </div>
@@ -98,24 +128,31 @@ export default async function CharacterPage({ params }: PageProps<"/characters/[
                 <p className="mt-2 text-lg text-muted-foreground">
                   {[c.alias && c.name, c.species].filter(Boolean).join(", ")}
                   {(c.alias || c.species) && ". "}
-                  {c.kind === "ORIGINAL" && "Original character. "}
-                  {dropped ? "Was played by" : "Played by"}{" "}
-                  <Link href={`/u/${c.user.username}`} className="font-semibold text-foreground hover:underline">
-                    {c.user.username}
-                  </Link>
-                  .
+                  {c.isSystemNpc ? (
+                    "One of the forum’s NPCs."
+                  ) : (
+                    <>
+                      {!c.isNpc && c.kind === "ORIGINAL" && "Original character. "}
+                      {c.isNpc ? "Owned by" : dropped ? "Was played by" : "Played by"}{" "}
+                      <Link href={`/u/${c.user.username}`} className="font-semibold text-foreground hover:underline">
+                        {c.user.username}
+                      </Link>
+                      .
+                    </>
+                  )}
                 </p>
               </div>
               <div className="flex flex-wrap gap-2">
-                {rejectable && <RejectCharacter character={{ id: c.id, name: display }} player={c.user.username} />}
-                {viewer?.role === "ADMIN" && !dropped && <SetAttributes character={{ id: c.id, name: display, stats: pickStats(c.stats), fighting: c.fighting }} />}
-                {viewer?.role === "ADMIN" && !dropped && <RankingToggle character={{ id: c.id, name: display, unranked: c.unranked }} />}
-                {c.mine && !dropped && (
+                {rejectable && <RejectCharacter character={{ id: c.id, name: display }} player={c.user.username} npc={c.isNpc} />}
+                {viewer?.role === "ADMIN" && c.isNpc && !dropped && <MoveNpc npc={{ id: c.id, name: display, forum: c.isSystemNpc, player: c.user.username }} />}
+                {viewer?.role === "ADMIN" && !c.isNpc && !dropped && <SetAttributes character={{ id: c.id, name: display, stats: pickStats(c.stats), fighting: c.fighting }} />}
+                {viewer?.role === "ADMIN" && !c.isNpc && !dropped && <RankingToggle character={{ id: c.id, name: display, unranked: c.unranked }} />}
+                {c.keeps && !dropped && (
                   <Button asChild variant="gold">
                     <Link href={`/characters/${c.id}/card`}>{shown ? "Change their card" : "Design their card"}</Link>
                   </Button>
                 )}
-                {c.mine && !dropped && (
+                {c.keeps && !dropped && (
                   <Button asChild variant="outline">
                     <Link href={`/characters/${c.id}/edit`}>{c.moderationStatus === "DENIED" ? "Make changes" : "Edit sheet"}</Link>
                   </Button>
@@ -132,6 +169,7 @@ export default async function CharacterPage({ params }: PageProps<"/characters/[
             <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2.5">
               <span className="hidden items-center gap-2 md:flex">
                 <RankBadge rank={c.stats.rank} />
+                {tag}
                 {status}
               </span>
               {c.place && (
@@ -139,7 +177,7 @@ export default async function CharacterPage({ params }: PageProps<"/characters/[
                   <span className="num font-bold">#{c.place}</span> in the ranking
                 </Link>
               )}
-              {c.approved && c.unranked && (
+              {c.approved && c.unranked && !c.isNpc && (
                 <Link href="/roster#beyond" className="font-bold hover:underline">
                   Beyond the ranking
                 </Link>
@@ -184,7 +222,7 @@ export default async function CharacterPage({ params }: PageProps<"/characters/[
                     <dd className="num text-xl font-extrabold">{value}</dd>
                   </div>
                 ))}
-                {c.nextRank && c.approved && (
+                {c.nextRank && c.approved && !c.isNpc && (
                   <div className="flex items-baseline gap-2.5">
                     <dt className="text-muted-foreground">To {c.nextRank.rankName}</dt>
                     <dd className="num text-xl font-extrabold">{c.nextRank.minTotal - c.stats.total}</dd>
@@ -209,7 +247,7 @@ export default async function CharacterPage({ params }: PageProps<"/characters/[
             <Story>{c.backstory}</Story>
           </section>
           <History title="Appearances" events={appearances} all={`/timeline?character=${c.id}`} />
-          {c.mine && !dropped && (
+          {c.keeps && !dropped && (
             <section>
               <h2 className="mb-4 text-3xl">Loadout</h2>
               <LoadoutEditor characterId={c.id} owned={wearables} initial={equipped} />
@@ -240,12 +278,12 @@ export default async function CharacterPage({ params }: PageProps<"/characters/[
             )}
           </section>
 
-          <Powers character={c} canAsk={c.mine && c.approved} staff={isMod(viewer)} />
+          <Powers character={c} canAsk={c.mine && c.approved && !c.isNpc} staff={isMod(viewer)} />
 
           {rankItem && (rankItem.available || tokens > 0) && <RankUpCard item={{ ...rankItem, held: tokens }} coins={power} character={{ id: c.id, name: display, portraitUrl: c.portraitUrl, loadout, stats: c.stats, rank: c.stats.rank, fighting: c.fighting }} />}
-          {c.mine && c.approved && <CharacterTeams characterId={c.id} name={display} factions={factions} current={teams.map((t) => t.id)} />}
+          {c.keeps && c.approved && <CharacterTeams characterId={c.id} name={display} factions={factions} current={teams.map((t) => t.id)} />}
 
-          {(!c.mine || dropped) && c.cosmetics.length > 0 && (
+          {(!c.keeps || dropped) && c.cosmetics.length > 0 && (
             <section>
               <h2 className="mb-3 text-3xl">Loadout</h2>
               <div className="flex items-end gap-5 rounded-md bg-card p-4">
@@ -274,7 +312,8 @@ export default async function CharacterPage({ params }: PageProps<"/characters/[
               </ul>
             </section>
           )}
-          {c.mine && !dropped && <DropButton characterId={c.id} name={display} original={c.kind === "ORIGINAL"} tokenSpent={c.tokenSpent} claimed={c.claimedAs !== null} played={c.played} welcome={welcome} />}
+          {c.isNpc && !dropped && (c.keeps || viewer?.role === "ADMIN") && <DeleteNpc npc={{ id: c.id, name: display }} />}
+          {c.mine && !c.isNpc && !dropped && <DropButton characterId={c.id} name={display} original={c.kind === "ORIGINAL"} tokenSpent={c.tokenSpent} claimed={c.claimedAs !== null} played={c.played} welcome={welcome} />}
         </aside>
       </div>
     </>

@@ -3,6 +3,7 @@ import { bareText } from "../bare-text";
 import { listBoards } from "../boards";
 import { db } from "../db";
 import { visibleThreads } from "../forum";
+import { mayPlay } from "../npcs/filters";
 import { isMod, type Viewer } from "../roles";
 import { byPlace } from "../teams";
 import { branchesAwake } from "./flag";
@@ -22,7 +23,10 @@ const startOf = (text: string) => {
   const plain = bareText(text);
   return plain.length > 170 ? `${plain.slice(0, 168).replace(/\s+\S*$/, "")}…` : plain;
 };
-const face = (c: { id: string; name: string; alias: string | null; portraitUrl: string | null }): StreamFace => ({ id: c.id, name: c.alias || c.name, portraitUrl: c.portraitUrl });
+const face = (c: { id: string; name: string; alias: string | null; portraitUrl: string | null; isNpc: boolean }): StreamFace => ({ id: c.id, name: c.alias || c.name, portraitUrl: c.portraitUrl, ...(c.isNpc && { npc: true }) });
+/** Who shows up on an event. A deleted NPC does not, until they are brought back. */
+const onEvent = (ids: string[]): Prisma.CharacterWhereInput => ({ id: { in: ids }, NOT: { isNpc: true, droppedAt: { not: null } } });
+const faceOf = { id: true, name: true, alias: true, portraitUrl: true, isNpc: true } as const;
 
 /** The main team of each of these characters. */
 async function mainTeams(ids: string[]) {
@@ -46,7 +50,7 @@ export async function getStream(viewer: Who, q?: string): Promise<Stream> {
   ]);
   const people = [...new Set(rows.flatMap((e) => e.characterIds))];
   const [characters, mains, starts] = await Promise.all([
-    db.character.findMany({ where: { id: { in: people } }, select: { id: true, name: true, alias: true, portraitUrl: true } }),
+    db.character.findMany({ where: onEvent(people), select: faceOf }),
     mainTeams(people),
     // Only the first lines, because there can be hundreds of these.
     db.$queryRaw<{ id: string; start: string }[]>`SELECT id::text, left(description, 420) AS start FROM timeline_events WHERE id = ANY(${rows.map((e) => e.id)}::uuid[])`,
@@ -104,7 +108,7 @@ export async function getEvent(viewer: Who, id: string) {
   });
   if (!e) return null;
   const [found, thread, mains] = await Promise.all([
-    db.character.findMany({ where: { id: { in: e.characterIds } }, select: { id: true, name: true, alias: true, portraitUrl: true } }),
+    db.character.findMany({ where: onEvent(e.characterIds), select: faceOf }),
     e.threadId ? db.thread.findFirst({ where: { id: e.threadId, ...visibleThreads(viewer) }, select: { id: true, title: true } }) : null,
     e.faction ? null : mainTeams(e.characterIds),
   ]);
@@ -178,7 +182,7 @@ export async function eventQueue(take: number) {
   if (events.length === 0) return [];
   const [settled, characters, threads, asked] = await Promise.all([
     db.timelineEvent.findMany({ where: { eraId: { in: events.map((e) => e.eraId) }, moderationStatus: "APPROVED" }, orderBy: inTime, select: { id: true, eraId: true, branchId: true, title: true, type: true, sortOrder: true } }),
-    db.character.findMany({ where: { id: { in: events.flatMap((e) => e.characterIds) } }, select: { id: true, name: true, alias: true, portraitUrl: true } }),
+    db.character.findMany({ where: onEvent(events.flatMap((e) => e.characterIds)), select: faceOf }),
     db.thread.findMany({ where: { id: { in: events.flatMap((e) => e.threadId ?? []) } }, select: { id: true, title: true } }),
     db.moderationAction.findMany({ where: { action: "TIMELINE_EVENT_DENY", targetId: { in: events.map((e) => e.id) } }, orderBy: { createdAt: "desc" }, distinct: ["targetId"], select: { targetId: true, comment: true } }),
   ]);
@@ -201,10 +205,10 @@ export type EventQueue = Awaited<ReturnType<typeof eventQueue>>;
 export async function formChoices(viewer: Viewer, threadId?: string) {
   const [characters, threads] = await Promise.all([
     db.character.findMany({
-      // A Fixed Point can be about anybody. A player only speaks for their own.
-      where: isMod(viewer) ? { approved: true } : { approved: true, userId: viewer.id },
-      orderBy: { name: "asc" },
-      select: { id: true, name: true, alias: true, portraitUrl: true, userId: true, memberships: { orderBy: byPlace, take: 1, select: { faction: { select: { slug: true } } } } },
+      // A Fixed Point can be about anybody. A player only speaks for their own characters and NPCs, and for the forum's.
+      where: isMod(viewer) ? { approved: true } : { approved: true, ...mayPlay(viewer.id) },
+      orderBy: [{ isNpc: "asc" }, { name: "asc" }],
+      select: { ...faceOf, userId: true, isSystemNpc: true, memberships: { orderBy: byPlace, take: 1, select: { faction: { select: { slug: true } } } } },
     }),
     db.thread.findMany({
       where: { AND: [visibleThreads(viewer), { OR: [{ id: threadId }, { posts: { some: { authorId: viewer.id } } }].filter((x) => !("id" in x) || x.id) }] },
@@ -214,7 +218,7 @@ export async function formChoices(viewer: Viewer, threadId?: string) {
     }),
   ]);
   return {
-    characters: characters.map((c) => ({ ...face(c), mine: c.userId === viewer.id, team: c.memberships[0]?.faction.slug ?? null })),
+    characters: characters.map((c) => ({ ...face(c), mine: c.userId === viewer.id || c.isSystemNpc, team: c.memberships[0]?.faction.slug ?? null })),
     threads: threads.map((t) => ({ id: t.id, title: t.title })),
   };
 }

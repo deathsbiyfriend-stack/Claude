@@ -43,7 +43,7 @@ async function confirm(viewer: Viewer, itemId: string, characterText: string | n
   let cost = priceFor(item, viewer.boosterTier);
   if (item.type === "ATTRIBUTE_UP") {
     if (!attribute) return `**${plain(item.name)}** raises one attribute. Run \`/shop\` again with the item, the character and the attribute filled in, and I will take it from there.`;
-    const character = await findCharacter(viewer, characterText, "ready");
+    const character = await findCharacter(viewer, characterText, "played");
     who = character.id;
     const [{ total }, ranks] = await Promise.all([db.characterStats.findUniqueOrThrow({ where: { characterId: character.id }, select: { total: true } }), getRanks()]);
     const problem = trainingProblem(plain(calledBy(character)), total, item.value, ranks);
@@ -89,7 +89,7 @@ export const economy: Module = {
         .addStringOption((o) => o.setName("attribute").setDescription("For training: which attribute").addChoices(ATTRIBUTE_LIST.map((a) => ({ name: a.label, value: a.key })))),
       complete: async (i, viewer) => {
         const now = i.options.getFocused(true);
-        if (now.name === "character") return viewer ? characterChoices(viewer, now.value, "ready") : [];
+        if (now.name === "character") return viewer ? characterChoices(viewer, now.value, "played") : [];
         return (await db.shopItem.findMany({ where: { available: true, ...onSaleTo(viewer), name: { contains: now.value, mode: "insensitive" } }, orderBy: { cost: "asc" }, take: 25 })).map((s) => choice(`${s.name}, ${price(s, viewer)}`, s.id));
       },
       actions: {

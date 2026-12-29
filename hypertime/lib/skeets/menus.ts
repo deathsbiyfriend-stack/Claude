@@ -121,7 +121,7 @@ async function optionsOf(g: Guild, key: MenuKey) {
 export async function earnedTeams(discordId: string): Promise<{ approved: number; teams: Set<string> } | null> {
   const link = await db.discordLink.findUnique({
     where: { discordId },
-    select: { user: { select: { bans: { where: activeBan(), take: 1, select: { id: true } }, characters: { where: { approved: true }, select: { memberships: { select: { faction: { select: { name: true } } } } } } } } },
+    select: { user: { select: { bans: { where: activeBan(), take: 1, select: { id: true } }, characters: { where: { approved: true, isNpc: false }, select: { memberships: { select: { faction: { select: { name: true } } } } } } } } },
   });
   if (!link) return null;
   const approved = link.user.bans.length > 0 ? [] : link.user.characters;

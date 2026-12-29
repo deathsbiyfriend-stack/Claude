@@ -46,7 +46,7 @@ function toFighter(row: CombatantRow, ranks: Rank[]): Fighter {
 
 export async function challenge(viewer: Viewer, input: { threadId: string; attackerId: string; defenderId: string }) {
   if (input.attackerId === input.defenderId) throw new ApiError(422, "Choose someone else to fight.");
-  const attacker = await assertSpeaker(viewer.id, input.attackerId);
+  const attacker = (await assertSpeaker(viewer.id, input.attackerId))!;
   const thread = await db.thread.findFirst({ where: { id: input.threadId, ...visibleThreads(viewer) }, include: { encounters: { where: { status: { in: ["CHALLENGED", "ACTIVE"] } }, take: 1 } } });
   if (!thread) throw new ApiError(404, "That thread does not exist.");
   if (thread.locked) throw new ApiError(409, "This thread is locked.");
@@ -54,38 +54,52 @@ export async function challenge(viewer: Viewer, input: { threadId: string; attac
 
   const defender = await db.character.findFirst({ where: { id: input.defenderId, approved: true } });
   if (!defender) throw new ApiError(404, "That character is not available to fight.");
-  if (defender.userId === viewer.id) throw new ApiError(422, "You cannot fight your own character.");
+  // Whoever brings one of the forum's NPCs into a fight plays them. The same goes for their own.
+  const answering = defender.isSystemNpc ? viewer.id : defender.userId;
+  const solo = answering === viewer.id;
+  if (solo && !attacker.isNpc && !defender.isNpc) throw new ApiError(422, "You cannot fight your own character. One of the two has to be an NPC.");
 
   const ranks = await getRanks();
   const sheets = await db.characterStats.findMany({ where: { characterId: { in: [input.attackerId, input.defenderId] } } });
   const abilities = await db.ability.findMany({ where: { characterId: { in: [input.attackerId, input.defenderId] } } });
-  const row = (id: string, challenger: boolean) => {
+  const row = (id: string, challenger: boolean, playedById: string) => {
     const sheet = sheets.find((s) => s.characterId === id);
     if (!sheet) throw new ApiError(409, "That character has no stats.");
     const stats = pickStats(sheet);
     const hp = maxHp(stats, getRank(sheet.total, ranks));
     const energy = maxEnergy(stats, toAbilitySpecs(abilities.filter((a) => a.characterId === id)));
-    return { characterId: id, challenger, hp, maxHp: hp, energy, maxEnergy: energy };
+    return { characterId: id, challenger, playedById, hp, maxHp: hp, energy, maxEnergy: energy };
   };
 
-  const encounter = await db.encounter.create({ data: { threadId: thread.id, combatants: { create: [row(input.attackerId, true), row(input.defenderId, false)] } } });
-  await notify(defender.userId, {
+  const encounter = await db.encounter.create({ data: { threadId: thread.id, combatants: { create: [row(input.attackerId, true, viewer.id), row(input.defenderId, false, answering)] } } });
+  if (solo) {
+    // There is nobody to ask, so it starts at once.
+    const { first } = await respond(viewer, { encounterId: encounter.id, accept: true });
+    return { id: encounter.id, first };
+  }
+  await notify(answering, {
     type: "COMBAT",
-    title: `${displayName(attacker!)} challenged ${displayName(defender)}`,
+    title: `${displayName(attacker)} challenged ${displayName(defender)}`,
     body: `Accept or decline in "${thread.title}".`,
     href: `/threads/${thread.id}#fight`,
   });
   threadChanged(thread.id);
-  return { id: encounter.id };
+  return { id: encounter.id, first: null };
 }
+
+/** Who makes this fighter's moves. Rows from before NPCs do not say, and then it is the character's player. */
+const playerOf = (row: { playedById: string | null; character: { userId: string } }) => row.playedById ?? row.character.userId;
+/** Staff can move the forum's NPCs too, so that nobody is stuck in a fight with one. */
+const mayMove = (viewer: Viewer, row: CombatantRow) => playerOf(row) === viewer.id || (row.character.isSystemNpc && isMod(viewer));
 
 export async function respond(viewer: Viewer, input: { encounterId: string; accept: boolean }) {
   const encounter = await db.encounter.findUnique({ where: { id: input.encounterId }, include: { combatants: { include: fighterInclude }, thread: { select: { id: true, title: true } } } });
   if (!encounter || encounter.status !== "CHALLENGED") throw new ApiError(409, "That challenge is no longer open.");
   const challenger = encounter.combatants.find((c) => c.challenger)!;
   const challenged = encounter.combatants.find((c) => !c.challenger)!;
-  const withdrawing = !input.accept && challenger.character.userId === viewer.id;
-  if (challenged.character.userId !== viewer.id && !withdrawing) throw new ApiError(403, "Only the challenged player can answer this.");
+  const solo = playerOf(challenger) === playerOf(challenged);
+  const withdrawing = !input.accept && playerOf(challenger) === viewer.id;
+  if (playerOf(challenged) !== viewer.id && !withdrawing) throw new ApiError(403, "Only the challenged player can answer this.");
 
   const ranks = await getRanks();
   const first = whoGoesFirst(toFighter(challenger, ranks), toFighter(challenged, ranks));
@@ -95,8 +109,8 @@ export async function respond(viewer: Viewer, input: { encounterId: string; acce
   });
   if (count === 0) throw new ApiError(409, "That challenge is no longer open.");
 
-  if (!withdrawing) {
-    await notify(challenger.character.userId, {
+  if (!withdrawing && !solo) {
+    await notify(playerOf(challenger), {
       type: "COMBAT",
       title: input.accept ? `${displayName(challenged.character)} accepted the fight` : `${displayName(challenged.character)} declined the fight`,
       body: input.accept ? `${first.name} goes first.` : encounter.thread.title,
@@ -128,7 +142,7 @@ export async function resolve(viewer: Viewer, input: ResolveInput) {
     const mine = encounter.combatants.find((c) => c.characterId === input.attackerId);
     const theirs = encounter.combatants.find((c) => c.characterId === input.defenderId && c.characterId !== input.attackerId);
     if (!mine || !theirs) throw new ApiError(404, "Those characters are not in this fight.");
-    if (mine.character.userId !== viewer.id) throw new ApiError(403, "You can only act for your own character.");
+    if (!mayMove(viewer, mine)) throw new ApiError(403, "You can only act for your own character.");
     const yielding = input.action.type === "yield";
     if (encounter.turnCharacterId !== mine.characterId && !yielding) throw new ApiError(409, `It is ${displayName(theirs.character)}'s turn.`);
 
@@ -164,7 +178,7 @@ export async function resolve(viewer: Viewer, input: ResolveInput) {
       },
     });
     await tx.thread.update({ where: { id: encounter.threadId }, data: { lastPostAt: new Date() } });
-    return { post, log, over, thread: encounter.thread, opponentId: theirs.character.userId, mine, theirs };
+    return { post, log, over, thread: encounter.thread, opponentId: playerOf(theirs), mine, theirs };
   });
 
   const { post, log, thread } = result;
@@ -173,7 +187,8 @@ export async function resolve(viewer: Viewer, input: ResolveInput) {
   const coins = input.narration ? await onPosted(post.id) : 0; // the usual coins; a turn with no writing earns none
 
   const href = `/threads/${thread.id}#post-${post.id}`;
-  await notify(result.opponentId, {
+  // Whoever plays both sides knows what just happened.
+  if (result.opponentId !== viewer.id) await notify(result.opponentId, {
     type: "COMBAT",
     title: result.over ? (log.winnerName ? `${log.winnerName} won the fight` : "The fight ended in a draw") : log.again ? `${log.target.name} lost a turn to ${log.move}` : `Your turn: ${log.actor.name} used ${log.move}`,
     body: log.damage > 0 ? `${log.damage} damage. ${log.target.name} has ${log.target.hp} of ${log.target.maxHp} HP.` : thread.title,
@@ -207,7 +222,8 @@ export async function endFight(viewer: Viewer, encounterId: string) {
 export async function getOpenEncounter(threadId: string) {
   const encounter = await db.encounter.findFirst({ where: { threadId, status: { in: ["CHALLENGED", "ACTIVE"] } }, include: { combatants: { include: fighterInclude } } });
   if (!encounter) return null;
-  const ranks = await getRanks();
+  const players = [...new Set(encounter.combatants.map(playerOf))];
+  const [ranks, names] = await Promise.all([getRanks(), db.user.findMany({ where: { id: { in: players } }, select: { id: true, username: true } })]);
   return {
     id: encounter.id,
     status: encounter.status as "CHALLENGED" | "ACTIVE",
@@ -218,8 +234,9 @@ export async function getOpenEncounter(threadId: string) {
       .map((row) => ({
         ...toFighter(row, ranks),
         challenger: row.challenger,
-        ownerId: row.character.userId,
-        owner: row.character.user.username,
+        playerId: playerOf(row),
+        player: names.find((n) => n.id === playerOf(row))?.username ?? row.character.user.username,
+        cast: row.character.isSystemNpc ? ("forum" as const) : row.character.isNpc ? ("npc" as const) : null,
         portraitUrl: row.character.portraitUrl,
       })),
   };

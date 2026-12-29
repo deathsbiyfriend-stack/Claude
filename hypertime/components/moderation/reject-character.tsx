@@ -9,7 +9,7 @@ import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, Dia
 import { Textarea } from "../ui/textarea";
 
 /** Moderators: take back an approval that was already given. */
-export function RejectCharacter({ character, player }: { character: { id: string; name: string }; player: string }) {
+export function RejectCharacter({ character, player, npc }: { character: { id: string; name: string }; player: string; npc?: boolean }) {
   const router = useRouter();
   const { run, pending, error, fields } = useRequest();
   const [open, setOpen] = useState(false);
@@ -22,7 +22,7 @@ export function RejectCharacter({ character, player }: { character: { id: string
       <DialogContent>
         <DialogTitle className="pr-8 text-2xl [overflow-wrap:anywhere]">Reject {character.name}?</DialogTitle>
         <DialogDescription>
-          This takes back their approval. {player} can no longer post or fight as them, any fight they are in ends without a winner, and the announcements page says they are gone. {player} keeps the sheet, and can change it and send it in again.
+          This takes back their approval. {player} can no longer post or fight as them, {npc ? "and any fight they are in ends without a winner." : "any fight they are in ends without a winner, and the announcements page says they are gone."} {player} keeps the sheet, and can change it and send it in again.
         </DialogDescription>
         <form
           className="space-y-4"
@@ -42,7 +42,7 @@ export function RejectCharacter({ character, player }: { character: { id: string
           {!fields.reason && <FormError>{error}</FormError>}
           <div className="flex flex-wrap gap-2">
             <Button type="submit" variant="destructive" disabled={pending}>
-              {pending ? "Rejecting" : "Reject character"}
+              {pending ? "Rejecting" : npc ? "Reject NPC" : "Reject character"}
             </Button>
             <DialogClose asChild>
               <Button variant="outline">Cancel</Button>

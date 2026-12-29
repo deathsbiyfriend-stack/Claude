@@ -146,7 +146,7 @@ export const lore: Module = {
             let stats: Record<string, number> | null = null;
             if (words.some(attributeNamed)) {
               if (!viewer) throw new ApiError(401, voice.unlinked);
-              who = await findCharacter(viewer, null, "ready");
+              who = await findCharacter(viewer, null, "played");
               stats = await db.characterStats.findUniqueOrThrow({ where: { characterId: who.id }, select: { strength: true, speed: true, intelligence: true, durability: true, energy: true, combat: true } });
             }
             try {

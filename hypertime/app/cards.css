@@ -84,6 +84,12 @@
 :is([data-variant="strip"], [data-variant="fight"]) > .hc .hc-banner::after { content: ""; position: absolute; inset: 0; background: linear-gradient(100deg, color-mix(in srgb, var(--c-paper) 82%, transparent) 60%, color-mix(in srgb, var(--c-paper) 48%, transparent)); }
 :is([data-variant="strip"], [data-variant="fight"]) > .hc[data-banner] :is(.hc-line, .hc-title) { text-shadow: 0 0 2px var(--c-paper), 0 0 3px var(--c-paper), 0 0 5px var(--c-paper); }
 .hc-crest-behind { position: absolute; right: -8%; bottom: -4%; width: 78%; height: auto; aspect-ratio: 1; color: var(--c-accent); opacity: 0.11; }
+/* Supporting cast. Opposite the crest, and always in the same slate, so that nobody takes one for somebody's own character. */
+.hc-npc { position: absolute; z-index: 3; top: 0.75em; left: 0.75em; padding: 0.22em 0.5em; border-radius: 0.25em; background: var(--color-npc, #6c757d); color: #fff; font: 700 0.78em/1 var(--font-sans, inherit); letter-spacing: 0.04em; box-shadow: 0 1px 3px rgb(0 0 0 / 0.45); }
+/* Those cards have no corner there. */
+[data-corners="cut"] .hc-npc { left: calc(var(--cut) + 0.25em); }
+[data-variant="mini"] .hc-npc { top: 0.4em; left: 0.4em; }
+[data-variant="strip"] .hc-npc { top: 0.35em; left: 0.35em; font-size: 0.68em; }
 .hc-crest { position: absolute; top: 0.7em; right: 0.7em; width: 1.9em; height: 1.9em; color: var(--c-accent); filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.7)); }
 
 /* ---- Round the edge. Cut corners are drawn as a ring with its middle taken out, because a border cannot follow them. */

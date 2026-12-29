@@ -49,6 +49,7 @@ export async function runJobs() {
   const [posted, locked] = [await postWaiting(), await lockQuietThreads()];
   await expireWanted();
   await settleBoosters();
+  await (await import("./npcs/office")).sweepNpcs();
   // Everybody in play gets a phone, whoever missed out on theirs included. After that it is only tidying up.
   const { settlePhones } = await import("./phone/accounts");
   const phones = await settlePhones();

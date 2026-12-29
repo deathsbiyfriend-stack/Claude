@@ -1,26 +1,30 @@
 import { db } from "./db";
 import { immunityQueue } from "./immunity";
+import { strongest } from "./npcs/cast";
+import { npcRange } from "./npcs/limits";
 import { byPlace } from "./teams";
 import { eventQueue } from "./timeline/read";
 import type { Prisma } from "../generated/prisma/client";
 
 const PAGE = 50;
 export const LATE_HOURS = 24;
+/** Sheets a moderator still has to read. A deleted NPC keeps its status, in case it comes back. */
+const WAITING = { moderationStatus: "PENDING", droppedAt: null } satisfies Prisma.CharacterWhereInput;
 
 /** The sheets boosters have waiting, and which of them for longer than a day. */
 export async function boosterSheets(now = new Date()) {
-  const sheets = await db.character.findMany({ where: { moderationStatus: "PENDING", user: { boosterTier: { gt: 0 } } }, select: { id: true, submittedAt: true } });
+  const sheets = await db.character.findMany({ where: { ...WAITING, user: { boosterTier: { gt: 0 } } }, select: { id: true, submittedAt: true } });
   return { waiting: sheets.length, late: sheets.filter((c) => now.getTime() - c.submittedAt.getTime() > LATE_HOURS * 60 * 60_000).map((c) => c.id) };
 }
 
 /** Character sheets, immunities, Codex drafts and events for the Time Stream. Posts and card pictures go up without waiting. */
 export async function getQueue() {
-  const [characters, codex, immunities, events, totals] = await Promise.all([
+  const [sheets, codex, immunities, events, totals] = await Promise.all([
     db.character.findMany({
-      where: { moderationStatus: "PENDING" },
+      where: WAITING,
       // Boosters first, then whoever has waited longest. They are read sooner, never more kindly.
       orderBy: [{ user: { boosterTier: "desc" } }, { submittedAt: "asc" }],
-      take: PAGE,
+      take: PAGE * 2,
       include: { user: { select: { id: true, username: true, boosterTier: true } }, stats: true, abilities: { orderBy: { type: "asc" } }, memberships: { orderBy: byPlace, include: { faction: { select: { name: true } } } } },
     }),
     db.codexEntry.findMany({
@@ -32,20 +36,31 @@ export async function getQueue() {
     immunityQueue(),
     eventQueue(PAGE),
     Promise.all([
-      db.character.count({ where: { moderationStatus: "PENDING" } }),
+      db.character.groupBy({ by: ["isNpc"], where: WAITING, _count: true }),
       db.codexEntry.count({ where: { moderationStatus: "PENDING" } }),
       db.timelineEvent.count({ where: { moderationStatus: "PENDING" } }),
     ]),
   ]);
   // Editing a sheet clears its comment, so what was asked for last time comes from the log.
   const asked = await db.moderationAction.findMany({
-    where: { targetType: "CHARACTER", action: "DENY", targetId: { in: characters.map((c) => c.id) } },
+    where: { targetType: "CHARACTER", action: "DENY", targetId: { in: sheets.map((c) => c.id) } },
     orderBy: { createdAt: "desc" },
     distinct: ["targetId"],
     select: { targetId: true, comment: true },
   });
   const requests = new Map(asked.map((a) => [a.targetId, a.comment]));
-  return { characters: characters.map((c) => ({ ...c, lastRequest: requests.get(c.id) ?? null })), codex, immunities, events, totals: { characters: totals[0], codex: totals[1], immunities: immunities.length, events: totals[2] } };
+  const all = sheets.map((c) => ({ ...c, lastRequest: requests.get(c.id) ?? null }));
+  const cast = all.filter((c) => c.isNpc);
+  // How strong an NPC may be follows from the best character of its player.
+  const best = new Map(await Promise.all([...new Set(cast.map((c) => c.userId))].map(async (id) => [id, await strongest(db, id)] as const)));
+  const npcs = cast.map((c) => {
+    const top = best.get(c.userId) ?? null;
+    const range = top && npcRange(top.total);
+    const total = c.stats?.total ?? 0;
+    return { ...c, strongest: top, range, fits: range !== null && total >= range.floor && total <= range.cap };
+  });
+  const counted = (npc: boolean) => totals[0].find((t) => t.isNpc === npc)?._count ?? 0;
+  return { characters: all.filter((c) => !c.isNpc), npcs, codex, immunities, events, totals: { characters: counted(false), npcs: counted(true), codex: totals[1], immunities: immunities.length, events: totals[2] } };
 }
 export type Queue = Awaited<ReturnType<typeof getQueue>>;
 
@@ -96,8 +111,8 @@ export async function getModerationLog(take = 60, where?: Prisma.ModerationActio
     }),
   ]);
   return actions.map((a) => {
-    // An event that was deleted leaves its title in the comment.
-    const deleted = a.action === "TIMELINE_EVENT_DELETE" ? { title: a.comment ?? "an event", href: "/timeline" } : a.action === "PHONE_RESERVE" || a.action === "PHONE_RELEASE" ? { title: a.comment ?? "a handle", href: "/admin?tab=phone" } : null;
+    // Whatever is gone for good leaves its name in the comment.
+    const deleted = a.action === "TIMELINE_EVENT_DELETE" ? { title: a.comment ?? "an event", href: "/timeline" } : a.action === "NPC_HARD_DELETE" ? { title: a.comment ?? "an NPC", href: "/admin?tab=npcs" } : a.action === "PHONE_RESERVE" || a.action === "PHONE_RELEASE" ? { title: a.comment ?? "a handle", href: "/admin?tab=phone" } : null;
     return { id: a.id, action: a.action, targetType: a.targetType, comment: deleted ? null : a.comment, createdAt: a.createdAt, moderator: a.moderator.username, target: deleted ?? targets.get(a.targetId) ?? null };
   });
 }

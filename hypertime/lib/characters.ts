@@ -1,4 +1,5 @@
 import { ApiError } from "./api";
+import { mayKeep, ON_SHOW } from "./npcs/filters";
 import { ABILITY_TYPES, type AbilityKind } from "./ability-text";
 import { tierInfo } from "./boosters/perks";
 import { pickStats, type StatBlock } from "./attributes";
@@ -34,12 +35,12 @@ const sheetInclude = {
   looks: { where: { use: "MAIN" }, select: { design: true } },
 } satisfies Prisma.CharacterInclude;
 
-/** Who the ranking is about. */
-export const RANKED = { approved: true, unranked: false } satisfies Prisma.CharacterWhereInput;
+/** Who the ranking is about: the characters people play. */
+export const RANKED = { approved: true, unranked: false, isNpc: false } satisfies Prisma.CharacterWhereInput;
 
 /** Ties share a place, so this counts only the characters strictly above. Null for anybody without a place. */
-export const placeOf = async (c: { approved: boolean; unranked: boolean; stats: { total: number } | null }) =>
-  c.approved && !c.unranked && c.stats ? 1 + (await db.characterStats.count({ where: { total: { gt: c.stats.total }, character: RANKED } })) : null;
+export const placeOf = async (c: { approved: boolean; unranked: boolean; isNpc: boolean; stats: { total: number } | null }) =>
+  c.approved && !c.unranked && !c.isNpc && c.stats ? 1 + (await db.characterStats.count({ where: { total: { gt: c.stats.total }, character: RANKED } })) : null;
 
 export type CharacterSheet = NonNullable<Awaited<ReturnType<typeof getCharacter>>>;
 
@@ -51,21 +52,25 @@ export async function getCharacter(id: string, viewer: Pick<Viewer, "id" | "role
   const retired = character.droppedAt !== null && character.moderationStatus === "APPROVED";
   if (!character.approved && !retired && !mine && !isMod(viewer)) return null;
 
+  // Beating an NPC is not something to brag about: only fights between two played characters count for them.
+  const counts = { status: "ENDED", ...(!character.isNpc && { combatants: { none: { character: { isNpc: true } } } }) } satisfies Prisma.EncounterWhereInput;
   const [ranks, wins, fights, active, place] = await Promise.all([
     getRanks(),
-    db.encounter.count({ where: { winnerId: id, status: "ENDED" } }),
-    db.encounter.count({ where: { status: "ENDED", winnerId: { not: null }, combatants: { some: { characterId: id } } } }),
+    db.encounter.count({ where: { ...counts, winnerId: id } }),
+    db.encounter.count({ where: { AND: [counts, { winnerId: { not: null }, combatants: { some: { characterId: id } } }] } }),
     db.encounter.count({ where: { status: "ACTIVE", combatants: { some: { characterId: id } } } }),
     placeOf(character),
   ]);
   const stats = pickStats(character.stats);
   const rank = getRank(character.stats.total, ranks);
-  const { modComment, _count, immunities, ...rest } = character;
+  const { modComment, _count, immunities, deletionReason, deletedById, ...rest } = character;
   const [held] = immunities;
   const inForce = held?.status === "ACTIVE" ? [held] : [];
   return {
     ...rest,
     modComment: mine || isMod(viewer) ? modComment : null,
+    /** Why an NPC was deleted, and whether somebody else did it. */
+    deletion: character.isNpc && character.droppedAt && (mine || isMod(viewer)) ? { reason: deletionReason, byStaff: deletedById !== null && deletedById !== character.userId } : null,
     powers: powersOf({ ...character, immunities: inForce }),
     /** In force, or asked for. Only their player and the moderators see one that is still a request. */
     immunityRow: held && (held.status === "ACTIVE" || mine || isMod(viewer)) ? { id: held.id, kind: held.kind, subject: held.subject, status: held.status } : null,
@@ -79,6 +84,8 @@ export async function getCharacter(id: string, viewer: Pick<Viewer, "id" | "role
     played: _count.posts + _count.combatants > 0,
     place,
     mine,
+    /** They, or the staff for one of the forum's NPCs, can change the sheet and the card. */
+    keeps: mine || (character.isSystemNpc && isMod(viewer)),
   };
 }
 
@@ -89,6 +96,8 @@ export const rosterSelect = {
   species: true,
   portraitUrl: true,
   unranked: true,
+  isNpc: true,
+  isSystemNpc: true,
   user: { select: { username: true } },
   stats: true,
   memberships: { orderBy: byPlace, select: { faction: { select: { slug: true, name: true, color: true } } } },
@@ -96,17 +105,20 @@ export const rosterSelect = {
 } satisfies Prisma.CharacterSelect;
 export type RosterCharacter = Prisma.CharacterGetPayload<{ select: typeof rosterSelect }>;
 
-/** Strongest first, and after them whoever is not in the ranking. */
-export async function listRoster(filter: { q?: string; faction?: string; rank?: string; ranked?: boolean; take?: number } = {}): Promise<RosterCharacter[]> {
+/** Strongest first, and after them whoever is not in the ranking. `cast` says whether NPCs are in it, or are all there is. */
+export async function listRoster(filter: { q?: string; faction?: string; rank?: string; ranked?: boolean; cast?: "with" | "without" | "only"; player?: string; take?: number } = {}): Promise<RosterCharacter[]> {
+  const { cast = "with" } = filter;
   return db.character.findMany({
     where: {
-      ...(filter.ranked ? RANKED : { approved: true }),
+      ...(filter.ranked ? RANKED : { ...ON_SHOW, ...(cast !== "with" && { isNpc: cast === "only" }) }),
       memberships: filter.faction ? { some: { faction: { slug: filter.faction } } } : undefined,
       stats: filter.rank ? { rank: filter.rank } : undefined,
+      user: filter.player ? { username: { equals: filter.player, mode: "insensitive" } } : undefined,
       OR: filter.q ? [{ name: { contains: filter.q, mode: "insensitive" } }, { alias: { contains: filter.q, mode: "insensitive" } }, { user: { username: { contains: filter.q, mode: "insensitive" } } }] : undefined,
     },
-    orderBy: [{ unranked: "asc" }, { stats: { total: "desc" } }, { name: "asc" }],
-    take: filter.take ?? 200,
+    // In a team's list the supporting cast comes after everybody else. On the roster they stand between them.
+    orderBy: [...(filter.faction && !filter.q ? [{ isNpc: "asc" as const }] : []), { unranked: "asc" }, { stats: { total: "desc" } }, { name: "asc" }],
+    take: filter.take ?? 300,
     select: rosterSelect,
   });
 }
@@ -129,7 +141,7 @@ function checkStats(stats: StatBlock, cap: number, previous?: StatBlock) {
 }
 
 /** Higher ranks have room for more. An immunity takes the place of one passive. */
-function checkAbilities(input: CharacterData, rank: Rank, immune = false) {
+export function checkAbilities(input: CharacterData, rank: Rank, immune = false) {
   const room = abilityLimits(rank.order);
   for (const [type, { plural }] of Object.entries(ABILITY_TYPES) as [AbilityKind, (typeof ABILITY_TYPES)[AbilityKind]][]) {
     const count = input.abilities.filter((a) => a.type === type).length;
@@ -140,7 +152,7 @@ function checkAbilities(input: CharacterData, rank: Rank, immune = false) {
   }
 }
 
-const abilityRows = (input: CharacterData) =>
+export const abilityRows = (input: CharacterData) =>
   input.abilities.map((a) => ({
     ...a,
     ...(a.type !== "ACTIVE" && { damageType: null, extra: null, origin: "innate", sources: [] }),
@@ -152,7 +164,7 @@ const abilityRows = (input: CharacterData) =>
   }));
 
 /** The free resistance from the sheet, next to whatever was bought. One raised to major stays major when its type changes. */
-function resistancesFor(input: CharacterData, before: Resistance[] = []): Resistance[] {
+export function resistancesFor(input: CharacterData, before: Resistance[] = []): Resistance[] {
   const bought = before.filter((r) => r.from === "shop");
   const was = before.find((r) => r.from === "sheet");
   if (!input.resistance) {
@@ -168,7 +180,7 @@ function resistancesFor(input: CharacterData, before: Resistance[] = []): Resist
   return [{ type, tier: was?.tier ?? "minor", origin, from: "sheet" }, ...bought];
 }
 
-async function ownedCosmetics(tx: Tx, userId: string, itemIds: string[]) {
+export async function ownedCosmetics(tx: Tx, userId: string, itemIds: string[]) {
   if (itemIds.length === 0) return [];
   const held = await tx.inventory.findMany({ where: { userId, itemId: { in: itemIds }, item: { cosmeticType: { in: ["OUTFIT", "EMBLEM", "WEAPON"] } } }, include: { item: true } });
   if (held.length !== new Set(itemIds).size) throw new ApiError(422, "You can only equip cosmetics you own.");
@@ -178,14 +190,14 @@ async function ownedCosmetics(tx: Tx, userId: string, itemIds: string[]) {
 }
 
 /** Which characters take up a canon slot: anyone claimed, and any application still waiting. Not one dropped or turned down. */
-const holdsSlot = { droppedAt: null, OR: [{ claimedAs: { not: null } }, { moderationStatus: { not: "DENIED" } }] } satisfies Prisma.CharacterWhereInput;
+const holdsSlot = { isNpc: false, droppedAt: null, OR: [{ claimedAs: { not: null } }, { moderationStatus: { not: "DENIED" } }] } satisfies Prisma.CharacterWhereInput;
 
 /** How many canon characters this player may have, how many they do, and what they have left for original ones. */
 export async function allowance(tx: Tx | typeof db, userId: string, exceptId?: string) {
   const [holders, originals, held, { boosterTier }] = await Promise.all([
     tx.character.findMany({ where: { userId, kind: "CANON", id: { not: exceptId }, ...holdsSlot }, orderBy: { createdAt: "asc" }, select: { name: true, alias: true } }),
     // One sent back for changes keeps the free place, the same way a paid one keeps its token.
-    tx.character.count({ where: { userId, kind: "ORIGINAL", tokenSpent: false, droppedAt: null, id: { not: exceptId } } }),
+    tx.character.count({ where: { userId, isNpc: false, kind: "ORIGINAL", tokenSpent: false, droppedAt: null, id: { not: exceptId } } }),
     tx.inventory.findMany({ where: { userId, item: { type: { in: ["CANON_SLOT", "OC_TOKEN"] } } }, select: { quantity: true, item: { select: { type: true } } } }),
     tx.user.findUniqueOrThrow({ where: { id: userId }, select: { boosterTier: true } }),
   ]);
@@ -227,7 +239,7 @@ export async function createCharacter(viewer: Viewer, input: CharacterData) {
     const ranks = await getRanks(tx);
     const total = checkStats(input.stats, pointCap(ranks));
     checkAbilities(input, getRank(total, ranks));
-    const waiting = await tx.character.count({ where: { userId: viewer.id, moderationStatus: "PENDING" } });
+    const waiting = await tx.character.count({ where: { userId: viewer.id, isNpc: false, moderationStatus: "PENDING" } });
     if (waiting >= 3) throw new ApiError(409, "You already have three characters waiting for review. Give the moderators a chance to catch up.");
     const tokenSpent = await claimKind(tx, viewer.id, kind);
     const character = await tx.character.create({
@@ -250,7 +262,7 @@ export async function createCharacter(viewer: Viewer, input: CharacterData) {
     if (input.factionIds) await saveTeams(tx, character.id, input.factionIds);
     return character;
   });
-  await finishDraft(viewer.id, "character");
+  await finishDraft(viewer.id, input.draft);
   queueChanged();
   return { id: created.id, tokenSpent: created.tokenSpent };
 }
@@ -261,7 +273,7 @@ export async function updateCharacter(viewer: Viewer, id: string, input: Charact
     // Returning a rank or training waits here, so the points cannot be both given back and kept.
     await lockPlayer(tx, viewer.id);
     const current = await tx.character.findUnique({ where: { id }, include: { stats: true, immunities: { where: { status: { in: ["ASKED", "GRANTED", "ACTIVE"] } } }, combatants: { where: { encounter: { status: { in: ["ACTIVE", "CHALLENGED"] } } }, take: 1 } } });
-    if (!current?.stats || current.userId !== viewer.id || current.droppedAt) throw new ApiError(404, "That character does not exist.");
+    if (!current?.stats || current.userId !== viewer.id || current.droppedAt || current.isNpc) throw new ApiError(404, "That character does not exist.");
     if (current.combatants.length > 0) throw new ApiError(409, `${current.name} is in a fight. Finish it before changing the sheet.`);
     await assertFonts(viewer.id, input.backstory, current.backstory);
     const ranks = await getRanks(tx);
@@ -319,6 +331,8 @@ export async function setAttributes(viewer: Viewer, id: string, stats: StatBlock
   const { character, saved } = await db.$transaction(async (tx) => {
     const character = await tx.character.findUnique({ where: { id }, include: { stats: true, combatants: { where: { encounter: { status: "ACTIVE" } }, take: 1 } } });
     if (!character?.stats) throw new ApiError(404, "That character does not exist.");
+    // How strong an NPC can be follows from the characters of their player. Staff change the forum's on the sheet itself.
+    if (character.isNpc) throw new ApiError(400, "The points of an NPC are changed on their sheet.");
     if (character.combatants.length > 0) throw new ApiError(409, `${character.name} is in a fight. Finish it, or end it from the thread, before changing the attributes.`);
     const saved = await saveStats(tx, id, stats, await getRanks(tx));
     const before = pickStats(character.stats);
@@ -332,8 +346,9 @@ export async function setAttributes(viewer: Viewer, id: string, stats: StatBlock
 
 /** Admins only. Takes a character out of the ranking, or puts them back. Nothing on the sheet changes. */
 export async function setRanked(viewer: Viewer, id: string, ranked: boolean) {
-  const character = await db.character.findUnique({ where: { id }, select: { name: true, alias: true, userId: true } });
+  const character = await db.character.findUnique({ where: { id }, select: { name: true, alias: true, userId: true, isNpc: true } });
   if (!character) throw new ApiError(404, "That character does not exist.");
+  if (character.isNpc) throw new ApiError(400, "NPCs are never in the ranking.");
   const changed = await db.$transaction(async (tx) => {
     const { count } = await tx.character.updateMany({ where: { id, unranked: ranked }, data: { unranked: !ranked } });
     if (count > 0) await tx.moderationAction.create({ data: { moderatorId: viewer.id, targetType: "CHARACTER", targetId: id, action: ranked ? "RANK" : "UNRANK" } });
@@ -352,7 +367,7 @@ export async function setRanked(viewer: Viewer, id: string, ranked: boolean) {
 export async function equipCosmetic(viewer: Viewer, characterId: string, itemId: string, equipped: boolean) {
   return db.$transaction(async (tx) => {
     await lockPlayer(tx, viewer.id);
-    const character = await tx.character.findFirst({ where: { id: characterId, userId: viewer.id }, select: { id: true } });
+    const character = await tx.character.findFirst({ where: { id: characterId, droppedAt: null, ...mayKeep(viewer) }, select: { id: true } });
     if (!character) throw new ApiError(404, "That character does not exist.");
     const [cosmetic] = await ownedCosmetics(tx, viewer.id, [itemId]);
     await tx.characterCosmetic.deleteMany({ where: { characterId, type: cosmetic.type } });
@@ -362,7 +377,7 @@ export async function equipCosmetic(viewer: Viewer, characterId: string, itemId:
 }
 
 /** The main team first. They are all written again, so that no two ever hold the same place. */
-async function saveTeams(tx: Tx, characterId: string, factionIds: string[]) {
+export async function saveTeams(tx: Tx, characterId: string, factionIds: string[]) {
   const held = await tx.factionMember.findMany({ where: { characterId } });
   const real = await tx.faction.findMany({ where: { id: { in: factionIds } }, select: { id: true } });
   await tx.factionMember.deleteMany({ where: { characterId } });
@@ -375,7 +390,7 @@ async function saveTeams(tx: Tx, characterId: string, factionIds: string[]) {
 export async function setTeam(viewer: Viewer, characterId: string, factionId: string, move: TeamMove) {
   return db.$transaction(async (tx) => {
     await lockPlayer(tx, viewer.id);
-    const character = await tx.character.findFirst({ where: { id: characterId, userId: viewer.id }, include: { memberships: { orderBy: byPlace } } });
+    const character = await tx.character.findFirst({ where: { id: characterId, ...mayKeep(viewer) }, include: { memberships: { orderBy: byPlace } } });
     if (!character) throw new ApiError(404, "That character does not exist.");
     if (!character.approved) throw new ApiError(409, `${character.name} has to be approved first.`);
     if (move !== "leave" && !(await tx.faction.findUnique({ where: { id: factionId } }))) throw new ApiError(404, "That faction does not exist.");

@@ -1,7 +1,7 @@
 import Link from "@/components/link";
 import type { ThreadPost } from "@/lib/thread-view";
 import { cn } from "@/lib/utils";
-import { UserAvatar } from "../avatar";
+import { Portrait, UserAvatar } from "../avatar";
 import { SpokenBox } from "../cards/post-box";
 import { PostCard } from "../cards/post-card";
 import { CombatLogCard } from "../combat/combat-log-card";
@@ -16,14 +16,16 @@ import { PostTools } from "./post-tools";
  */
 export function Post({ post, now, locked, parentId, nested, lead }: { post: ThreadPost; now: number; locked: boolean; parentId?: string; nested?: boolean; lead?: boolean }) {
   const { character, author } = post;
-  const speaker = character ? character.alias || character.name : author.username;
+  // An NPC can be deleted, and later erased for good. What they said stays.
+  const deleted = Boolean(character?.isNpc && character.droppedAt);
+  const speaker = character ? character.alias || character.name : post.nobody ? "Unknown character" : author.username;
   const combat = post.kind === "COMBAT" && post.combatLog;
 
   return (
     <article id={`post-${post.id}`} className="scroll-mt-24 target:[&>div]:outline-2 target:[&>div]:outline-offset-2 target:[&>div]:outline-gold" aria-label={`Post by ${speaker}`}>
-      <SpokenBox id={character?.id} className={nested ? "p-4 sm:p-5" : "p-4 sm:p-6"}>
+      <SpokenBox id={deleted ? undefined : character?.id} className={nested ? "p-4 sm:p-5" : "p-4 sm:p-6"}>
         <div className={cn("flex flex-col gap-x-7 gap-y-4", !nested && "sm:flex-row")}>
-          {character?.stats ? (
+          {character?.stats && !deleted ? (
             <header className={cn("shrink-0", !nested && (lead ? "sm:w-48 lg:w-60" : "sm:w-36"))}>
               <PostCard id={character.id} variant="strip" className={cn(!nested && "sm:hidden")} />
               {!nested && (
@@ -34,14 +36,25 @@ export function Post({ post, now, locked, parentId, nested, lead }: { post: Thre
             </header>
           ) : (
             <header className={cn("flex shrink-0 gap-3.5", !nested && "sm:w-36 sm:flex-col sm:gap-2.5")}>
-              <UserAvatar user={author} size={nested ? 52 : 60} />
+              {deleted || post.nobody ? (
+                <span className="grayscale">
+                  <Portrait src={character?.portraitUrl} name={speaker} className="w-15" sizes="60px" />
+                </span>
+              ) : (
+                <UserAvatar user={author} size={nested ? 52 : 60} />
+              )}
               <div className="min-w-0 space-y-1.5">
                 <p className={cn("leading-none font-extrabold [font-stretch:78%] [overflow-wrap:anywhere]", nested ? "text-xl" : "text-2xl")}>
-                  <Link href={character ? `/characters/${character.id}` : `/u/${author.username}`} className="hover:underline">
-                    {speaker}
-                  </Link>
+                  {post.nobody ? (
+                    <span className="text-muted-foreground">{speaker}</span>
+                  ) : (
+                    <Link href={character ? `/characters/${character.id}` : `/u/${author.username}`} className="hover:underline">
+                      {deleted ? <s className="text-muted-foreground">{speaker}</s> : speaker}
+                    </Link>
+                  )}
                 </p>
-                {!character && author.role !== "USER" && <p className="text-sm leading-snug text-muted-foreground">{author.role === "ADMIN" ? "Admin" : "Moderator"}</p>}
+                {deleted && <p className="text-sm leading-snug text-muted-foreground">(deleted)</p>}
+                {!character && !post.nobody && author.role !== "USER" && <p className="text-sm leading-snug text-muted-foreground">{author.role === "ADMIN" ? "Admin" : "Moderator"}</p>}
               </div>
             </header>
           )}
@@ -51,9 +64,9 @@ export function Post({ post, now, locked, parentId, nested, lead }: { post: Thre
               <a href={`#post-${post.id}`} className="hover:underline">
                 <TimeAgo date={post.createdAt} />
               </a>
-              {character && (
+              {(character || post.nobody) && (
                 <span>
-                  Played by{" "}
+                  {character && !character.isNpc ? "Played" : "Written"} by{" "}
                   <Link href={`/u/${author.username}`} className="font-semibold hover:underline">
                     {author.username}
                   </Link>

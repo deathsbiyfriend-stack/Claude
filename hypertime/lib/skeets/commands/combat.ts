@@ -15,18 +15,25 @@ const OPEN = { in: ["ACTIVE" as const, "CHALLENGED" as const] };
 
 const myFights = (userId: string) =>
   db.encounter.findMany({
-    where: { status: OPEN, combatants: { some: { character: { userId } } } },
+    where: { status: OPEN, combatants: { some: { OR: [{ playedById: userId }, { character: { userId } }] } } },
     orderBy: { updatedAt: "desc" },
     take: 25,
-    select: { id: true, status: true, turnCharacterId: true, threadId: true, combatants: { select: { characterId: true, character: { select: { name: true, alias: true, userId: true } } } } },
+    select: { id: true, status: true, turnCharacterId: true, threadId: true, combatants: { select: { characterId: true, playedById: true, character: { select: { name: true, alias: true, userId: true } } } } },
   });
+
+/** The fighters this player moves, and among them whoever is to move now. In a fight with an NPC that can be both sides. */
+const sideOf = <T extends { characterId: string; playedById: string | null; character: { userId: string } }>(fight: { turnCharacterId: string | null; combatants: T[] }, userId: string) => {
+  const mine = fight.combatants.filter((c) => (c.playedById ?? c.character.userId) === userId);
+  return mine.find((c) => c.characterId === fight.turnCharacterId) ?? mine[0];
+};
 
 /** The fight as this player sees it: both sides, and buttons for whatever they may do now. */
 async function panel(viewer: Viewer, encounterId: string, said = ""): Promise<Card> {
   const found = await db.encounter.findUnique({ where: { id: encounterId }, select: { threadId: true } });
   const fight = found && (await getOpenEncounter(found.threadId));
   if (!fight || fight.id !== encounterId) return { content: said || "That fight is over.", embeds: [], components: found ? [row(link(`/threads/${found.threadId}`, "Read the fight"))] : [] };
-  const me = fight.fighters.find((f) => f.ownerId === viewer.id);
+  const mine = fight.fighters.filter((f) => f.playerId === viewer.id);
+  const me = mine.find((f) => f.characterId === fight.turnCharacterId) ?? mine[0];
   const them = fight.fighters.find((f) => f !== me)!;
   const open = link(`/threads/${found.threadId}#fight`, "Open the thread");
   const card = (title: string, text: string, components: Row[], color: number = COLOR.red) => ({
@@ -39,10 +46,10 @@ async function panel(viewer: Viewer, encounterId: string, said = ""): Promise<Ca
   const title = `${plain(me.name)} against ${plain(them.name)}`;
   if (fight.status === "CHALLENGED")
     return me.challenger
-      ? card(title, `Waiting for **${plain(them.owner)}** to accept.`, [row(button(`fight:decline:${fight.id}`, "Withdraw"), open)], COLOR.quiet)
-      : card(title, `**${plain(them.owner)}** has challenged you.`, [row(button(`fight:accept:${fight.id}`, "Accept", ButtonStyle.Success), button(`fight:decline:${fight.id}`, "Decline", ButtonStyle.Danger), open)]);
+      ? card(title, `Waiting for **${plain(them.player)}** to accept.`, [row(button(`fight:decline:${fight.id}`, "Withdraw"), open)], COLOR.quiet)
+      : card(title, `**${plain(them.player)}** has challenged you.`, [row(button(`fight:accept:${fight.id}`, "Accept", ButtonStyle.Success), button(`fight:decline:${fight.id}`, "Decline", ButtonStyle.Danger), open)]);
   if (fight.turnCharacterId !== me.characterId) return card(title, `Round ${fight.round}. Waiting for **${plain(them.name)}** to move.`, [row(button(`fight:look:${fight.id}`, "Refresh"), button(`fight:yield:${fight.id}`, "Yield"), open)], COLOR.quiet);
-  return card(title, `Round ${fight.round}. **Your turn.** Moves count at once. To write the scene around one, play it from the thread.`, await moves(viewer, fight, me, open));
+  return card(title, `Round ${fight.round}. **${mine.length > 1 ? `${plain(me.name)} moves.` : "Your turn."}** Moves count at once. To write the scene around one, play it from the thread.`, await moves(viewer, fight, me, open));
 }
 
 async function moves(viewer: Viewer, fight: OpenEncounter, me: OpenEncounter["fighters"][number], open: ReturnType<typeof link>) {
@@ -66,8 +73,8 @@ async function moves(viewer: Viewer, fight: OpenEncounter, me: OpenEncounter["fi
 type Move = Parameters<typeof resolve>[1]["action"];
 
 async function play(viewer: Viewer, encounterId: string, action: Move) {
-  const found = await db.encounter.findUnique({ where: { id: encounterId }, select: { combatants: { select: { characterId: true, character: { select: { userId: true } } } } } });
-  const mine = found?.combatants.find((c) => c.character.userId === viewer.id);
+  const found = await db.encounter.findUnique({ where: { id: encounterId }, select: { turnCharacterId: true, combatants: { select: { characterId: true, playedById: true, character: { select: { userId: true } } } } } });
+  const mine = found && sideOf(found, viewer.id);
   const theirs = found?.combatants.find((c) => c !== mine);
   if (!mine || !theirs) throw new ApiError(403, "You are not in this fight. I admire the enthusiasm.");
   const { log } = await resolve(viewer, { encounterId, attackerId: mine.characterId, defenderId: theirs.characterId, action, narration: "" });
@@ -125,7 +132,7 @@ export const combat: Module = {
           run: async (_, viewer) => {
             const fights = await myFights(viewer.id);
             if (fights.length === 0) return "You have no fights on. Peace in our time. Start one with `/combat start`.";
-            const myTurn = (f: (typeof fights)[number]) => f.combatants.some((c) => c.character.userId === viewer.id && c.characterId === f.turnCharacterId);
+            const myTurn = (f: (typeof fights)[number]) => sideOf(f, viewer.id)?.characterId === f.turnCharacterId;
             const [first] = [...fights].sort((a, b) => Number(myTurn(b)) - Number(myTurn(a)));
             const shown = await panel(viewer, first.id);
             if (fights.length === 1) return shown;
@@ -139,7 +146,9 @@ export const combat: Module = {
             const me = await findCharacter(viewer, i.options.getString("as"), "ready");
             const them = await findCharacter(viewer, i.options.getString("opponent", true), "others");
             const thread = await findThread(viewer, i.options.getString("thread", true));
-            await challenge(viewer, { threadId: thread.id, attackerId: me.id, defenderId: them.id });
+            const { first } = await challenge(viewer, { threadId: thread.id, attackerId: me.id, defenderId: them.id });
+            // You play both sides against an NPC of your own, or one of the forum's.
+            if (first) return { content: `**${plain(calledBy(me))}** against **${plain(calledBy(them))}** in **${plain(thread.title)}**. You play both sides, and **${plain(first)}** goes first. Take the turns with \`/combat show\`, or write them in the thread.`, components: [row(link(`/threads/${thread.id}#fight`, "Open the thread"))] };
             return { content: `**${plain(calledBy(me))}** has challenged **${plain(calledBy(them))}** in **${plain(thread.title)}**. I have informed them, and I will keep score.`, components: [row(link(`/threads/${thread.id}#fight`, "Open the thread"))] };
           },
         }),

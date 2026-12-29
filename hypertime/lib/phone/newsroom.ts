@@ -87,8 +87,9 @@ export const newStory = (threadId: string) =>
 export const fightOver = (encounterId: string, how: "won" | "yielded" | "drew") =>
   quietly(
     (async () => {
-      const fight = await db.encounter.findUnique({ where: { id: encounterId }, select: { threadId: true, winnerId: true, round: true, combatants: { orderBy: { challenger: "desc" }, select: { characterId: true, character: named } } } });
-      if (!fight || fight.combatants.length < 2) return;
+      const fight = await db.encounter.findUnique({ where: { id: encounterId }, select: { threadId: true, winnerId: true, round: true, combatants: { orderBy: { challenger: "desc" }, select: { characterId: true, character: { select: { ...named.select, isNpc: true } } } } } });
+      // Beating up the hired help is not news.
+      if (!fight || fight.combatants.length < 2 || fight.combatants.some((c) => c.character.isNpc)) return;
       const key = `fight:${encounterId}`;
       const [a, b] = fight.combatants;
       const winner = fight.winnerId === b.characterId ? b : a;

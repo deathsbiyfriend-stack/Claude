@@ -188,6 +188,8 @@ export const characterSchema = z
     weaknesses: z.array(weaknessSchema).min(1, "Choose at least one weakness.").max(RULES.maxWeaknesses, `Choose at most ${RULES.maxWeaknesses}.`),
     resistance: z.object({ type: z.enum(DAMAGE_KEYS), origin: z.enum(ORIGIN_KEYS) }).nullish().transform((v) => v ?? null),
     cosmetics: z.array(z.uuid()).max(3).default([]),
+    /** Which unfinished sheet this was, so that it can be let go of. A new NPC has a draft of its own. */
+    draft: z.enum(["character", "npc"]).default("character"),
   })
   .superRefine((value, ctx) => {
     const count = (type: string) => value.abilities.filter((a) => a.type === type).length;
@@ -223,6 +225,12 @@ export const characterSchema = z
   });
 
 export type CharacterInput = z.input<typeof characterSchema>;
+
+/** The same sheet for an NPC. They are neither canon nor original, and staff can make one for the whole forum. */
+export const npcSchema = z.preprocess((sheet) => (sheet && typeof sheet === "object" ? { ...sheet, kind: "ORIGINAL" } : sheet), characterSchema.safeExtend({ forForum: z.boolean().default(false) }));
+export const npcDeleteSchema = z.object({ reason: optionalText(280, "The reason") });
+/** A username, or null to make them one of the forum's. */
+export const npcMoveSchema = z.object({ to: z.string().trim().min(3, "Type a username.").max(24).nullable() });
 
 export const immunitySchema = z
   .object({

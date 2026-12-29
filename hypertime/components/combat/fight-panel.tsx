@@ -57,7 +57,10 @@ export function FightPanel({ encounter, items, locked }: { encounter: OpenEncoun
   const router = useRouter();
   const { run, pending, error } = useRequest();
   const [left, right] = encounter.fighters;
-  const me = encounter.fighters.find((f) => f.ownerId === viewer?.id) ?? null;
+  const mine = encounter.fighters.filter((f) => f.playerId === viewer?.id);
+  // Against an NPC of their own, or one of the forum's, somebody plays both sides. They are whoever moves next.
+  const both = mine.length > 1;
+  const me = mine.find((f) => f.characterId === encounter.turnCharacterId) ?? mine[0] ?? null;
   const them = me ? encounter.fighters.find((f) => f !== me)! : null;
   const active = encounter.status === "ACTIVE";
   const current = encounter.fighters.find((f) => f.characterId === encounter.turnCharacterId);
@@ -85,7 +88,7 @@ export function FightPanel({ encounter, items, locked }: { encounter: OpenEncoun
               : me
                 ? `${them!.name} wants to fight you`
                 : `${left.name} has challenged ${right.name}`
-            : myTurn
+            : myTurn && !both
               ? "Your turn"
               : `${current?.name ?? "Someone"}'s turn`}
         </p>
@@ -116,7 +119,7 @@ export function FightPanel({ encounter, items, locked }: { encounter: OpenEncoun
           </div>
         </div>
       )}
-      {active && me && them && !locked && <TurnForm key={`${encounter.id}:${encounter.round}:${encounter.turnCharacterId}`} encounter={encounter} me={me} them={them} items={items} myTurn={myTurn} />}
+      {active && me && them && !locked && <TurnForm key={`${encounter.id}:${encounter.round}:${encounter.turnCharacterId}`} encounter={encounter} me={me} them={them} items={items} myTurn={myTurn} both={both} />}
       {isMod(viewer) && !me && (
         <div className="flex flex-wrap items-center gap-4 border-t px-5 py-3">
           <Button variant="outline" size="sm" disabled={pending} onClick={end}>
@@ -165,7 +168,7 @@ function listMoves(me: Fighter, them: Fighter, items: FightItem[]): Move[] {
   ];
 }
 
-function TurnForm({ encounter, me, them, items, myTurn }: { encounter: OpenEncounter; me: Fighter; them: Fighter; items: FightItem[]; myTurn: boolean }) {
+function TurnForm({ encounter, me, them, items, myTurn, both }: { encounter: OpenEncounter; me: Fighter; them: Fighter; items: FightItem[]; myTurn: boolean; both: boolean }) {
   const router = useRouter();
   const { run, pending, error } = useRequest();
   const moves = listMoves(me, them, items);
@@ -195,7 +198,7 @@ function TurnForm({ encounter, me, them, items, myTurn }: { encounter: OpenEncou
           }}
         >
           <fieldset>
-            <legend className="mb-2 font-bold">Your move</legend>
+            <legend className="mb-2 font-bold">{both ? `What does ${me.name} do?` : "Your move"}</legend>
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
               {moves.map((m) => (
                 <label
@@ -215,6 +218,7 @@ function TurnForm({ encounter, me, them, items, myTurn }: { encounter: OpenEncou
               ))}
             </div>
           </fieldset>
+          {both && <p className="-mt-2 text-muted-foreground">You play both sides, so {them.name} is next.</p>}
           <WritingBox earns label="Write the moment (optional)" value={text} onChange={(text) => keeper.set({ text })} draft={draft} as={me.characterId} rows={5} placeholder={`What does ${me.name} do, and what does it cost them?`} />
           <FormError>{error}</FormError>
           <Button type="submit" variant="destructive" size="lg" disabled={pending}>
@@ -230,7 +234,7 @@ function TurnForm({ encounter, me, them, items, myTurn }: { encounter: OpenEncou
       <div className="flex flex-wrap items-center gap-3 border-t pt-4">
         {yielding ? (
           <>
-            <p className="font-semibold">Yield? {them.name} wins the fight.</p>
+            <p className="font-semibold">{both ? `Does ${me.name} yield? ${them.name} wins the fight.` : `Yield? ${them.name} wins the fight.`}</p>
             <Button variant="destructive" size="sm" disabled={pending} onClick={() => act({ type: "yield" })}>
               Yield the fight
             </Button>
@@ -240,7 +244,7 @@ function TurnForm({ encounter, me, them, items, myTurn }: { encounter: OpenEncou
           </>
         ) : (
           <Button variant="ghost" size="sm" onClick={() => setYielding(true)}>
-            Yield
+            {both ? `${me.name} yields` : "Yield"}
           </Button>
         )}
       </div>

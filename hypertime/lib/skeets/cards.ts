@@ -8,6 +8,7 @@ import { tierName } from "../boosters/perks";
 import { immunityName } from "../immunity";
 import { DAMAGE, extraOf, immunityLine, powersOf, readMake, readStatuses, resistanceLine, STATUS, weaknessLine } from "../powers";
 import type { Queue } from "../moderation-queue";
+import { rangeWords } from "../npcs/limits";
 import { siteUrl } from "../site-url";
 import { teamLine } from "../teams";
 import { FIXED_POINT_WORDS, fixedPointWarning, years, type StreamEra } from "../timeline/stream";
@@ -55,9 +56,9 @@ export function sheetCard(c: CharacterSheet) {
   const words = look && [look.title && `**${plain(look.title)}**`, look.quote && `*“${plain(look.quote)}”*`].filter(Boolean).join("\n");
   const e = embed(plain(calledBy(c)), hex(look?.accent ?? teams[0]?.color))
     .setURL(at(`/characters/${c.id}`))
-    .setDescription(`${c.alias ? `${plain(c.name)}, played` : "Played"} by **${plain(c.user.username)}**${teams.length > 0 ? `\n${plain(teamLine(teams.map((t) => t.name)))}` : ""}${words ? `\n${words}` : ""}\n${statBars(c.stats)}`)
+    .setDescription(`${c.isNpc ? `${c.alias ? `${plain(c.name)}. ` : ""}${c.isSystemNpc ? "An NPC of the forum. Anybody can write as them." : `An NPC of **${plain(c.user.username)}**`}` : `${c.alias ? `${plain(c.name)}, played` : "Played"} by **${plain(c.user.username)}**`}${teams.length > 0 ? `\n${plain(teamLine(teams.map((t) => t.name)))}` : ""}${words ? `\n${words}` : ""}\n${statBars(c.stats)}`)
     .addFields(
-      { name: "Rank", value: `${c.rank.rankName}\n${count(c.stats.total, "point")}${c.place ? `, #${c.place}` : c.approved && c.unranked ? "\nBeyond the ranking" : ""}`, inline: true },
+      { name: "Rank", value: `${c.rank.rankName}\n${count(c.stats.total, "point")}${c.place ? `, #${c.place}` : c.approved && c.unranked && !c.isNpc ? "\nBeyond the ranking" : ""}`, inline: true },
       { name: "In a fight", value: `${c.hp} HP\n${c.energyPool} energy`, inline: true },
       { name: "Record", value: `${count(c.record.wins, "win")}\n${count(c.record.losses, "loss", "losses")}`, inline: true },
     );
@@ -65,7 +66,7 @@ export function sheetCard(c: CharacterSheet) {
   const powers = powerLines(c.powers);
   if (powers.length) e.addFields({ name: "Weaknesses", value: clip(powers.join("\n"), 1024) });
   if (c.cosmetics.length) e.addFields({ name: "Wearing", value: clip(c.cosmetics.map((x) => plain(x.item.name)).join(", "), 1024) });
-  if (!c.approved) e.setFooter({ text: c.droppedAt ? "No longer in play" : c.moderationStatus === "PENDING" ? "Waiting for a moderator. Only you can see this." : "Needs changes. Only you can see this." });
+  if (!c.approved) e.setFooter({ text: c.droppedAt ? (c.isNpc ? "Deleted" : "No longer in play") : c.moderationStatus === "PENDING" ? "Waiting for a moderator. Only you can see this." : "Needs changes. Only you can see this." });
   return withPicture(e, c.portraitUrl);
 }
 
@@ -83,21 +84,31 @@ const fromBooster = (tier: number, what: string) => (tier > 0 ? `§ Booster ${ti
 
 export type Rivals = { holder: string | null; others: number };
 
-export function characterReview(c: Queue["characters"][number], rivals: Rivals) {
+/** How strong an NPC is, next to what its player can have. */
+const fitOf = (c: Queue["npcs"][number]) => {
+  if (!c.strongest || !c.range) return `❌ ${plain(c.user.username)} has no approved character.`;
+  return `${c.fits ? "✅" : "❌"} ${c.stats?.total ?? 0} points, and it can be ${rangeWords(c.range)}. Their strongest is ${plain(c.strongest.name)}, with ${c.strongest.total}.`;
+};
+export const npcReview = (c: Queue["npcs"][number]) => sheetReview(c, "NPC", [{ name: "Strength", value: fitOf(c) }], "/moderation?tab=npcs");
+export const characterReview = (c: Queue["characters"][number], rivals: Rivals) => {
+  const notes = [rivals.holder && `Already played by **${plain(rivals.holder)}**.`, rivals.others > 0 && `${count(rivals.others, "other person has", "other people have")} tried out for the same character. Vote in casting first.`].filter(Boolean);
+  return sheetReview(c, "character", notes.length > 0 ? [{ name: "⚠️ Anomaly detected", value: notes.join("\n") }] : [], "/moderation?tab=characters");
+};
+
+function sheetReview(c: Queue["characters"][number], what: "character" | "NPC", more: { name: string; value: string }[], href: string) {
   const text = toDiscord(c.backstory, siteUrl());
   const e = embed(plain(calledBy(c)), COLOR.blue)
     .setURL(at(`/characters/${c.id}`))
-    .setAuthor({ name: fromBooster(c.user.boosterTier, c.reviewedSheet ? "Character, edited and sent in again" : "New character") })
-    .setDescription(`${c.alias ? `${plain(c.name)}. ` : ""}${c.kind === "CANON" ? "Canon" : "Original"}${c.species ? `, ${plain(c.species)}` : ""}. Sent in by **${plain(c.user.username)}** ${waiting(c.submittedAt)}.\n\n${clip(text, LONG)}${cutShort(text)}`);
+    .setAuthor({ name: fromBooster(c.user.boosterTier, c.reviewedSheet ? `${what === "NPC" ? what : "Character"}, edited and sent in again` : `New ${what}`) })
+    .setDescription(`${c.alias ? `${plain(c.name)}. ` : ""}${what === "NPC" ? "Supporting cast" : c.kind === "CANON" ? "Canon" : "Original"}${c.species ? `, ${plain(c.species)}` : ""}. Sent in by **${plain(c.user.username)}** ${waiting(c.submittedAt)}.\n\n${clip(text, LONG)}${cutShort(text)}`);
   if (c.stats) e.addFields({ name: `${c.stats.total} points, ${c.stats.rank}`, value: statBars(c.stats) });
   if (c.abilities.length) e.addFields({ name: "Abilities", value: clip(abilityList(c.abilities), 1024) });
   const powers = powerLines(powersOf(c));
   if (powers.length) e.addFields({ name: "Weaknesses", value: clip(powers.join("\n"), 1024) });
   if (c.memberships.length > 0) e.addFields({ name: c.memberships.length > 1 ? "Teams" : "Team", value: plain(teamLine(c.memberships.map((m) => m.faction.name))) });
   if (c.lastRequest) e.addFields({ name: "What was asked for last time", value: clip(plain(c.lastRequest), 700) });
-  const notes = [rivals.holder && `Already played by **${plain(rivals.holder)}**.`, rivals.others > 0 && `${count(rivals.others, "other person has", "other people have")} tried out for the same character. Vote in casting first.`].filter(Boolean);
-  if (notes.length) e.addFields({ name: "⚠️ Anomaly detected", value: notes.join("\n") });
-  return { embeds: [withPicture(e, c.portraitUrl)], components: [reviewButtons("CHARACTER", c.id, c.updatedAt, "/moderation?tab=characters")] };
+  if (more.length > 0) e.addFields(more);
+  return { embeds: [withPicture(e, c.portraitUrl)], components: [reviewButtons("CHARACTER", c.id, c.updatedAt, href)] };
 }
 
 export function codexReview(c: Queue["codex"][number]) {

@@ -2,6 +2,7 @@
 import { useState, type ReactNode } from "react";
 import Link from "@/components/link";
 import { calledBy, type CardLive, type CardView } from "@/lib/cards/view";
+import { FORUM_NPCS } from "@/lib/npcs/limits";
 import { isMod } from "@/lib/roles";
 import { CleanCard } from "../moderation/clean-card";
 import { ProfileSong } from "../profile-song";
@@ -46,7 +47,7 @@ export function BigCard({ view, live = null, children }: { view: CardView; live?
       </DialogTrigger>
       <DialogContent className="max-h-[94dvh] max-w-md overflow-y-auto">
         <DialogTitle className="pr-8 text-2xl [overflow-wrap:anywhere]">{name}</DialogTitle>
-        <DialogDescription>Played by {view.player}</DialogDescription>
+        <DialogDescription>{view.cast === "forum" ? `One of the forum’s NPCs. ${FORUM_NPCS}` : view.cast ? `An NPC of ${view.player}` : `Played by ${view.player}`}</DialogDescription>
         <div className="mx-auto w-full max-w-80">
           <Card view={view} live={live} px={320} />
         </div>

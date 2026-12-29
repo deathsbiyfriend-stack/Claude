@@ -90,6 +90,11 @@ export function Card({ view, design = view.design, variant = "full", live = null
           {design.crest === "behind" && view.loadout.emblem && <EmblemGlyph name={view.loadout.emblem} className="hc-crest-behind" />}
         </span>
         <span className="hc-edge" aria-hidden />
+        {view.cast && (
+          <span className="hc-npc" title={view.cast === "forum" ? "One of the forum’s NPCs" : `An NPC of ${view.player}`}>
+            NPC
+          </span>
+        )}
 
         {variant === "strip" ? (
           <div className="hc-row">

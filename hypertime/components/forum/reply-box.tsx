@@ -5,11 +5,12 @@ import { useState } from "react";
 import { toast } from "sonner";
 import type { LookChoices } from "@/lib/cards/cards";
 import { api, useRequest } from "@/lib/client";
+import type { Speaker } from "@/lib/npcs/groups";
 import { Button } from "../ui/button";
 import { useDraft, type DraftKind } from "../use-draft";
 import { FormError } from "../field";
 import { LookPicker } from "./look-picker";
-import { PostLookLink, SpeakerPicker, type Speaker } from "./speaker-picker";
+import { PostLookLink, SpeakerPicker } from "./speaker-picker";
 import { useThread } from "./thread-context";
 import { WritingBox } from "./writing-box";
 

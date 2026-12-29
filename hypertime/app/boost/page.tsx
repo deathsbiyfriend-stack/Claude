@@ -23,7 +23,7 @@ const ONLY = { 1: "1 boost", 2: "2 boosts", 3: "3 boosts or more" } as const;
 
 export default async function BoostPage() {
   const viewer = await getViewer();
-  const [mine, switches, first] = await Promise.all([viewer ? myBoost(viewer) : null, readSwitches(), viewer ? db.character.findFirst({ where: { userId: viewer.id, approved: true, stats: { isNot: null } }, orderBy: { stats: { total: "desc" } }, select: { id: true } }) : null]);
+  const [mine, switches, first] = await Promise.all([viewer ? myBoost(viewer) : null, readSwitches(), viewer ? db.character.findFirst({ where: { userId: viewer.id, approved: true, isNpc: false, stats: { isNot: null } }, orderBy: { stats: { total: "desc" } }, select: { id: true } }) : null]);
   const tiers = ([1, 2, 3] as const).filter((t) => t <= topTier(switches));
   const view = (first && (await cardsFor([first.id], viewer))[first.id]) || STAND_IN;
 

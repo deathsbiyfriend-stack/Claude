@@ -3,7 +3,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useState } from "react";
 import { toast } from "sonner";
 import { Field, FormError } from "@/components/field";
-import { PostLookLink, SpeakerPicker, type Speaker } from "@/components/forum/speaker-picker";
+import { PostLookLink, SpeakerPicker } from "@/components/forum/speaker-picker";
 import { WritingBox } from "@/components/forum/writing-box";
 import Link from "@/components/link";
 import { placeToSend, readPlace, ThreadPlace, type Place } from "@/components/timeline/thread-place";
@@ -15,6 +15,7 @@ import { useDraft, type DraftKind } from "@/components/use-draft";
 import { bySection } from "@/lib/board-sections";
 import type { Board } from "@/lib/boards";
 import { api, useRequest } from "@/lib/client";
+import { firstSpeaker, type Speaker } from "@/lib/npcs/groups";
 
 type SpeakerWithTeams = Speaker & { /** The main one first. */ teams: { id: string; name: string }[] };
 
@@ -41,7 +42,7 @@ function kindFor(blank: Opening, boards: Board[], speakers: SpeakerWithTeams[], 
 export function ThreadForm({ speakers, boards, initialBoard, initialFaction }: { speakers: SpeakerWithTeams[]; boards: Board[]; initialBoard: string; initialFaction: string | null }) {
   const router = useRouter();
   const { run, pending, error, fields } = useRequest();
-  const startWith = speakers.find((s) => s.teams.some((t) => t.id === initialFaction)) ?? speakers[0];
+  const startWith = speakers.find((s) => !s.isSystemNpc && s.teams.some((t) => t.id === initialFaction)) ?? firstSpeaker(speakers);
   const getBoard = (slug: string) => boards.find((b) => b.slug === slug);
   const [kind] = useState(() => {
     const first = startWith?.id ?? null;
@@ -55,7 +56,11 @@ export function ThreadForm({ speakers, boards, initialBoard, initialFaction }: {
   const setPlace = useCallback((place: Place | null) => keeper.set({ place }), [keeper]);
   const inCharacter = getBoard(board)?.inCharacter ?? true;
   const elsewhere = boards.find((b) => !b.inCharacter)?.name;
-  const teams = speakers.find((s) => s.id === speaker)?.teams ?? [];
+  const speaking = speakers.find((s) => s.id === speaker);
+  // The page of a team is for whoever plays somebody on it.
+  const teams = speaking && !speaking.isSystemNpc ? speaking.teams : [];
+  // Only the characters people play have a phone.
+  const canShare = speaking && !speaking.isNpc;
   // Somebody else speaking may not be on that team.
   const listed = teams.find((t) => t.id === faction)?.id ?? null;
 
@@ -87,7 +92,7 @@ export function ThreadForm({ speakers, boards, initialBoard, initialFaction }: {
           const event = made.event && "status" in made.event ? (made.event.status === "PENDING" ? " Its event is with the moderators." : " Its event is on the Time Stream.") : "";
           toast.success("Your thread is up", { description: `It earned you ${made.coins} coins.${event}` });
           if (made.event && "problem" in made.event) toast.error("It is not on the Time Stream yet", { description: made.event.problem });
-          if (share && speaker) {
+          if (share && canShare) {
             // The thread is where putting the phone away brings them.
             try {
               sessionStorage.setItem("hyper-phone-from", `/threads/${made.id}`);
@@ -117,7 +122,8 @@ export function ThreadForm({ speakers, boards, initialBoard, initialFaction }: {
         />
       </div>
       <SpeakerPicker speakers={speakers} value={speaker} onChange={(speaker) => keeper.set({ speaker })} allowSelf={!inCharacter} />
-      {speaker && <PostLookLink speaker={speakers.find((s) => s.id === speaker)} />}
+      {inCharacter && !firstSpeaker(speakers) && <p className="-mt-3 text-muted-foreground">You have no approved character yet, so you can only write as one of the forum’s NPCs here.</p>}
+      <PostLookLink speaker={speaking} />
       {teams.length > 0 && (
         <Field id="team" label="Team page (optional)" hint={listed ? "It is listed on that team’s page as well." : undefined} className="max-w-sm">
           <Select value={listed ?? NONE} onValueChange={(next) => keeper.set({ faction: next === NONE ? null : next })}>
@@ -140,7 +146,7 @@ export function ThreadForm({ speakers, boards, initialBoard, initialFaction }: {
         <Input id="theme" value={theme} onChange={(e) => keeper.set({ theme: e.target.value })} placeholder="https://" aria-describedby="theme-note" />
       </Field>
       {inCharacter && <ThreadPlace value={place} onChange={setPlace} title={title} onFirst={setFirstEvents} />}
-      {speaker && (
+      {canShare && (
         <label className="flex cursor-pointer items-start gap-4 rounded-md bg-card p-4 sm:p-5">
           <Switch checked={share} onCheckedChange={setShare} className="mt-0.5" />
           <span>
@@ -150,7 +156,7 @@ export function ThreadForm({ speakers, boards, initialBoard, initialFaction }: {
         </label>
       )}
       <FormError>{error}</FormError>
-      <Button type="submit" size="lg" disabled={pending || !title.trim() || !text.trim()}>
+      <Button type="submit" size="lg" disabled={pending || !title.trim() || !text.trim() || (inCharacter && !speaker)}>
         {pending ? "Starting" : "Start the thread"}
       </Button>
     </form>

@@ -96,6 +96,8 @@ model User {
   style            Json      @default("{}")
   // No longer used: new pictures do not wait for a moderator. It can go in a later update, once no running copy of the site reads it.
   pictureDeniedAt  DateTime?
+  // The last time a moderator turned down one of their NPCs. Only posts from after it count towards being trusted with them.
+  npcDeniedAt      DateTime?
   // Goes up when the password changes, which ends every session started before.
   sessionVersion   Int       @default(0)
   emailConfirmedAt DateTime?
@@ -206,7 +208,14 @@ model Character {
   // An edit waiting for review changes neither.
   claimedAs        String?
   // Given up by their player. The row stays, because their posts are part of other people's stories.
+  // For an NPC this is a deletion, which can be taken back for a while: see lib/npcs/limits.ts.
   droppedAt        DateTime?
+  deletedById      String?          @db.Uuid
+  deletionReason   String?
+  // Supporting cast. They look and fight like a character, and have no slot, claim, phone, rank or immunity.
+  isNpc            Boolean          @default(false)
+  // One of the forum's own. Staff make these, without limits, and anybody can write as them.
+  isSystemNpc      Boolean          @default(false)
   moderationStatus ModerationStatus @default(PENDING)
   modComment       String?
   // The sheet as a moderator last saw it, so the next review can show what changed.
@@ -236,6 +245,7 @@ model Character {
   phone       PhoneAccount?
   purchases   Purchase[]
 
+  // Two more, only for NPCs, are in the migration that added them: Prisma cannot write an index with a condition.
   @@index([userId])
   @@index([approved])
   @@index([moderationStatus, submittedAt])
@@ -455,6 +465,8 @@ model Post {
   authorId         String           @db.Uuid
   // Which character is speaking. Null means the player, out of character.
   characterId      String?          @db.Uuid
+  // It was somebody once, and an admin has erased them since.
+  characterGone    Boolean          @default(false)
   content          String           @db.Text
   parentId         String?          @db.Uuid
   kind             PostKind         @default(STORY)
@@ -547,6 +559,8 @@ model Combatant {
   id          String  @id @default(uuid(7)) @db.Uuid
   encounterId String  @db.Uuid
   characterId String  @db.Uuid
+  // Who makes their moves. For one of the forum's NPCs that is whoever brought them into the fight.
+  playedById  String? @db.Uuid
   challenger  Boolean @default(false)
   hp          Int
   maxHp       Int
@@ -563,6 +577,7 @@ model Combatant {
 
   @@unique([encounterId, characterId])
   @@index([characterId])
+  @@index([playedById])
   @@map("combatants")
 }
 

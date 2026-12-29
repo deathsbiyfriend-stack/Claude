@@ -1,6 +1,7 @@
 import { activeBan } from "./ban-rules";
 import { placeOf, rosterSelect } from "./characters";
 import { db } from "./db";
+import { ON_SHOW } from "./npcs/filters";
 import { readStyle } from "./profile-style";
 import { spending } from "./purchases";
 import { isMod, type Viewer } from "./roles";
@@ -29,15 +30,16 @@ export async function getProfile(username: string, viewer: Viewer | null) {
 
   const [characters, posts, worn, inventory, ledger, bought, ban, bans] = await Promise.all([
     db.character.findMany({
-      where: { userId: user.id, droppedAt: null, ...(!insider && { approved: true }) },
-      orderBy: [{ approved: "desc" }, { stats: { total: "desc" } }],
+      // The forum's own NPCs are nobody's, whoever made them.
+      where: { userId: user.id, droppedAt: null, isSystemNpc: false, ...(!insider && ON_SHOW) },
+      orderBy: [{ isNpc: "asc" }, { approved: "desc" }, { stats: { total: "desc" } }],
       select: { ...rosterSelect, moderationStatus: true, approved: true, modComment: true },
     }),
     db.post.findMany({
       where: { authorId: user.id, moderationStatus: "APPROVED", thread: { posts: { some: { isOpening: true, moderationStatus: "APPROVED" } } } },
       orderBy: { createdAt: "desc" },
       take: 8,
-      select: { id: true, kind: true, isOpening: true, createdAt: true, character: { select: { name: true, alias: true } }, thread: { select: { id: true, title: true } } },
+      select: { id: true, kind: true, isOpening: true, createdAt: true, character: { select: { name: true, alias: true } }, characterGone: true, thread: { select: { id: true, title: true } } },
     }),
     profileCosmetics(user.id),
     mine ? db.inventory.findMany({ where: { userId: user.id, quantity: { gt: 0 } }, include: { item: true }, orderBy: { item: { type: "asc" } } }) : [],
@@ -48,5 +50,5 @@ export async function getProfile(username: string, viewer: Viewer | null) {
   ]);
 
   const placed = await Promise.all(characters.map(async (c) => ({ ...c, place: await placeOf(c) })));
-  return { ...user, style: readStyle(user.style), mine, insider, characters: placed, posts, ...worn, inventory, ledger, bought, ban, pastBans: bans - (ban ? 1 : 0) };
+  return { ...user, style: readStyle(user.style), mine, insider, characters: placed.filter((c) => !c.isNpc), npcs: placed.filter((c) => c.isNpc), posts, ...worn, inventory, ledger, bought, ban, pastBans: bans - (ban ? 1 : 0) };
 }

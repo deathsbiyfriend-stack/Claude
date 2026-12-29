@@ -7,7 +7,7 @@ import type { Prisma } from "../generated/prisma/client";
 const postInclude = {
   author: { select: { id: true, username: true, avatarUrl: true, role: true } },
   // The rest of what a character shows is on their card: see cardsFor() in lib/cards/cards.ts.
-  character: { select: { id: true, name: true, alias: true, portraitUrl: true, stats: true } },
+  character: { select: { id: true, name: true, alias: true, portraitUrl: true, stats: true, isNpc: true, isSystemNpc: true, droppedAt: true } },
 } satisfies Prisma.PostInclude;
 type PostRow = Prisma.PostGetPayload<{ include: typeof postInclude }>;
 
@@ -32,6 +32,8 @@ function present(post: PostRow, viewer: Viewer | null) {
     editedAt: post.editedAt,
     author: post.author,
     character: post.character,
+    /** Written as somebody who has been erased since. */
+    nobody: post.characterGone && !post.character,
     combatLog: post.combatLog as unknown as CombatLog | null,
     content: readable ? post.content : "",
     /** Set when there is writing here that this viewer cannot read. */

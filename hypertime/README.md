@@ -75,7 +75,7 @@ The forum's name and tagline are in `lib/site.ts`.
 - **Damage** = (attribute + rank attack bonus + ability power + speed edge) − (guard − opening), and never less than 1. There are no dice.
 - **Guard is a third of Durability.** Subtracting all of Durability plus the rank HP bonus made nearly every hit between equals land for exactly 1. To go back to that version, set `guardDivisor: 1` and `rankHpInGuard: true` in `lib/rules.ts`.
 - **Fights need consent.** One player challenges, the other accepts, and a thread holds one open fight at a time.
-- **Only character sheets, immunities, Codex drafts and events for the Time Stream wait for a moderator.** Posts, edits, fight writing and card pictures show at once. Moderators can remove a post or send it back afterwards. A post that was sent back is hidden until its author saves a change, and then it is up again without anybody reading it. `postWaiting()` in `lib/forum.ts` lets through whatever was waiting from before that changed.
+- **Only character sheets, new NPCs, immunities, Codex drafts and events for the Time Stream wait for a moderator.** Posts, edits, fight writing and card pictures show at once. Moderators can remove a post or send it back afterwards. A post that was sent back is hidden until its author saves a change, and then it is up again without anybody reading it. `postWaiting()` in `lib/forum.ts` lets through whatever was waiting from before that changed.
 - **Editing a sheet sends it back to the queue.** Moderators see what changed, and cannot review their own. Admins can.
 - **Two canon characters each, four at most.** The other two slots are bought in the shop. Original characters have no limit. Everyone has room for one for free, and it opens up again if that one is dropped. Each other application spends one OC token (`characters.tokenSpent`). The token comes back if the character is deleted before it was ever approved. The limits are in `lib/rules.ts` and the prices are in the shop tab. They apply to staff as well.
 - **A dropped character keeps their posts.** The row stays because other people's threads depend on it. It gives up its slot, its teams and its place on the roster, and `/announcements` says it is free to claim. A moderator rejecting an approved character does the same, except that the player keeps the sheet and can send it in again. The notice uses the name a moderator approved, so nobody can publish an unread edit by dropping it.
@@ -130,6 +130,17 @@ A character has one main team and up to four sub-teams, all optional. The order 
 - **Live updates use the socket the forum already has** (`push.ts`). When it is down the phone asks again every 30 seconds, and shows no signal.
 - **Phones in the shop** are items like any other, so prices, purchases and returns work the same. Their looks are in `skins.ts` and `components/phone/phone.css`. A new one needs a migration for databases that are already running, like `20270110100100_phone_os`, and a test checks that the two agree.
 - **The news desks write by themselves** (`newsroom.ts`): new stories, finished fights, Fixed Points and new characters, at most six an hour. A headline goes away with the story behind it.
+
+## NPCs
+
+Players can make supporting cast for their stories. An NPC is a row in `characters` with `isNpc`, so sheets, cards, teams, threads, fights and the Time Stream work as they do for anybody. The rules are in `lib/npcs`:
+
+- **Half as strong, and not many.** The total is at most half of the player's strongest approved character, never more than 150, and at least 50 where that fits. Everybody has room for five, and boosters for more. The numbers are in `limits.ts` and `lib/boosters/perks.ts`.
+- **What belongs to played characters is off limits**: phones, claims, ranks, training, immunity and the ranking. `guards.ts` says so in one place. A fight with an NPC in it does not count as a win or a loss for a played character.
+- **A new one waits for a moderator, and edits do not.** Whoever has twenty approved posts since an NPC of theirs was last turned down does not wait.
+- **Deleting is `droppedAt`.** The player can bring them back for 30 days (`cast.ts`). After that an admin can erase them (`office.ts`). Their posts stay, and say "Unknown character".
+- **The forum's NPCs** (`isSystemNpc`) are made by staff, have no limits, and can be written and fought as by everybody. `playedById` on a fighter says who makes their moves. Somebody who brings an NPC of their own, or one of the forum's, plays both sides.
+- **Nobody's NPCs.** If a player is banned for good, theirs disappear from public lists (`ADRIFT` in `filters.ts`) until an admin hands them to somebody at `/admin?tab=npcs`.
 
 ## Writing
 

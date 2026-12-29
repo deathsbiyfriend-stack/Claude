@@ -1,5 +1,6 @@
 import { ApiError } from "../api";
 import { db } from "../db";
+import { mayKeep } from "../npcs/filters";
 import type { Viewer } from "../roles";
 import { removeImage, storeImage } from "../uploads";
 import { LIMITS } from "./design";
@@ -9,7 +10,7 @@ export const MOST_PICTURES = 12;
 export const LEAST_PIXELS = 128;
 const FORMATS = ["jpeg", "png", "webp", "gif", "heif"];
 
-const own = (viewer: Viewer, characterId: string) => ({ id: characterId, userId: viewer.id, droppedAt: null });
+const own = (viewer: Viewer, characterId: string) => ({ id: characterId, droppedAt: null, ...mayKeep(viewer) });
 
 /** Shows at once. A moderator can take it down afterwards: see lib/cards/moderate.ts. */
 export async function addPicture(viewer: Viewer, characterId: string, file: File, alt: string) {

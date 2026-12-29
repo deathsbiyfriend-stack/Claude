@@ -47,7 +47,7 @@ export async function dropCharacter(viewer: Viewer, id: string) {
     where: { id },
     include: { user: { select: { username: true } }, _count: { select: { posts: true, combatants: true } }, combatants: { where: { encounter: { status: OPEN } }, take: 1 } },
   });
-  if (!character || character.userId !== viewer.id || character.droppedAt) throw new ApiError(404, "That character does not exist.");
+  if (!character || character.userId !== viewer.id || character.droppedAt || character.isNpc) throw new ApiError(404, "That character does not exist.");
   if (character.combatants.length > 0) throw new ApiError(409, `${character.name} is in a fight. Finish it or yield first.`);
 
   const unused = !character.claimedAs && character._count.posts === 0 && character._count.combatants === 0;
@@ -87,7 +87,10 @@ export async function rejectCharacter(viewer: Viewer, id: string, reason: string
   if (viewer.role !== "ADMIN" && character.user.role === "ADMIN") throw new ApiError(403, "Only an admin can reject an admin’s character.");
 
   await db.$transaction(async (tx) => {
-    if (!(await endClaim(tx, character, viewer.id))) throw new ApiError(409, `${character.name} is not approved, so there is nothing to take back.`);
+    // An NPC has no claim to end. Their player has to earn it again that the next one goes up by itself.
+    const taken = character.isNpc ? character.approved : await endClaim(tx, character, viewer.id);
+    if (character.isNpc && taken) await tx.user.update({ where: { id: character.userId }, data: { npcDeniedAt: new Date() } });
+    if (!taken) throw new ApiError(409, `${character.name} is not approved, so there is nothing to take back.`);
     await leaveRegistry(tx, id, viewer.id, "The character was rejected");
     await tx.character.update({ where: { id }, data: { approved: false, moderationStatus: "DENIED", modComment: reason } });
   });

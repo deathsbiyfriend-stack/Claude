@@ -4,6 +4,7 @@ import { coinsForPost, WRITING_PAY } from "../writing-coins";
 import { GRACE_DAYS, tierInfo, WELCOME_COINS } from "../boosters/perks";
 import { readSwitches, topTier } from "../boosters/state";
 import { DAMAGE } from "../powers";
+import { NPC } from "../npcs/limits";
 import { REFUNDS } from "../refunds";
 import { RULES } from "../rules";
 import { siteUrl } from "../site-url";
@@ -67,6 +68,20 @@ You have room for ${RULES.canonFree} characters from DC and ${RULES.originalFree
 
 Each character can have a main team and up to ${MOST_TEAMS - 1} sub-teams. Change them on their page whenever you like, and I hand you the roles.`,
     links: [["/characters/new", "Make a character"], ["/factions", "See the teams"]],
+  },
+  npcs: {
+    label: "NPCs",
+    emoji: "🎩",
+    words: () => `An NPC is supporting cast for your stories: a butler, an informant, a villain's right hand. Once you have an approved character, you can ${page("/characters/new?npc=1", `make up to ${NPC.each}`)}.
+
+- They have a sheet and a card like anybody. They can post in threads, fight, join teams and be part of the Time Stream.
+- They can be half as strong as your strongest character, and never more than ${NPC.most} points.
+- They have no phone, no place in the ranking and no immunity, and they cannot rank up or train. Fights against them do not count as wins or losses.
+- A moderator reads a new one first. After ${NPC.trustedPosts} approved posts of yours, new ones go up at once, and edits always do.
+- Deleted one by mistake? You can bring them back for ${NPC.restoreDays} days.
+
+Staff can make NPCs for the whole forum too. Anybody can write and fight as those.`,
+    links: [["/me/npcs", "Your NPCs"], ["/rules#npcs", "How it works"]],
   },
   powers: {
     label: "Powers and weaknesses",
@@ -159,7 +174,7 @@ Coins stay with the writing. Delete a post, and what it earned goes back too.`,
 **You get:**
 - Gold pieces for your characters' cards, and a gold § next to their rank.
 - ${WELCOME_COINS.toLocaleString("en-US")} coins with your first boost, and ${tierInfo(1).stipend} on the first of every month.
-- Room for one more character, and one more look for each of them.
+- Room for one more character and ${tierInfo(1).npcs} more NPCs, and one more look for each of them.
 - Card decorations at half price.
 - Your character sheets are read first. The rules stay the same.
 - The Booster role, with its color, and a private channel here.
@@ -191,7 +206,8 @@ export const isTopic = (key: string | undefined): key is TopicKey => Boolean(key
 /** In a channel each button answers whoever pressed it. In a private answer it turns the page. */
 const topicButtons = (how: "tell" | "show", open?: TopicKey) => {
   const buttons = TOPIC_KEYS.map((key) => button(`guide:${how}:${key}`, TOPICS[key].label, key === open ? ButtonStyle.Primary : ButtonStyle.Secondary, key === open).setEmoji(TOPICS[key].emoji));
-  return buttons.length > 5 ? [row(...buttons.slice(0, 4)), row(...buttons.slice(4))] : [row(...buttons)];
+  // Discord puts at most five in a row.
+  return Array.from({ length: Math.ceil(buttons.length / 5) }, (_, i) => row(...buttons.slice(i * 5, i * 5 + 5)));
 };
 
 export const guideCard = (): Card => ({

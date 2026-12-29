@@ -3,6 +3,7 @@ import { ApiError } from "../../api";
 import { getCharacter, RANKED } from "../../characters";
 import { freeToClaim } from "../../claims";
 import { db } from "../../db";
+import { ON_SHOW } from "../../npcs/filters";
 import type { Viewer } from "../../roles";
 import type { Sheet } from "../../sheet-diff";
 import { act, characterChoices, findCharacter, pageOf, turner, type Module, type Pages } from "../ask";
@@ -91,9 +92,11 @@ export const characters: Module = {
             const user = await db.user.findFirst({ where: typed ? { username: { equals: typed, mode: "insensitive" } } : { id: viewer!.id }, select: { id: true, username: true } });
             if (!user) throw new ApiError(404, `Nobody on the forum is called “${clip(typed!, 40)}”.`);
             const mine = user.id === viewer?.id && !i.options.getBoolean("share");
-            const all = await db.character.findMany({ where: { userId: user.id, droppedAt: null, ...(!mine && { approved: true }) }, orderBy: [{ approved: "desc" }, { stats: { total: "desc" } }], take: 25, include: { stats: true } });
+            const all = await db.character.findMany({ where: { userId: user.id, droppedAt: null, isSystemNpc: false, ...(!mine && ON_SHOW) }, orderBy: [{ isNpc: "asc" }, { approved: "desc" }, { stats: { total: "desc" } }], take: 40, include: { stats: true } });
             const state = (c: (typeof all)[number]) => (c.approved ? `${c.stats!.total} points, ${c.stats!.rank}` : c.moderationStatus === "PENDING" ? "waiting for a moderator" : "needs changes");
-            return { embeds: [embed(`${plain(user.username)}’s characters`).setURL(at(`/u/${user.username}`)).setDescription(stack(all.map((c) => `**[${plain(calledBy(c))}](${at(`/characters/${c.id}`)})**, ${state(c)}`)) || "Nobody yet. History is patient.")] };
+            const line = (c: (typeof all)[number]) => `**[${plain(calledBy(c))}](${at(`/characters/${c.id}`)})**, ${state(c)}`;
+            const cast = all.filter((c) => c.isNpc);
+            return { embeds: [embed(`${plain(user.username)}’s characters`).setURL(at(`/u/${user.username}`)).setDescription(stack([...all.filter((c) => !c.isNpc).map(line), ...(cast.length > 0 ? [`\n**Their NPCs**`, ...cast.map(line)] : [])]) || "Nobody yet. History is patient.")] };
           },
         }),
       },

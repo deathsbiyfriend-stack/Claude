@@ -24,7 +24,7 @@ export default async function PhonePage({ params, searchParams }: PageProps<"/ph
   const { accounts, activeId } = await openPhone(viewer, typeof query.as === "string" ? query.as : null);
   const active = accounts.find((a) => a.id === activeId);
   const me: Me | null = active ? { id: active.id, userId: viewer.id, viewer, handle: active.handle, name: active.name, characterId: active.characterId } : null;
-  const [data, waiting] = await Promise.all([me && path.length === 0 ? homeScreen(me) : null, accounts.length === 0 ? db.character.findFirst({ where: { userId: viewer.id, moderationStatus: "PENDING" }, orderBy: { createdAt: "desc" }, select: { name: true, alias: true } }) : null]);
+  const [data, waiting] = await Promise.all([me && path.length === 0 ? homeScreen(me) : null, accounts.length === 0 ? db.character.findFirst({ where: { userId: viewer.id, isNpc: false, moderationStatus: "PENDING" }, orderBy: { createdAt: "desc" }, select: { name: true, alias: true } }) : null]);
   const boot: Boot = {
     accounts,
     activeId,

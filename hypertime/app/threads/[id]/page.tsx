@@ -6,6 +6,7 @@ import { cache } from "react";
 import { z } from "zod";
 import { Portrait } from "@/components/avatar";
 import { CardsProvider } from "@/components/cards/cards-context";
+import { NpcTag } from "@/components/characters/npc-tag";
 import { ChallengeButton } from "@/components/combat/challenge-button";
 import { FightPanel } from "@/components/combat/fight-panel";
 import { Post } from "@/components/forum/post";
@@ -24,9 +25,12 @@ import { cardsFor, looksFor } from "@/lib/cards/cards";
 import type { CardLive } from "@/lib/cards/view";
 import { getOpenEncounter } from "@/lib/combat";
 import { db } from "@/lib/db";
+import { firstSpeaker } from "@/lib/npcs/groups";
+import { speakersFor } from "@/lib/npcs/speakers";
 import { talkOf } from "@/lib/phone/home";
 import { getThread, type ThreadPost } from "@/lib/thread-view";
 import { eventsOfThread } from "@/lib/timeline/read";
+import { cn } from "@/lib/utils";
 import { getViewer, isMod } from "@/lib/viewer";
 
 const loadThread = cache(async (id: string) => (z.uuid().safeParse(id).success ? getThread(id, await getViewer()) : null));
@@ -45,7 +49,7 @@ export default async function ThreadPage({ params }: PageProps<"/threads/[id]">)
 
   const [encounter, speakers, items, events, talk] = await Promise.all([
     getOpenEncounter(thread.id),
-    viewer ? db.character.findMany({ where: { userId: viewer.id, approved: true }, orderBy: { stats: { total: "desc" } }, select: { id: true, name: true, alias: true, portraitUrl: true } }) : [],
+    viewer ? speakersFor(viewer) : [],
     viewer ? db.inventory.findMany({ where: { userId: viewer.id, item: { type: "CONSUMABLE" } }, include: { item: true } }) : [],
     eventsOfThread(viewer, thread),
     viewer ? talkOf(thread.id) : 0,
@@ -53,8 +57,10 @@ export default async function ThreadPage({ params }: PageProps<"/threads/[id]">)
 
   const flat = thread.posts.flatMap((p) => [p, ...p.replies]);
   const cast = [...new Map(flat.filter((p) => p.character).map((p) => [p.character!.id, p])).values()];
-  const others = cast.filter((p) => p.author.id !== viewer?.id).map((p) => ({ ...p.character!, player: p.author.username }));
+  const mine = new Set(speakers.map((s) => s.id));
+  const others = cast.filter((p) => !mine.has(p.character!.id) && !p.character!.droppedAt).map((p) => ({ ...p.character!, player: p.author.username }));
   const last = flat.filter((p) => p.mine).at(-1);
+  const first = firstSpeaker(speakers)?.id ?? null;
   const fighting = encounter?.status === "ACTIVE" ? encounter.fighters : [];
   const [cards, looks] = await Promise.all([
     cardsFor([...new Set([...cast.map((p) => p.character!.id), ...speakers.map((s) => s.id), ...(encounter?.fighters ?? []).map((f) => f.characterId)])], viewer, { threadId: thread.id, fighting: fighting.map((f) => f.characterId) }),
@@ -160,7 +166,7 @@ export default async function ThreadPage({ params }: PageProps<"/threads/[id]">)
           <div className="space-y-6 pt-6">
             {encounter && <FightPanel encounter={encounter} locked={thread.locked} items={items.map((i) => ({ id: i.itemId, name: i.item.name, value: i.item.value, quantity: i.quantity }))} />}
             {canReply ? (
-              <ReplyBox threadId={thread.id} speakers={speakers} looks={looks} defaultSpeaker={last ? (last.character?.id ?? null) : board?.inCharacter ? (speakers[0]?.id ?? null) : null} />
+              <ReplyBox threadId={thread.id} speakers={speakers} looks={looks} defaultSpeaker={last && !last.nobody ? (last.character ? (mine.has(last.character.id) ? last.character.id : first) : null) : board?.inCharacter ? first : null} />
             ) : thread.locked ? (
               <p className="rounded-md bg-card p-5 text-muted-foreground">This thread is locked, so it cannot take new posts.</p>
             ) : (
@@ -182,7 +188,7 @@ export default async function ThreadPage({ params }: PageProps<"/threads/[id]">)
         <aside className="space-y-8 max-lg:order-first">
           <div className="flex flex-wrap gap-2 lg:flex-col lg:[&_button]:w-full">
             <PlayTheme />
-            {speakers.length > 0 && opening?.status === "APPROVED" && (
+            {speakers.some((s) => !s.isNpc) && opening?.status === "APPROVED" && (
               <Button asChild variant="outline">
                 <PhoneLink href={`/phone/pulse/compose?thread=${thread.id}`}>
                   <Smartphone /> Share on Pulse
@@ -201,8 +207,11 @@ export default async function ThreadPage({ params }: PageProps<"/threads/[id]">)
                     <Link href={`/characters/${p.character!.id}`} className="-mx-2 flex items-center gap-3 rounded-md px-2 py-1.5 hover:bg-accent">
                       <Portrait src={p.character!.portraitUrl} name={p.character!.name} className="w-11" sizes="44px" />
                       <span className="min-w-0 space-y-1">
-                        <span className="block truncate font-bold">{p.character!.alias || p.character!.name}</span>
-                        {p.character!.stats && <RankBadge rank={p.character!.stats.rank} />}
+                        <span className={cn("block truncate font-bold", p.character!.isNpc && p.character!.droppedAt && "text-muted-foreground line-through")}>{p.character!.alias || p.character!.name}</span>
+                        <span className="flex flex-wrap items-center gap-1.5">
+                          {p.character!.stats && <RankBadge rank={p.character!.stats.rank} />}
+                          {p.character!.isNpc && <NpcTag />}
+                        </span>
                       </span>
                     </Link>
                   </li>

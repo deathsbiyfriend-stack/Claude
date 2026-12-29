@@ -35,6 +35,7 @@ export async function latestPosts(take = 6) {
       isOpening: true,
       author: { select: { username: true, avatarUrl: true } },
       character: { select: { name: true, alias: true, portraitUrl: true } },
+      characterGone: true,
       thread: { select: { id: true, title: true } },
     },
   });
@@ -42,17 +43,18 @@ export async function latestPosts(take = 6) {
 
 /** What is waiting on this player: fights, challenges and work a moderator sent back. */
 export async function deskFor(viewer: Viewer) {
-  const mine = { character: { userId: viewer.id } };
+  // Somebody can play one of the forum's NPCs in a fight, so it is about whose move it is, and not whose character.
+  const mine = { OR: [{ playedById: viewer.id }, { character: { userId: viewer.id } }] };
   const [encounters, characters, denied, events] = await Promise.all([
     db.encounter.findMany({
       where: { status: { in: ["ACTIVE", "CHALLENGED"] }, combatants: { some: mine } },
       orderBy: { updatedAt: "desc" },
-      select: { id: true, status: true, turnCharacterId: true, thread: { select: { id: true, title: true } }, combatants: { select: { challenger: true, characterId: true, character: { select: { name: true, alias: true, userId: true } } } } },
+      select: { id: true, status: true, turnCharacterId: true, thread: { select: { id: true, title: true } }, combatants: { select: { challenger: true, characterId: true, playedById: true, character: { select: { name: true, alias: true, userId: true } } } } },
     }),
     db.character.findMany({
-      where: { userId: viewer.id, droppedAt: null },
+      where: { userId: viewer.id, droppedAt: null, isSystemNpc: false },
       orderBy: [{ approved: "desc" }, { stats: { total: "desc" } }],
-      select: { id: true, name: true, alias: true, portraitUrl: true, moderationStatus: true, modComment: true, stats: true, cosmetics: { select: { type: true, item: { select: { design: true } } } } },
+      select: { id: true, name: true, alias: true, portraitUrl: true, isNpc: true, moderationStatus: true, modComment: true, stats: true, cosmetics: { select: { type: true, item: { select: { design: true } } } } },
     }),
     db.post.findMany({ where: { authorId: viewer.id, moderationStatus: "DENIED" }, orderBy: { updatedAt: "desc" }, take: 5, select: { id: true, modComment: true, thread: { select: { id: true, title: true } } } }),
     db.timelineEvent.findMany({ where: { authorId: viewer.id, moderationStatus: "DENIED" }, orderBy: { updatedAt: "desc" }, take: 5, select: { id: true, title: true, modComment: true } }),
@@ -60,18 +62,22 @@ export async function deskFor(viewer: Viewer) {
 
   const tasks: { key: string; href: string; title: string; detail: string | null; tone: "fight" | "fix" }[] = [];
   for (const e of encounters) {
-    const me = e.combatants.find((c) => c.character.userId === viewer.id)!;
-    const them = e.combatants.find((c) => c !== me)!;
+    const mine = e.combatants.filter((c) => (c.playedById ?? c.character.userId) === viewer.id);
+    const me = e.status === "ACTIVE" ? mine.find((c) => c.characterId === e.turnCharacterId) : mine.length === 1 ? mine[0] : null;
+    const them = e.combatants.find((c) => c !== me);
+    if (!me || !them) continue;
     const other = them.character.alias || them.character.name;
     const own = me.character.alias || me.character.name;
     const href = `/threads/${e.thread.id}#fight`;
     if (e.status === "CHALLENGED" && !me.challenger) tasks.push({ key: e.id, href, title: `${other} challenged ${own}`, detail: e.thread.title, tone: "fight" });
-    if (e.status === "ACTIVE" && e.turnCharacterId === me.characterId) tasks.push({ key: e.id, href, title: `Your turn: ${own} against ${other}`, detail: e.thread.title, tone: "fight" });
+    if (e.status === "ACTIVE") tasks.push({ key: e.id, href, title: `Your turn: ${own} against ${other}`, detail: e.thread.title, tone: "fight" });
   }
   for (const c of characters) if (c.moderationStatus === "DENIED") tasks.push({ key: c.id, href: `/characters/${c.id}/edit`, title: `${c.name} needs changes`, detail: c.modComment, tone: "fix" });
   for (const p of denied) tasks.push({ key: p.id, href: `/threads/${p.thread.id}#post-${p.id}`, title: `Post needs changes: ${p.thread.title}`, detail: p.modComment, tone: "fix" });
 
   for (const e of events) tasks.push({ key: e.id, href: eventLink(e.id), title: `Event needs changes: ${e.title}`, detail: e.modComment, tone: "fix" });
 
-  return { tasks, characters, waiting: characters.filter((c) => c.moderationStatus === "PENDING").length };
+  // Their NPCs have a page of their own.
+  const played = characters.filter((c) => !c.isNpc);
+  return { tasks, characters: played, npcs: characters.length - played.length, waiting: characters.filter((c) => c.moderationStatus === "PENDING").length };
 }

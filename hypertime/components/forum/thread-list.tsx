@@ -27,7 +27,7 @@ export async function ThreadList({ threads, showBoard }: { threads: ThreadListIt
                 {opening && opening.moderationStatus !== "APPROVED" && <StatusTag status={opening.moderationStatus} />}
               </div>
               <p className="mt-1 text-sm text-muted-foreground">
-                {speaker ? `${speaker.alias || speaker.name}, played by ${t.author.username}` : t.author.username}
+                {speaker ? `${speaker.alias || speaker.name}, ${speaker.isNpc ? "written" : "played"} by ${t.author.username}` : t.author.username}
                 {boards && ` in ${boards.get(t.category) ?? t.category}`}
                 {t.faction && ` for the ${t.faction.name.replace(/^The /, "")}`}
               </p>

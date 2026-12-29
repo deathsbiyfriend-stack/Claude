@@ -51,7 +51,7 @@ export default async function ShopPage() {
     viewer ? db.inventory.findMany({ where: { userId: viewer.id }, select: { itemId: true, quantity: true, equipped: true, art: true } }) : [],
     viewer ? allowance(db, viewer.id) : null,
     viewer
-      ? db.character.findMany({ where: { userId: viewer.id, approved: true, stats: { isNot: null } }, orderBy: { stats: { total: "desc" } }, include: { stats: true, cosmetics: { select: { type: true, item: { select: { design: true } } } }, combatants: { where: { encounter: { status: "ACTIVE" } }, take: 1, select: { id: true } } } })
+      ? db.character.findMany({ where: { userId: viewer.id, approved: true, isNpc: false, stats: { isNot: null } }, orderBy: { stats: { total: "desc" } }, include: { stats: true, cosmetics: { select: { type: true, item: { select: { design: true } } } }, combatants: { where: { encounter: { status: "ACTIVE" } }, take: 1, select: { id: true } } } })
       : [],
     getRanks(),
     viewer ? forStrength(viewer) : 0,

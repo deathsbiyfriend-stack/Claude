@@ -8,6 +8,7 @@ import { finishDraft } from "../drafts";
 import { assertFonts } from "../font-shop";
 import { visibleThreads } from "../forum";
 import { audit } from "../moderation";
+import { mayPlay } from "../npcs/filters";
 import { notify, queueChanged } from "../notify";
 import { fixedPoint } from "../phone/newsroom";
 import { takeToken } from "../rate-limit";
@@ -35,8 +36,8 @@ async function checkLinks(viewer: Viewer, input: Pick<EventPatch, "description" 
   if (input.description) await assertFonts(viewer.id, input.description);
   const added = (input.characterIds ?? []).filter((id) => !known.includes(id));
   if (added.length > 0) {
-    const found = await db.character.count({ where: { id: { in: added }, approved: true, ...(anybody ? {} : { userId: viewer.id }) } });
-    if (found !== added.length) throw new ApiError(422, anybody ? "Choose approved characters." : "Choose your own approved characters.", { characterIds: "Choose your own approved characters." });
+    const found = await db.character.count({ where: { id: { in: added }, approved: true, ...(anybody ? {} : mayPlay(viewer.id)) } });
+    if (found !== added.length) throw new ApiError(422, anybody ? "Choose approved characters." : "Choose your own approved characters and NPCs.", { characterIds: "Choose your own approved characters and NPCs." });
   }
   if (input.faction && !(await db.faction.count({ where: { slug: input.faction } }))) throw new ApiError(422, "Choose a team from the list.", { faction: "Choose a team from the list." });
   if (input.threadId && !(await db.thread.count({ where: { id: input.threadId, ...visibleThreads(viewer) } }))) throw new ApiError(422, "That thread does not exist.", { threadId: "That thread does not exist." });

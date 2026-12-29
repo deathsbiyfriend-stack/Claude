@@ -1,3 +1,4 @@
+import { Pencil } from "lucide-react";
 import type { Metadata } from "next";
 import Image from "next/image";
 import { notFound } from "next/navigation";
@@ -8,6 +9,7 @@ import { BoosterMark } from "@/components/boosters/mark";
 import { Coin } from "@/components/coins";
 import { CosmeticPreview, toLoadout } from "@/components/cosmetics";
 import Link from "@/components/link";
+import { CastGrid } from "@/components/characters/cast-grid";
 import { EmptyState, StatusTag } from "@/components/page-header";
 import { BanButton, LiftBanButton } from "@/components/moderation/ban-tools";
 import { TakeDownBanner } from "@/components/moderation/banner-tools";
@@ -22,6 +24,7 @@ import { Spending } from "@/components/shop/spending";
 import { StatStrip } from "@/components/stat-panels";
 import { TimeAgo } from "@/components/time-ago";
 import { Button } from "@/components/ui/button";
+import { cardsFor } from "@/lib/cards/cards";
 import { itemName, piecesLent } from "@/lib/cards/catalog";
 import { banLength, whyNotBan } from "@/lib/ban-rules";
 import { skinOf } from "@/lib/phone/skins";
@@ -45,6 +48,7 @@ export default async function ProfilePage({ params }: PageProps<"/u/[username]">
   const user = await load((await params).username);
   if (!user) notFound();
   const viewer = await getViewer();
+  const cast = await cardsFor(user.npcs.map((c) => c.id), viewer);
   const canBan = viewer !== null && whyNotBan(viewer, user) === null;
   const past = user.pastBans > 0 && `Banned ${user.pastBans === 1 ? "once" : `${user.pastBans} times`} before.`;
   const scale = sharedScale(user.characters.map((c) => c.stats));
@@ -172,6 +176,49 @@ export default async function ProfilePage({ params }: PageProps<"/u/[username]">
                 </ul>
               )}
             </section>
+            {(user.npcs.length > 0 || (user.mine && user.characters.some((c) => c.approved))) && (
+              <section id="npcs" className="scroll-mt-24">
+                <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+                  <h2 className="text-3xl">NPCs</h2>
+                  {user.mine && (
+                    <Button asChild variant="outline">
+                      <Link href="/me/npcs">Your NPCs</Link>
+                    </Button>
+                  )}
+                </div>
+                {user.npcs.length === 0 ? (
+                  <EmptyState
+                    title="No NPCs yet"
+                    action={
+                      <Button asChild variant="gold">
+                        <Link href="/characters/new?npc=1">New NPC</Link>
+                      </Button>
+                    }
+                  >
+                    Create supporting cast for your stories: a butler, an informant, a villain&rsquo;s right hand.
+                  </EmptyState>
+                ) : (
+                  <CastGrid
+                    cast={user.npcs.flatMap((c) =>
+                      cast[c.id]
+                        ? [
+                            {
+                              view: cast[c.id],
+                              under: user.mine && (
+                                <Button asChild variant="outline">
+                                  <Link href={`/characters/${c.id}/edit`} aria-label={`Edit ${c.alias || c.name}`}>
+                                    <Pencil /> Edit
+                                  </Link>
+                                </Button>
+                              ),
+                            },
+                          ]
+                        : [],
+                    )}
+                  />
+                )}
+              </section>
+            )}
             <section>
               <h2 className="mb-4 text-3xl">Recent posts</h2>
               {user.posts.length === 0 ? (
@@ -186,7 +233,7 @@ export default async function ProfilePage({ params }: PageProps<"/u/[username]">
                         </Link>
                         <span className="text-muted-foreground">
                           {p.kind === "COMBAT" ? ", a turn" : p.isOpening ? ", started" : ", a reply"}
-                          {p.character && ` as ${p.character.alias || p.character.name}`}
+                          {p.character ? ` as ${p.character.alias || p.character.name}` : p.characterGone && " as somebody nobody remembers"}
                         </span>
                       </p>
                       <TimeAgo date={p.createdAt} className="shrink-0 text-sm text-muted-foreground" />

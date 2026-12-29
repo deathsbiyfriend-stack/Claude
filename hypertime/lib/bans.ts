@@ -28,7 +28,7 @@ export async function banUser(viewer: Viewer, input: { userId: string; days: num
   await audit(viewer.id, { targetType: "USER", targetId: target.id, action: "BAN", comment: `${length}. ${input.reason}` });
   endSessions(target.id);
 
-  const fights = await db.encounter.findMany({ where: { status: { in: ["CHALLENGED", "ACTIVE"] }, combatants: { some: { character: { userId: target.id } } } }, select: { id: true } });
+  const fights = await db.encounter.findMany({ where: { status: { in: ["CHALLENGED", "ACTIVE"] }, combatants: { some: { OR: [{ playedById: target.id }, { character: { userId: target.id } }] } } }, select: { id: true } });
   // One may finish on its own in the meantime, which is fine.
   for (const fight of fights) await endFight(viewer, fight.id).catch((error) => void (error instanceof ApiError || console.error(error)));
 }

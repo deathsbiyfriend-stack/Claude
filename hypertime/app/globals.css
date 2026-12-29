@@ -34,6 +34,8 @@
   --color-gold: var(--gold);
   --color-gold-ink: var(--gold-ink);
   --color-crimson: var(--crimson);
+  /* Supporting cast. The same in light and dark, as on their cards. */
+  --color-npc: #6c757d;
   --color-crimson-ink: var(--crimson-ink);
   --color-good: var(--good);
 

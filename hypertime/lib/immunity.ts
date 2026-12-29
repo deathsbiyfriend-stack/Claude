@@ -5,6 +5,7 @@ import { audit } from "./moderation";
 import { notify, queueChanged } from "./notify";
 import { immunityLine, isDamageType, readWeaknesses } from "./powers";
 import { nameKey } from "./names";
+import { assertPlayed } from "./npcs/guards";
 import { isMod, type Viewer } from "./roles";
 import { RULES } from "./rules";
 import { abilityLimits, getRank } from "./stats";
@@ -33,6 +34,7 @@ async function assertFits(tx: Tx, characterId: string, input: Pick<Asked, "kind"
   // One at a time for each character, so two tabs cannot ask twice.
   await tx.$queryRaw`SELECT 1 FROM characters WHERE id = ${characterId}::uuid FOR UPDATE`;
   const character = await tx.character.findUnique({ where: { id: characterId }, include: { stats: { select: { total: true } }, abilities: { where: { type: "PASSIVE" }, select: { id: true } } } });
+  if (character) assertPlayed(character, `${character.name} is an NPC, so they cannot be immune to anything.`);
   if (!character?.claimedAs || character.droppedAt) throw new ApiError(409, "They have to be approved first.");
   const weaknesses = readWeaknesses(character.weaknesses);
   if (weaknesses.length === 0) throw new ApiError(409, `${character.name} needs a weakness before an immunity. Edit the sheet and choose one.`);

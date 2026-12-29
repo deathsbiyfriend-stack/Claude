@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import { listRoster, type RosterCharacter } from "@/lib/characters";
 import { db } from "@/lib/db";
 import { listThreads } from "@/lib/forum";
+import { mayKeep } from "@/lib/npcs/filters";
 import { byPlace } from "@/lib/teams";
 import { cn } from "@/lib/utils";
 import { History } from "@/components/timeline/history";
@@ -34,12 +35,14 @@ export default async function FactionPage({ params }: PageProps<"/factions/[slug
   const [roster, { threads }, mine, events] = await Promise.all([
     listRoster({ faction: faction.slug }),
     listThreads(viewer, { factionId: faction.id, pageSize: 10 }),
-    viewer ? db.character.findMany({ where: { userId: viewer.id, approved: true }, orderBy: { name: "asc" }, include: { memberships: { orderBy: byPlace, include: { faction: { select: { id: true, name: true } } } } } }) : [],
+    viewer ? db.character.findMany({ where: { AND: [mayKeep(viewer), { approved: true, droppedAt: null }] }, orderBy: [{ isNpc: "asc" }, { name: "asc" }], include: { memberships: { orderBy: byPlace, include: { faction: { select: { id: true, name: true } } } } } }) : [],
     historyOfTeam(faction.slug),
   ]);
   // Whoever has it as their main team comes first.
   const mainOf = (c: RosterCharacter) => c.memberships[0].faction;
-  const members = [...roster.filter((c) => mainOf(c).slug === faction.slug), ...roster.filter((c) => mainOf(c).slug !== faction.slug)];
+  const byTeam = (list: RosterCharacter[]) => [...list.filter((c) => mainOf(c).slug === faction.slug), ...list.filter((c) => mainOf(c).slug !== faction.slug)];
+  const members = byTeam(roster.filter((c) => !c.isNpc));
+  const cast = byTeam(roster.filter((c) => c.isNpc));
   const faces = members.filter((c) => c.portraitUrl).slice(0, 3);
   const inside = mine.some((c) => c.memberships.some((m) => m.factionId === faction.id));
 
@@ -69,11 +72,12 @@ export default async function FactionPage({ params }: PageProps<"/factions/[slug
           <Story>{faction.about}</Story>
           <section>
             <h2 className="mb-4 text-3xl">Members</h2>
-            {members.length === 0 ? (
-              <EmptyState title="Nobody has joined yet">Any approved character can be the first.</EmptyState>
-            ) : (
+            {members.length === 0 && <EmptyState title="Nobody has joined yet">Any approved character can be the first.</EmptyState>}
+            {[members, cast].filter((list) => list.length > 0).map((list) => (
+              <div key={list === cast ? "cast" : "members"}>
+              {list === cast && <h3 className="mt-9 mb-4 text-2xl">Their NPCs</h3>}
               <ul className="grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-[repeat(auto-fill,minmax(11rem,1fr))]">
-                {members.map((c) => (
+                {list.map((c) => (
                   <li key={c.id}>
                     <Link href={`/characters/${c.id}`} className="group block">
                       <Portrait src={c.portraitUrl} name={c.name} loadout={toLoadout(c.cosmetics)} className="w-full transition-transform group-hover:-translate-y-1" sizes="(min-width: 640px) 200px, 45vw" />
@@ -89,7 +93,8 @@ export default async function FactionPage({ params }: PageProps<"/factions/[slug
                   </li>
                 ))}
               </ul>
-            )}
+              </div>
+            ))}
           </section>
           <History title="Their history" events={events} all={`/timeline?faction=${faction.slug}`} />
           <section>
@@ -106,7 +111,7 @@ export default async function FactionPage({ params }: PageProps<"/factions/[slug
         </div>
         {mine.length > 0 && (
           <aside>
-            <JoinPanel faction={{ id: faction.id, name: faction.name }} characters={mine.map((c) => ({ id: c.id, name: c.alias || c.name, portraitUrl: c.portraitUrl, teams: c.memberships.map((m) => m.faction) }))} />
+            <JoinPanel faction={{ id: faction.id, name: faction.name }} characters={mine.map((c) => ({ id: c.id, name: c.alias || c.name, portraitUrl: c.portraitUrl, npc: c.isNpc, teams: c.memberships.map((m) => m.faction) }))} />
           </aside>
         )}
       </div>

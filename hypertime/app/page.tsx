@@ -236,7 +236,7 @@ function Hero() {
 
 /** What a signed-in player sees first: anything that is waiting on them, and their characters. */
 async function Desk({ viewer }: { viewer: Viewer }) {
-  const { tasks, characters, waiting } = await deskFor(viewer);
+  const { tasks, characters, npcs, waiting } = await deskFor(viewer);
   return (
     <section className="bg-well">
       <div className="page grid grid-cols-1 gap-x-12 gap-y-8 py-9 lg:grid-cols-2">
@@ -273,7 +273,14 @@ async function Desk({ viewer }: { viewer: Viewer }) {
         </div>
 
         <div>
-          <h2 className="mb-4 text-2xl">Your characters</h2>
+          <div className="mb-4 flex flex-wrap items-baseline justify-between gap-x-4">
+            <h2 className="text-2xl">Your characters</h2>
+            {npcs > 0 && (
+              <Link href="/me/npcs" className="inline-link">
+                and {npcs === 1 ? "one NPC" : `${npcs} NPCs`}
+              </Link>
+            )}
+          </div>
           {characters.length === 0 ? (
             <div className="flex items-center gap-6 rounded-md bg-card p-5">
               <Portrait src={null} name="Your character" className="w-24" />

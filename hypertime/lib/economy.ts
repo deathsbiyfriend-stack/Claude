@@ -3,6 +3,7 @@ import { priceFor } from "./boosters/perks";
 import { charge, lockPlayer } from "./boosters/purse";
 import { pickStats, type AttributeKey, type StatBlock } from "./attributes";
 import { db, type Tx } from "./db";
+import { assertPlayed } from "./npcs/guards";
 import { cannotResist, clash, readResistances, readWeaknesses, type DamageType, type Origin, type Resistance } from "./powers";
 import { priceAtRank, risesWithRank } from "./pricing";
 import { getIO, rooms } from "./realtime";
@@ -86,6 +87,7 @@ async function upgradeable(tx: Tx, userId: string, characterId: string) {
     include: { stats: true, combatants: { where: { encounter: { status: "ACTIVE" } }, take: 1 } },
   });
   if (!character?.stats) throw new ApiError(404, "Choose one of your characters.");
+  assertPlayed(character, `Nothing in the shop makes ${character.name} stronger, because they are an NPC.`);
   if (!character.approved) throw new ApiError(409, `${character.name} has to be approved before you can upgrade them.`);
   if (character.combatants.length > 0) throw new ApiError(409, `${character.name} is in a fight. Finish it before upgrading.`);
   return { character, stats: character.stats };

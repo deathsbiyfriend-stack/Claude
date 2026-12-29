@@ -20,7 +20,7 @@ async function onePageOfEach() {
     "/", "/boards", board && `/boards/${board.slug}`, thread && `/threads/${thread.id}`, "/roster", "/wanted", "/registry", character && `/characters/${character.id}`, "/codex", entry && `/codex/${entry.id}`,
     "/factions", faction && `/factions/${faction.slug}`, "/shop", "/announcements", "/rules", "/boost", "/patrons", "/login", "/register", user && `/u/${user.username}`,
     // These send a guest to the sign-in page, which is enough to have their code ready.
-    "/threads/new", "/characters/new", "/settings", "/settings/profile", "/moderation", "/admin",
+    "/threads/new", "/characters/new", "/me/npcs", "/settings", "/settings/profile", "/moderation", "/admin",
     // And these answer "no", which does the same for the routes behind posting and reading.
     "/api/auth/session", "/api/posts", "/api/threads", "/api/notifications",
   ].filter((path) => path !== null);

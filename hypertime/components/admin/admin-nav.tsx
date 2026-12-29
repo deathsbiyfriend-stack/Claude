@@ -12,6 +12,7 @@ export const ADMIN_TABS = [
   ["discord", "Discord"],
   ["boosters", "Boosters"],
   ["phone", "Phone"],
+  ["npcs", "NPCs"],
 ] as const;
 /** Sections with a page of their own. */
 const PAGES = [["eras", "Eras", "/admin/timeline/eras"]] as const;

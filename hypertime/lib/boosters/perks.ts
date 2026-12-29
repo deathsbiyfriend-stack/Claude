@@ -8,16 +8,19 @@
 export type Tier = 0 | 1 | 2 | 3;
 export const TOP_TIER = 3;
 
-type TierInfo = { name: string; boosts: number; color: string; stipend: number; /** More characters than anybody else may have. */ places: number; looks: number };
+type TierInfo = { name: string; boosts: number; color: string; stipend: number; /** More characters than anybody else may have. */ places: number; /** More NPCs than anybody else may have. */ npcs: number; looks: number };
 const TIERS: Record<Tier, TierInfo> = {
-  0: { name: "Member", boosts: 0, color: "#7d8bb8", stipend: 0, places: 0, looks: 6 },
-  1: { name: "Ally", boosts: 1, color: "#d9a441", stipend: 200, places: 1, looks: 7 },
-  2: { name: "Patron", boosts: 2, color: "#ffc629", stipend: 500, places: 2, looks: 8 },
-  3: { name: "Guardian", boosts: 3, color: "#ffe08a", stipend: 900, places: 3, looks: 10 },
+  0: { name: "Member", boosts: 0, color: "#7d8bb8", stipend: 0, places: 0, npcs: 0, looks: 6 },
+  1: { name: "Ally", boosts: 1, color: "#d9a441", stipend: 200, places: 1, npcs: 3, looks: 7 },
+  2: { name: "Patron", boosts: 2, color: "#ffc629", stipend: 500, places: 2, npcs: 5, looks: 8 },
+  3: { name: "Guardian", boosts: 3, color: "#ffe08a", stipend: 900, places: 3, npcs: 10, looks: 10 },
 };
 export const asTier = (n: number): Tier => Math.min(TOP_TIER, Math.max(0, Math.trunc(n))) as Tier;
 export const tierInfo = (tier: number) => TIERS[asTier(tier)];
 export const tierName = (tier: number) => tierInfo(tier).name;
+
+/** How many NPCs everybody can have. lib/npcs/limits.ts takes it from here. */
+export const EACH_NPCS = 5;
 
 /** Paid once in a lifetime, with somebody's first boost. */
 export const WELCOME_COINS = 1000;
@@ -84,6 +87,7 @@ export const PERKS: { title: string; rows: Perk[] }[] = [
     title: "Room and time",
     rows: [
       { what: "Places for more characters", about: "Canon or original, on top of what everybody has.", tiers: each((t) => `${t.places} more`) },
+      { what: "Places for more NPCs", about: `Supporting cast. Everybody else can have ${EACH_NPCS}.`, tiers: each((t) => `${t.npcs} more`) },
       { what: "Looks for each character", about: `Everybody else can have ${TIERS[0].looks}.`, tiers: each((t) => String(t.looks)) },
       { what: "Your character sheets are read first", about: "Sooner, not more kindly. Every rule stays the same.", tiers: [true, true, true] },
       { what: "A private boosters’ channel on Discord", tiers: [true, true, true] },

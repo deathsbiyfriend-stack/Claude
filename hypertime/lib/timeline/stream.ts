@@ -19,7 +19,7 @@ export type StreamEvent = {
   mine: boolean;
   status: ModerationStatus;
 };
-export type StreamFace = { id: string; name: string; portraitUrl: string | null };
+export type StreamFace = { id: string; name: string; portraitUrl: string | null; npc?: boolean };
 export type StreamTeam = { slug: string; name: string; color: string };
 export type StreamBranch = { id: string; name: string; description: string; splitEventId: string; parentBranchId: string | null; archived: boolean };
 export type Stream = {

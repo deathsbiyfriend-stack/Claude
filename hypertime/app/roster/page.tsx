@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Form from "next/form";
 import { Portrait } from "@/components/avatar";
+import { NpcTag } from "@/components/characters/npc-tag";
 import { toLoadout } from "@/components/cosmetics";
 import Link from "@/components/link";
 import { EmptyState, PageHeader } from "@/components/page-header";
@@ -21,11 +22,16 @@ const select = "h-10 rounded-md border border-input bg-field px-3 outline-none f
 
 export default async function RosterPage({ searchParams }: PageProps<"/roster">) {
   const params = await searchParams;
-  const filter = { q: one(params.q), faction: one(params.faction), rank: one(params.rank) };
+  // Ticked unless somebody said otherwise. An unticked box is not in the address, so the form says that it was sent.
+  const npcs = params.npcs === undefined ? params.sent === undefined : params.npcs !== "0";
+  const filter = { q: one(params.q), faction: one(params.faction), rank: one(params.rank), cast: npcs ? ("with" as const) : ("without" as const) };
   const [characters, factions, ranks] = await Promise.all([listRoster(filter), db.faction.findMany({ orderBy: { name: "asc" }, select: { slug: true, name: true } }), getRanks()]);
   const filtered = Boolean(filter.q || filter.faction || filter.rank);
-  const ranked = characters.filter((c) => !c.unranked);
-  const beyond = characters.filter((c) => c.unranked);
+  const changed = filtered || !npcs;
+  const ranked = characters.filter((c) => !c.unranked || c.isNpc);
+  const beyond = characters.filter((c) => c.unranked && !c.isNpc);
+  // NPCs are in the list, but only the characters people play are counted.
+  const places = new Map(ranked.filter((c) => !c.isNpc).map((c, i) => [c.id, i + 1]));
   const scale = sharedScale((ranked.length > 0 ? ranked : beyond).map((c) => c.stats));
 
   return (
@@ -43,7 +49,7 @@ export default async function RosterPage({ searchParams }: PageProps<"/roster">)
           </>
         }
       >
-        Every approved character, strongest first.
+        Every approved character, strongest first. NPCs stand between them, without a place of their own.
       </PageHeader>
 
       <Form action="/roster" className="mb-6 flex flex-wrap items-center gap-2">
@@ -62,10 +68,15 @@ export default async function RosterPage({ searchParams }: PageProps<"/roster">)
             <option key={r.rankName}>{r.rankName}</option>
           ))}
         </select>
+        <input type="hidden" name="sent" value="1" />
+        <label className="flex h-10 cursor-pointer items-center gap-2 px-1.5 font-semibold">
+          <input type="checkbox" name="npcs" value="1" defaultChecked={npcs} key={`n-${npcs}`} className="size-5 accent-primary" />
+          Show NPCs
+        </label>
         <Button type="submit" variant="secondary">
           Filter
         </Button>
-        {filtered && (
+        {changed && (
           <Link href="/roster" className="inline-link ml-1">
             Clear
           </Link>
@@ -78,8 +89,8 @@ export default async function RosterPage({ searchParams }: PageProps<"/roster">)
         <>
           {ranked.length > 0 && (
             <ol className="space-y-1.5">
-              {ranked.map((c, i) => (
-                <Row key={c.id} character={c} scale={scale} place={filtered ? undefined : i + 1} />
+              {ranked.map((c) => (
+                <Row key={c.id} character={c} scale={scale} place={filtered ? undefined : (places.get(c.id) ?? "")} />
               ))}
             </ol>
           )}
@@ -100,7 +111,7 @@ export default async function RosterPage({ searchParams }: PageProps<"/roster">)
   );
 }
 
-function Row({ character: c, scale, place }: { character: RosterCharacter; scale: number; place?: number }) {
+function Row({ character: c, scale, place }: { character: RosterCharacter; scale: number; place?: number | "" }) {
   const [main, ...subs] = c.memberships.map((m) => m.faction);
   return (
     <li className="relative flex items-center gap-4 overflow-hidden rounded-md bg-card pr-4 transition-colors focus-within:bg-accent hover:bg-accent sm:gap-6 sm:pr-6">
@@ -110,8 +121,10 @@ function Row({ character: c, scale, place }: { character: RosterCharacter; scale
         <Link href={`/characters/${c.id}`} className="text-2xl leading-none font-extrabold [font-stretch:78%] outline-none after:absolute after:inset-0 after:rounded-md focus-visible:after:ring-3 focus-visible:after:ring-ring focus-visible:after:ring-inset sm:text-3xl">
           {c.alias || c.name}
         </Link>
+        {c.isNpc && <NpcTag forum={c.isSystemNpc} className="ml-2.5 align-[0.2em]" />}
         <p className="mt-1 text-sm text-muted-foreground sm:text-[0.9375rem]">
-          {c.alias && `${c.name}. `}Played by {c.user.username}
+          {c.alias && `${c.name}. `}
+          {c.isSystemNpc ? "One of the forum’s NPCs" : `${c.isNpc ? "An NPC of" : "Played by"} ${c.user.username}`}
         </p>
       </div>
       {main && (

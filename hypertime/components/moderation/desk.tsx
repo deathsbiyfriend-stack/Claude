@@ -21,7 +21,7 @@ import { PhoneDesk } from "./phone-desk";
 import { ReviewForm, type ReviewAction } from "./review-form";
 import { SheetReview } from "./sheet-review";
 
-type Kind = "CHARACTER" | "CODEX" | "TIMELINE_EVENT";
+type Kind = "CHARACTER" | "NPC" | "CODEX" | "TIMELINE_EVENT";
 type Item = { key: string; id: string; seen?: Date; title: string; by: string; ownerId: string | null; since: Date; image: string | null; /** The tier of whoever sent it in, which only decides how soon it is read. */ booster?: number; body: ReactNode };
 
 const DONE: Record<ReviewAction, string> = { APPROVE: "Approved", DENY: "Sent back" };
@@ -38,6 +38,18 @@ export function Desk({ queue, phone, log, tab }: { queue: Queue; phone: { queue:
     booster: c.user.boosterTier,
     image: c.portraitUrl,
     body: <SheetReview character={c} />,
+  }));
+  const npcs: Item[] = queue.npcs.map((c) => ({
+    key: `${c.id}:${+new Date(c.updatedAt)}`,
+    id: c.id,
+    seen: c.updatedAt,
+    title: c.alias || c.name,
+    by: c.user.username,
+    ownerId: c.userId,
+    since: c.submittedAt,
+    booster: c.user.boosterTier,
+    image: c.portraitUrl,
+    body: <SheetReview character={c} strength={{ of: c.strongest, range: c.range, fits: c.fits }} />,
   }));
   const events: Item[] = queue.events.map((e) => ({
     key: `${e.id}:${+new Date(e.updatedAt)}`,
@@ -75,6 +87,7 @@ export function Desk({ queue, phone, log, tab }: { queue: Queue; phone: { queue:
 
   const tabs = [
     { value: "characters", label: "Characters", count: queue.totals.characters },
+    { value: "npcs", label: "NPCs", count: queue.totals.npcs },
     { value: "timeline", label: "Time Stream", count: queue.totals.events },
     { value: "codex", label: "Codex", count: queue.totals.codex },
     { value: "immunity", label: "Immunity", count: queue.totals.immunities },
@@ -95,6 +108,9 @@ export function Desk({ queue, phone, log, tab }: { queue: Queue; phone: { queue:
       </TabsList>
       <TabsContent value="characters">
         <Triage kind="CHARACTER" items={characters} empty="No characters are waiting" />
+      </TabsContent>
+      <TabsContent value="npcs">
+        <Triage kind="NPC" items={npcs} empty="No NPCs are waiting" />
       </TabsContent>
       <TabsContent value="timeline">
         <Triage kind="TIMELINE_EVENT" items={events} empty="No events are waiting" />
@@ -130,7 +146,7 @@ function Triage({ kind, items, empty }: { kind: Kind; items: Item[]; empty: stri
     start(async () => {
       remove(item.key);
       try {
-        await api("/api/moderation/action", { json: { targetType: kind, targetId: item.id, action, comment: comment || undefined, seen: item.seen } });
+        await api("/api/moderation/action", { json: { targetType: kind === "NPC" ? "CHARACTER" : kind, targetId: item.id, action, comment: comment || undefined, seen: item.seen } });
         setHandled((keys) => [...keys, item.key]);
         toast.success(`${DONE[action]}: ${item.title}`);
       } catch (e) {
@@ -139,7 +155,7 @@ function Triage({ kind, items, empty }: { kind: Kind; items: Item[]; empty: stri
       router.refresh();
     });
 
-  if (!current) return <EmptyState title={empty}>New submissions show up here by themselves.{kind === "CHARACTER" && " To take back an approval, open the character’s page and press Reject."}</EmptyState>;
+  if (!current) return <EmptyState title={empty}>New submissions show up here by themselves.{kind === "CHARACTER" && " To take back an approval, open the character’s page and press Reject."}{kind === "NPC" && " Players who already wrote enough here do not have to wait, so theirs go up at once."}</EmptyState>;
   const own = current.ownerId === viewer?.id && viewer?.role !== "ADMIN";
 
   return (
@@ -200,6 +216,10 @@ const VERB: Record<string, string> = {
   END_FIGHT: "ended the fight in",
   BAN: "banned",
   UNBAN: "lifted the ban on",
+  NPC_DELETE: "deleted the NPC",
+  NPC_TRANSFER: "moved the NPC",
+  NPC_ADOPT: "found a new player for the NPC",
+  NPC_HARD_DELETE: "erased the NPC",
   RESET_LINK: "made a password reset link for",
   SET_STATS: "set the attributes of",
   UNRANK: "took the ranking place of",

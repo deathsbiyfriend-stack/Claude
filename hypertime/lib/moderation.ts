@@ -45,15 +45,18 @@ export async function review(viewer: Viewer, input: Review) {
     const swapped = status === "APPROVED" && character.weakTo !== null && weaknessKey(weaknesses) !== weaknessKey(character.weakTo as Weakness[]);
     // Only a pending row can change, so two moderators clicking at once cannot both succeed.
     const { count } = await db.character.updateMany({
-      where: { id: character.id, moderationStatus: "PENDING", updatedAt: input.seen },
-      data: { moderationStatus: status, approved: status === "APPROVED", claimedAs: status === "APPROVED" ? character.alias || character.name : undefined, modComment: comment, reviewedSheet: toSheet(character), ...(status === "APPROVED" && weaknesses.length > 0 && { weakTo: weaknesses }), ...(swapped && { weaknessSwaps: { increment: 1 } }) },
+      where: { id: character.id, droppedAt: null, moderationStatus: "PENDING", updatedAt: input.seen },
+      data: { moderationStatus: status, approved: status === "APPROVED", claimedAs: status === "APPROVED" && !character.isNpc ? character.alias || character.name : undefined, modComment: comment, reviewedSheet: toSheet(character), ...(status === "APPROVED" && !character.isNpc && weaknesses.length > 0 && { weakTo: weaknesses }), ...(swapped && { weaknessSwaps: { increment: 1 } }) },
     });
     if (count === 0) throw alreadyHandled();
     if (swapped) await audit(viewer.id, { targetType: "CHARACTER", targetId: character.id, action: "SWAP_WEAKNESS", comment: `From ${(character.weakTo as Weakness[]).map(weaknessName).join(" and ")} to ${weaknesses.map(weaknessName).join(" and ")}` });
     owner = character.userId;
     title = character.name;
     href = `/characters/${character.id}`;
-    if (status === "APPROVED") {
+    // Supporting cast brings no coins, claims nobody's wish, and gets no phone. One that is turned down costs the trust that lets others go up by themselves.
+    if (character.isNpc) {
+      if (status === "DENIED") await db.user.update({ where: { id: owner }, data: { npcDeniedAt: new Date() } });
+    } else if (status === "APPROVED") {
       await award(owner, REWARDS.characterApproved, `${character.name} approved`, `character:${character.id}:approved`);
       await wantedPlayed(character);
       await settlePhone(character.id);
@@ -138,12 +141,13 @@ export async function setThreadFlags(viewer: Viewer, threadId: string, flags: { 
 }
 
 export async function pendingCounts() {
-  const [characters, codex, immunities, events, phone] = await Promise.all([
-    db.character.count({ where: { moderationStatus: "PENDING" } }),
+  const [characters, npcs, codex, immunities, events, phone] = await Promise.all([
+    db.character.count({ where: { moderationStatus: "PENDING", isNpc: false } }),
+    db.character.count({ where: { moderationStatus: "PENDING", isNpc: true, droppedAt: null } }),
     db.codexEntry.count({ where: { moderationStatus: "PENDING" } }),
     db.immunity.count({ where: { status: { in: ["ASKED", "GRANTED"] } } }),
     db.timelineEvent.count({ where: { moderationStatus: "PENDING" } }),
     phoneWaiting(),
   ]);
-  return { characters, codex, immunities, events, phone, total: characters + codex + immunities + events + phone };
+  return { characters, npcs, codex, immunities, events, phone, total: characters + npcs + codex + immunities + events + phone };
 }
