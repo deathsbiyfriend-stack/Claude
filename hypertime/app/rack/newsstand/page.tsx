@@ -40,7 +40,7 @@ export default async function Newsstand({ searchParams }: PageProps<"/rack/newss
       </div>
       {isMod(viewer) && month === now && <PickDesk picks={picks.map((p) => ({ id: p.id, title: p.run.title }))} />}
       {picks.length === 0 ? (
-        <EmptyState title="No picks for this month">{month === now ? "The month is young. Come back soon." : "Nobody picked anything that month."}</EmptyState>
+        <EmptyState title="No picks for this month">{month === now ? "The moderators have not picked anything yet." : "Nobody picked anything that month."}</EmptyState>
       ) : (
         <ol className="space-y-4">
           {picks.map((p) => (
