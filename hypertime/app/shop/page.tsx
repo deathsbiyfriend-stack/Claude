@@ -182,7 +182,7 @@ export default async function ShopPage() {
                       <p className="text-sm text-muted-foreground">Needs an approved character</p>
                     )
                   ) : i.type === "ATTRIBUTE_UP" ? (
-                    <TrainingButton item={i} coins={power} characters={characters.map((c) => ({ id: c.id, name: called(c), portraitUrl: c.portraitUrl, stats: pickStats(c.stats!), fighting: c.combatants.length > 0 }))} />
+                    <TrainingButton item={i} coins={power} token={raise ? { cost: token.cost, held: tokens } : null} characters={characters.map((c) => ({ id: c.id, name: called(c), portraitUrl: c.portraitUrl, stats: pickStats(c.stats!), fighting: c.combatants.length > 0 }))} />
                   ) : i.type === "RESISTANCE" ? (
                     <ResistanceButton
                       item={i}
@@ -205,7 +205,7 @@ export default async function ShopPage() {
             </p>
             <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2 lg:grid-cols-3">
               {characters.map((c) => (
-                <RankUpCard key={c.id} item={{ ...token, held: tokens }} coins={power} character={{ id: c.id, name: called(c), portraitUrl: c.portraitUrl, loadout: toLoadout(c.cosmetics), stats: pickStats(c.stats!), rank: c.stats!.rank, fighting: c.combatants.length > 0 }} />
+                <RankUpCard key={c.id} item={{ ...token, held: tokens }} coins={power} boosted={power < viewer.coins ? fromBoost(viewer) : 0} character={{ id: c.id, name: called(c), portraitUrl: c.portraitUrl, loadout: toLoadout(c.cosmetics), stats: pickStats(c.stats!), rank: c.stats!.rank, fighting: c.combatants.length > 0 }} />
               ))}
             </div>
           </div>

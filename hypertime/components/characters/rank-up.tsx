@@ -19,12 +19,14 @@ import { StatPanels } from "../stat-panels";
 import { Button } from "../ui/button";
 
 export type RankUpCharacter = { id: string; name: string; portraitUrl: string | null; loadout: Loadout; stats: StatBlock; rank: string; fighting: boolean };
+/** Where the training window sends somebody who has to rank up first. */
+export const rankUpSpot = (characterId: string) => `raise-${characterId}`;
 /** The rank token as the shop sells it, and how many of them this player already holds from before or from staff. */
 export type RankItem = { id: string; cost: number; available: boolean; held: number };
 type Result = { before: StatBlock; after: StatBlock; rankBefore: string; rankAfter: string; unlocked: string[] };
 
 /** A character card with their next rank and its price. When it works, the card's portrait and badge grow into the full-screen reveal. */
-export function RankUpCard({ character, item, coins, className }: { character: RankUpCharacter; item: RankItem; coins: number; className?: string }) {
+export function RankUpCard({ character, item, coins, boosted = 0, className }: { character: RankUpCharacter; item: RankItem; coins: number; /** Coins they have from a boost, which cannot be spent here. */ boosted?: number; className?: string }) {
   const router = useRouter();
   const ranks = useRanks();
   const { run, pending, error } = useRequest();
@@ -37,7 +39,7 @@ export function RankUpCard({ character, item, coins, className }: { character: R
   const ids = { portrait: `rank-portrait-${character.id}`, badge: `rank-badge-${character.id}` };
 
   return (
-    <div className={cn("space-y-3 rounded-md bg-card p-4", className)}>
+    <div id={rankUpSpot(character.id)} tabIndex={-1} className={cn("scroll-mt-24 space-y-3 rounded-md bg-card p-4 outline-none focus-visible:ring-3 focus-visible:ring-gold", className)}>
       <div className="flex items-center gap-4">
         <motion.div layoutId={ids.portrait} className="w-16 shrink-0">
           <Portrait src={character.portraitUrl} name={character.name} loadout={character.loadout} className="w-full" sizes="(min-width: 640px) 288px, 160px" />
@@ -71,7 +73,7 @@ export function RankUpCard({ character, item, coins, className }: { character: R
             {character.fighting ? (
               "Finish the fight first"
             ) : short > 0 ? (
-              `${short.toLocaleString("en-US")} coins short of ${up.next.rankName}`
+              `${short.toLocaleString("en-US")} ${short === 1 ? "coin" : "coins"} short of ${up.next.rankName}`
             ) : (
               <>
                 Raise to {up.next.rankName}
@@ -87,6 +89,7 @@ export function RankUpCard({ character, item, coins, className }: { character: R
             )}
           </Button>
         ))}
+      {up && short > 0 && boosted > 0 && <p className="text-sm text-muted-foreground">{boosted.toLocaleString("en-US")} of your coins came with your boost. Those cannot pay for a rank.</p>}
       <FormError>{error}</FormError>
       <Reveal
         result={result}

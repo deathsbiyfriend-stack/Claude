@@ -30,7 +30,7 @@ import { abilityEffect, abilityNotes } from "@/lib/ability-text";
 import { ATTRIBUTE_KEYS, pickStats, toAttributeKey } from "@/lib/attributes";
 import { showcase } from "@/lib/cards/cards";
 import { getCharacter } from "@/lib/characters";
-import { forStrength } from "@/lib/boosters/purse";
+import { forStrength, fromBoost } from "@/lib/boosters/purse";
 import { db } from "@/lib/db";
 import { firstAppearance } from "@/lib/comics/read";
 import { nemesisPart } from "@/lib/nemesis/read";
@@ -238,8 +238,8 @@ export default async function CharacterPage({ params }: PageProps<"/characters/[
                 ))}
                 {c.nextRank && c.approved && !c.isNpc && (
                   <div className="flex items-baseline gap-2.5">
-                    <dt className="text-muted-foreground">To {c.nextRank.rankName}</dt>
-                    <dd className="num text-xl font-extrabold">{c.nextRank.minTotal - c.stats.total}</dd>
+                    <dt className="text-muted-foreground">Next rank</dt>
+                    <dd className="text-xl font-extrabold">{c.nextRank.rankName}</dd>
                   </div>
                 )}
               </dl>
@@ -295,7 +295,7 @@ export default async function CharacterPage({ params }: PageProps<"/characters/[
 
           <Powers character={c} canAsk={c.mine && c.approved && !c.isNpc} staff={isMod(viewer)} />
 
-          {rankItem && (rankItem.available || tokens > 0) && <RankUpCard item={{ ...rankItem, held: tokens }} coins={power} character={{ id: c.id, name: display, portraitUrl: c.portraitUrl, loadout, stats: c.stats, rank: c.stats.rank, fighting: c.fighting }} />}
+          {rankItem && (rankItem.available || tokens > 0) && <RankUpCard item={{ ...rankItem, held: tokens }} coins={power} boosted={viewer && power < viewer.coins ? fromBoost(viewer) : 0} character={{ id: c.id, name: display, portraitUrl: c.portraitUrl, loadout, stats: c.stats, rank: c.stats.rank, fighting: c.fighting }} />}
           {c.keeps && c.approved && <CharacterTeams characterId={c.id} name={display} factions={factions} current={teams.map((t) => t.id)} />}
 
           {nemesis && <NemesisAside part={nemesis} character={{ id: c.id, name: display }} can={c.mine && c.approved && !dropped && !c.isSystemNpc} />}

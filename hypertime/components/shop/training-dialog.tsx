@@ -1,36 +1,51 @@
 "use client";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { ATTRIBUTE_KEYS, ATTRIBUTE_LIST, type AttributeKey, type StatBlock } from "@/lib/attributes";
 import { priceAtRank } from "@/lib/pricing";
-import { calculateTotal, getRank, trainingProblem } from "@/lib/stats";
+import { calculateTotal, getNextRank, getRank, trainingProblem } from "@/lib/stats";
 import { cn } from "@/lib/utils";
 import { AnimatedNumber } from "../animated-number";
 import { Portrait } from "../avatar";
+import { rankUpSpot } from "../characters/rank-up";
+import { Coin } from "../coins";
 import { RankBadge } from "../rank-badge";
 import { useRanks } from "../ranks-context";
+import { Button } from "../ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "../ui/dialog";
 import { BuyButton } from "./buy-button";
 
 export type Trainee = { id: string; name: string; portraitUrl: string | null; stats: StatBlock; fighting: boolean };
 
 /** Choose who trains and what goes up, then buy. The numbers move as soon as the server says yes. */
-export function TrainingButton({ item, coins, characters }: { item: { id: string; name: string; cost: number; value: number }; coins: number; characters: Trainee[] }) {
+export function TrainingButton({ item, coins, characters, token }: { item: { id: string; name: string; cost: number; value: number }; coins: number; characters: Trainee[]; /** What a rank-up starts at, and how many of them they already hold. Null when the page has none to offer. */ token: { cost: number; held: number } | null }) {
   const ranks = useRanks();
   const [open, setOpen] = useState(false);
   const [who, setWho] = useState(characters[0]?.id ?? "");
   const [attribute, setAttribute] = useState<AttributeKey>("strength");
+  const onwards = useRef<string | null>(null);
   const character = characters.find((c) => c.id === who) ?? characters[0];
   if (!character) return <p className="text-sm text-muted-foreground">Needs an approved character</p>;
   const after = { ...character.stats, [attribute]: character.stats[attribute] + item.value };
   const total = calculateTotal(character.stats);
   const problem = character.fighting ? `${character.name} has to finish their fight first` : trainingProblem(character.name, total, item.value, ranks);
+  const next = getNextRank(total, ranks);
   const max = Math.max(...ATTRIBUTE_KEYS.map((k) => character.stats[k])) + item.value;
 
   return (
     <>
       <BuyButton item={item} coins={Infinity} onOpen={() => setOpen(true)} from />
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="sm:max-w-xl">
+        <DialogContent
+          className="sm:max-w-xl"
+          onCloseAutoFocus={(e) => {
+            const card = onwards.current && document.getElementById(onwards.current);
+            onwards.current = null;
+            if (!card) return;
+            e.preventDefault();
+            card.scrollIntoView({ block: "center" });
+            card.focus({ preventScroll: true });
+          }}
+        >
           <DialogTitle className="text-2xl">{item.name}</DialogTitle>
           <DialogDescription>Adds {item.value} to one attribute, straight away. It costs more for higher ranks.</DialogDescription>
           {characters.length > 1 && (
@@ -71,7 +86,26 @@ export function TrainingButton({ item, coins, characters }: { item: { id: string
           </fieldset>
           <div className="flex flex-wrap items-center justify-between gap-4 border-t pt-4">
             {problem ? (
-              <p className="font-semibold">{problem}.</p>
+              <>
+                <p className="flex-1 basis-64 font-semibold">{problem}.</p>
+                {next && token && !character.fighting && (
+                  <Button
+                    variant="gold"
+                    onClick={() => {
+                      onwards.current = rankUpSpot(character.id);
+                      setOpen(false);
+                    }}
+                  >
+                    Rank up to {next.rankName}
+                    {token.held === 0 && (
+                      <span className="num flex items-center gap-1.5">
+                        <Coin />
+                        {priceAtRank(token.cost, getRank(total, ranks).order).toLocaleString("en-US")}
+                      </span>
+                    )}
+                  </Button>
+                )}
+              </>
             ) : (
               <>
                 <p className="flex items-center gap-3">
