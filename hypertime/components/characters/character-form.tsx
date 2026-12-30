@@ -29,6 +29,7 @@ import { toLoadout } from "../cosmetics";
 import { Field, FormError, selectClass } from "../field";
 import { DraftNote, OtherVersion } from "../forum/draft-note";
 import { ImageUpload } from "../image-upload";
+import { pasteStyled } from "../paste";
 import { RankBadge } from "../rank-badge";
 import { useRanks } from "../ranks-context";
 import { StatPanels } from "../stat-panels";
@@ -302,7 +303,7 @@ function Identity({ register, control, setValue, errors, factions, npc, taken }:
           </Field>
         </div>
         <Field id="backstory" label="Backstory" error={errors.backstory?.message} hint={`What they want, and what gets in the way. ${story?.length ?? 0} characters; at least 80.`}>
-          <Textarea id="backstory" {...register("backstory")} rows={12} aria-invalid={Boolean(errors.backstory)} aria-describedby="backstory-note" className="min-h-80 px-4 py-3 font-prose !text-[1.0625rem] leading-relaxed" />
+          <Textarea id="backstory" {...register("backstory")} onPaste={pasteStyled} rows={12} aria-invalid={Boolean(errors.backstory)} aria-describedby="backstory-note" className="min-h-80 px-4 py-3 font-prose !text-[1.0625rem] leading-relaxed" />
         </Field>
       </div>
     </div>

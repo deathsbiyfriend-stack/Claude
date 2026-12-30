@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { Pills, Slider, Toggle } from "@/components/cards/studio/parts";
 import { Field, FormError, selectClass } from "@/components/field";
 import Link from "@/components/link";
+import { pasteStyled } from "@/components/paste";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -464,7 +465,7 @@ export function InteriorStudio({ desk }: { desk: Desk }) {
               </Field>
             </div>
             <Field id="soapbox-body" label="What do you want to say?" hint={`${whole.soapbox.body.length} of ${COMICS.soapbox}. *One star* around a word makes it italic, and **two** make it bold.`}>
-              <Textarea id="soapbox-body" rows={8} maxLength={COMICS.soapbox} value={whole.soapbox.body} onChange={(e) => setSoapbox({ body: e.target.value })} />
+              <Textarea id="soapbox-body" rows={8} maxLength={COMICS.soapbox} value={whole.soapbox.body} onChange={(e) => setSoapbox({ body: e.target.value })} onPaste={pasteStyled} />
             </Field>
             <Field id="soapbox-signature" label="Signed (optional)">
               <Input id="soapbox-signature" value={whole.soapbox.signature} maxLength={60} onChange={(e) => setSoapbox({ signature: e.target.value })} />

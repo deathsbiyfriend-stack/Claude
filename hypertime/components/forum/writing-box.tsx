@@ -3,6 +3,7 @@ import { useId, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 import { coinsForPost, writtenLength, WRITING_PAY } from "@/lib/writing-coins";
 import { PostBox, useSpoken } from "../cards/post-box";
+import { pasteStyled } from "../paste";
 import { Story } from "../story";
 import { Textarea } from "../ui/textarea";
 import type { Draft } from "../use-draft";
@@ -34,7 +35,7 @@ export function WritingBox({ value, onChange, label, placeholder, rows = 8, erro
   const tab = "h-9 border-b-[3px] px-3 text-sm font-semibold outline-none focus-visible:ring-3 focus-visible:ring-ring/60";
   const shown = <div style={{ minHeight: `${rows * 1.72}rem` }}>{value.trim() ? <Story>{value}</Story> : <p className="text-muted-foreground">Nothing to preview yet.</p>}</div>;
   const field = (className: string) => (
-    <Textarea ref={box} id={id} value={value} onChange={(e) => onChange(e.target.value)} rows={rows} placeholder={placeholder} aria-invalid={Boolean(error)} aria-describedby={`${id}-note`} className={cn("pb-write !field-sizing-fixed resize-y px-4 py-3", className)} />
+    <Textarea ref={box} id={id} value={value} onChange={(e) => onChange(e.target.value)} onPaste={pasteStyled} rows={rows} placeholder={placeholder} aria-invalid={Boolean(error)} aria-describedby={`${id}-note`} className={cn("pb-write !field-sizing-fixed resize-y px-4 py-3", className)} />
   );
   return (
     <div>
