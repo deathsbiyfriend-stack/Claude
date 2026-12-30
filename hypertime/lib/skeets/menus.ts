@@ -3,7 +3,7 @@ import { ApiError } from "../api";
 import { activeBan } from "../ban-rules";
 import { db } from "../db";
 import { at, button, COLOR, embed, hex, row, type Card } from "./cards";
-import { FORUM_ROLES, forumRole, gamingRole, guild, harmless, roleNamed, teamsHere } from "./home";
+import { FORUM_ROLES, forumRole, gamingRole, guild, harmless, partnerRole, roleNamed, teamsHere } from "./home";
 import { plain } from "./text";
 
 /**
@@ -65,6 +65,7 @@ export const MENUS = {
       { name: "Free character pings", emoji: "🎭", about: "When somebody from DC opens up again" },
       { name: "Fight pings", emoji: "⚔️", about: "When two characters start swinging" },
       { name: "Gaming Ping", emoji: "🎮", about: "When somebody wants to play a game together", open: true, role: gamingRole(g) },
+      { name: "Partnerships", emoji: "🤝", about: "When we team up with another server", role: partnerRole(g) },
     ],
   },
   requests: {

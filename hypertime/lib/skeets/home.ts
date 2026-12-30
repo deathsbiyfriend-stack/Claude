@@ -3,7 +3,7 @@ import { db } from "../db";
 import { boostCheck } from "./boosters";
 import type { Card } from "./cards";
 import type { Check, Report } from "./handle";
-import { isGamingPing, plainName } from "./names";
+import { isGamingPing, isPartnerPing, plainName } from "./names";
 import { lacking, PICKER_ROOM, teamRole, type Team } from "./team-setup";
 
 /** Where Skeets posts. Channels are found by name, whatever font or emoji it is dressed in, or chosen with /setup channels. */
@@ -78,8 +78,11 @@ export const guild = (): Guild | null => (client && settings.guildId ? (client.g
 
 export const roleNamed = (g: Guild, name: string): Role | null => g.roles.cache.find((r) => r.id !== g.id && !r.managed && plainName(r.name) === plainName(name)) ?? null;
 
+const handMade = (g: Guild, name: string, fits: (name: string) => boolean): Role | null => roleNamed(g, name) ?? g.roles.cache.find((r) => r.id !== g.id && !r.managed && fits(r.name)) ?? null;
 /** The role for people who want to be called when somebody plays a game. */
-export const gamingRole = (g: Guild): Role | null => roleNamed(g, "Gaming Ping") ?? g.roles.cache.find((r) => r.id !== g.id && !r.managed && isGamingPing(r.name)) ?? null;
+export const gamingRole = (g: Guild) => handMade(g, "Gaming Ping", isGamingPing);
+/** The role for people who want to hear about new partner servers. */
+export const partnerRole = (g: Guild) => handMade(g, "Partnerships", isPartnerPing);
 
 /** The role for everyone whose Discord is connected to the forum. A server can call it either of these. */
 export const FORUM_ROLES = ["Player", "Forum User"] as const;
@@ -189,7 +192,7 @@ export async function report(): Promise<Report> {
     checks.push({ ok: !fix, label: `The ${forum?.name ?? FORUM_ROLES[0]} role`, ...(fix && { fix }) });
   }
   // The menu leaves out a role it cannot hand out, so say why it is missing.
-  const badPings = canGive ? [...Object.values(PINGS).map((name) => roleNamed(g, name)), gamingRole(g)].flatMap((role) => (role && wrongWith(role) ? [`${role.name} ${wrongWith(role)}`] : [])) : [];
+  const badPings = canGive ? [...Object.values(PINGS).map((name) => roleNamed(g, name)), gamingRole(g), partnerRole(g)].flatMap((role) => (role && wrongWith(role) ? [`${role.name} ${wrongWith(role)}`] : [])) : [];
   if (badPings.length > 0) checks.push({ ok: false, label: "Ping roles", fix: badPings.join("\n") });
   const teams = await teamsHere(g);
   const badTeams = teams.flatMap((t) => (t.role && wrongWith(t.role) ? [`${t.role.name} ${wrongWith(t.role)}`] : []));

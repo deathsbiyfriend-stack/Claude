@@ -10,5 +10,6 @@ export const plainName = (name: string) =>
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-|-$/g, "");
 
-/** Staff made this role by hand, so it may say "Gaming Ping", "🎮 Gaming Pings" or "GamePing". */
+/** Staff made these two roles by hand, so one may say "Gaming Ping", "🎮 Gaming Pings" or "GamePing", and the other "Partnerships" or "🤝 Partner Ping". */
 export const isGamingPing = (name: string) => /^gam(e|es|er|ers|ing)-?pings?$/.test(plainName(name));
+export const isPartnerPing = (name: string) => /^(partnerships?(-?pings?)?|partners?-?pings?)$/.test(plainName(name));
