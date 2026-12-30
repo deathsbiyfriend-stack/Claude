@@ -69,7 +69,7 @@ export function RankUpCard({ character, item, coins, boosted = 0, className }: {
             </Button>
           </div>
         ) : (
-          <Button variant="gold" className="w-full" disabled={character.fighting || short > 0} onClick={() => setAsking(true)}>
+          <Button variant="gold" className="w-full disabled:bg-muted disabled:text-foreground disabled:opacity-100" disabled={character.fighting || short > 0} onClick={() => setAsking(true)}>
             {character.fighting ? (
               "Finish the fight first"
             ) : short > 0 ? (
@@ -89,7 +89,12 @@ export function RankUpCard({ character, item, coins, boosted = 0, className }: {
             )}
           </Button>
         ))}
-      {up && short > 0 && boosted > 0 && <p className="text-sm text-muted-foreground">{boosted.toLocaleString("en-US")} of your coins came with your boost. Those cannot pay for a rank.</p>}
+      {up && price !== null && short > 0 && (
+        <p className="text-sm text-muted-foreground">
+          {up.next.rankName} costs {price.toLocaleString("en-US")} coins, and you have {Math.max(0, coins).toLocaleString("en-US")}
+          {boosted > 0 ? ` for this. Your other ${boosted.toLocaleString("en-US")} came with your boost, and those cannot pay for a rank.` : "."}
+        </p>
+      )}
       <FormError>{error}</FormError>
       <Reveal
         result={result}

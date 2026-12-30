@@ -1,4 +1,4 @@
-import { Check, Clapperboard, FlaskConical, HeartPulse, ImagePlus, PenLine, ShieldCheck, ShieldPlus, UserPlus } from "lucide-react";
+import { ArrowDown, Check, Clapperboard, FlaskConical, HeartPulse, ImagePlus, PenLine, ShieldCheck, ShieldPlus, UserPlus } from "lucide-react";
 import type { Metadata } from "next";
 import Image from "next/image";
 import type { ReactNode } from "react";
@@ -172,12 +172,14 @@ export default async function ShopPage() {
                     signIn
                   ) : i.type === "RANK_UP" ? (
                     raise ? (
-                      <Button asChild variant="gold" className="h-10 min-w-28 px-4 font-bold">
-                        <a href="#rank-up">
-                          <Coin />
-                          <span className="num">from {i.cost.toLocaleString("en-US")}</span>
-                        </a>
-                      </Button>
+                      <>
+                        <Button asChild variant="outline" className="h-10 px-4 font-bold">
+                          <a href="#rank-up">
+                            Choose who <ArrowDown aria-hidden />
+                          </a>
+                        </Button>
+                        <span className="num">From {i.cost.toLocaleString("en-US")} coins</span>
+                      </>
                     ) : (
                       <p className="text-sm text-muted-foreground">Needs an approved character</p>
                     )
