@@ -1,6 +1,6 @@
 import { ApiError } from "./api";
 import { db, type Tx } from "./db";
-import { award, getRanks, REWARDS } from "./economy";
+import { getRanks, payReview } from "./economy";
 import { audit } from "./moderation";
 import { notify, queueChanged } from "./notify";
 import { immunityLine, isDamageType, readWeaknesses } from "./powers";
@@ -111,10 +111,10 @@ export async function decideImmunity(viewer: Viewer, id: string, input: { action
   });
 
   const action = await audit(viewer.id, { targetType: "CHARACTER", targetId: character.id, action: { DENIED: "DENY_IMMUNITY", GRANTED: "GRANT_IMMUNITY", ACTIVE: "CONFIRM_IMMUNITY" }[status], comment: reason ?? what });
-  await award(viewer.id, REWARDS.moderationAction, "Reviewed a submission", `moderation:${action.id}`);
+  const coins = await payReview(viewer.id, action.id, { ownerId: character.userId, again: false });
   if (status !== "GRANTED") await notify(character.userId, { type: "MODERATION", title: status === "ACTIVE" ? `Approved: ${name}’s immunity` : `Not this time: ${name}’s immunity`, body: status === "ACTIVE" ? `${what}. In return, they are now weak to ${row.weakness}.` : reason, href: `/characters/${character.id}` });
   queueChanged();
-  return { status };
+  return { status, coins };
 }
 
 /** Somebody who leaves the story gives their place back. */

@@ -3,7 +3,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
 import Link from "@/components/link";
-import { api, useRequest } from "@/lib/client";
+import { api, paidNote, useRequest } from "@/lib/client";
 import type { Queue } from "@/lib/moderation-queue";
 import { immunityLine, isDamageType, readResistances, readWeaknesses, resistanceLine, weaknessLine } from "@/lib/powers";
 import { Portrait } from "../avatar";
@@ -38,8 +38,8 @@ function Item({ request: r }: { request: Request }) {
   const stuck = r.character.userId === viewer?.id ? "This one is yours, so two other people have to decide." : r.grantedBy?.id === viewer?.id ? "You said yes. Somebody else has to confirm it." : null;
   const decide = (action: "GRANT" | "DENY") =>
     run(async () => {
-      const { status } = await api<{ status: string }>(`/api/immunity/${r.id}`, { json: { action, reason: reason || undefined } });
-      toast.success(status === "GRANTED" ? "One yes. It needs a second from somebody else." : status === "ACTIVE" ? `${name} is on the registry` : "Turned down");
+      const { status, coins } = await api<{ status: string; coins?: number }>(`/api/immunity/${r.id}`, { json: { action, reason: reason || undefined } });
+      toast.success(status === "GRANTED" ? "One yes. It needs a second from somebody else." : status === "ACTIVE" ? `${name} is on the registry` : "Turned down", paidNote({ coins }));
       router.refresh();
     });
 

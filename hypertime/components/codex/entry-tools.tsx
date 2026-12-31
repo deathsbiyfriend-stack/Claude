@@ -2,7 +2,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
-import { api, useRequest } from "@/lib/client";
+import { api, paidNote, useRequest } from "@/lib/client";
 import { CODEX_CATEGORIES } from "@/lib/codex-labels";
 import type { CodexCategory } from "@/generated/prisma/enums";
 import { Field, FormError } from "../field";
@@ -43,8 +43,8 @@ export function EntryTools({ entry }: { entry: Entry }) {
             commentHint="Optional when you approve, required when you deny. Kept in the moderation log."
             onReview={(action, comment) =>
               run(async () => {
-                await api("/api/moderation/action", { json: { targetType: "CODEX", targetId: entry.id, action, comment: comment || undefined } });
-                toast.success(action === "APPROVE" ? "Published" : "Denied");
+                const paid = await api<{ coins?: number }>("/api/moderation/action", { json: { targetType: "CODEX", targetId: entry.id, action, comment: comment || undefined } });
+                toast.success(action === "APPROVE" ? "Published" : "Denied", paidNote(paid));
                 router.refresh();
               })
             }

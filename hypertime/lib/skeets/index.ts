@@ -1,5 +1,5 @@
 import {
-  ActivityType, ChannelType, Client, DiscordAPIError, Events, GatewayIntentBits, MessageFlags, MessageFlagsBitField, Options, RESTJSONErrorCodes as Code, Team,
+  ActivityType, ChannelType, Client, DiscordAPIError, Events, GatewayDispatchEvents, GatewayIntentBits, MessageFlags, MessageFlagsBitField, Options, RESTJSONErrorCodes as Code, Team,
   type AnyThreadChannel, type AutocompleteInteraction, type Guild, type GuildMember, type Interaction, type InteractionEditReplyOptions, type RepliableInteraction,
 } from "discord.js";
 import { z } from "zod";
@@ -17,6 +17,7 @@ import { comicPages, comics } from "./commands/comics";
 import { economy, economyPages } from "./commands/economy";
 import { faction } from "./commands/faction";
 import { guide } from "./commands/guide";
+import { invite } from "./commands/invite";
 import { lore } from "./commands/lore";
 import { pulse } from "./commands/pulse";
 import { setup } from "./commands/setup";
@@ -30,6 +31,7 @@ import { writingCommands } from "./commands/writing";
 import { isNews, lookSoon } from "./boosters";
 import { askToSeeArrivals, greet } from "./greet";
 import { setSkeets } from "./handle";
+import { cameIn, linkMade, wentAway } from "./invites";
 import { getSettings, guild, openHome, report, sight } from "./home";
 import { plainName } from "./names";
 import { logFault, rest, settleIn, wake } from "./relay";
@@ -42,7 +44,7 @@ import { voice } from "./voice";
  * who is asking, and hands each request to lib/skeets/commands.
  */
 
-const MODULES: Module[] = [account, characters, economy, combat, nemesis, lore, timeline, comics, pulse, writingCommands, wanted, immunity, faction, boosterCommands, guide, setup, staff, welcome];
+const MODULES: Module[] = [account, characters, economy, combat, nemesis, lore, timeline, comics, pulse, writingCommands, wanted, immunity, faction, boosterCommands, invite, guide, setup, staff, welcome];
 const commands = new Map<string, Command>(MODULES.flatMap((m) => m.commands.map((c) => [c.data.name, c] as const)));
 const presses: Record<string, Press> = Object.assign({}, ...MODULES.map((m) => m.presses));
 const forms: Record<string, Filled> = Object.assign({}, ...MODULES.map((m) => m.forms));
@@ -211,7 +213,7 @@ export function startSkeets(token: string) {
   const build = (arrivals: boolean) => {
     const client = new Client({
       // Seeing who joins needs Discord's permission. He never asks to read messages.
-      intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildScheduledEvents, ...(arrivals ? [GatewayIntentBits.GuildMembers] : [])],
+      intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildScheduledEvents, ...(arrivals ? [GatewayIntentBits.GuildMembers, GatewayIntentBits.GuildInvites] : [])],
       allowedMentions: { parse: [] },
       // He works from the forum's database, so there is no reason to keep Discord in memory as well.
       makeCache: Options.cacheWithLimits({ ...Options.DefaultMakeCacheSettings, MessageManager: 0, ReactionManager: 0, PresenceManager: 0, GuildMemberManager: { maxSize: 50, keepOverLimit: (m) => m.id === m.client.user.id }, UserManager: { maxSize: 100, keepOverLimit: (u) => u.id === u.client.user.id } }),
@@ -227,6 +229,10 @@ export function startSkeets(token: string) {
     client.on(Events.InteractionCreate, (i) => void perform(i).catch((error) => (i.isRepliable() ? complain(i, error) : tooLate(error) || console.error("Skeets could not make suggestions:", error))));
     client.on(Events.GuildCreate, (g) => quietly("joining a server", moveIn(client as Client<true>, g)));
     client.on(Events.GuildMemberAdd, (member) => quietly("greeting somebody", greet(member)));
+    client.on(Events.GuildMemberAdd, (member) => quietly("finding out who invited somebody", cameIn(member)));
+    // Straight from Discord, because the library only passes on the few members it keeps in mind.
+    client.ws.on(GatewayDispatchEvents.GuildMemberRemove, (gone) => quietly("noting that somebody left", wentAway(gone.guild_id, gone.user)));
+    client.on(Events.InviteCreate, (made) => void (made.guild?.id === getSettings().guildId && quietly("noting a new invite link", linkMade(made.channelId, made.maxUses))));
     const boosted = (g: Guild) => {
       if (g.id !== getSettings().guildId) return;
       lookSoon();

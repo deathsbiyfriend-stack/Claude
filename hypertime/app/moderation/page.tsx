@@ -6,6 +6,7 @@ import { comicQueue, comicsWaiting } from "@/lib/comics/desk";
 import { boosterSheets, getModerationLog, getQueue, LATE_HOURS } from "@/lib/moderation-queue";
 import { phoneQueue } from "@/lib/phone/desk";
 import { cn } from "@/lib/utils";
+import { REVIEW_PAY } from "@/lib/writing-coins";
 import { getViewer, isMod } from "@/lib/viewer";
 
 export const metadata: Metadata = { title: "Moderation" };
@@ -21,6 +22,11 @@ export default async function ModerationPage({ searchParams }: PageProps<"/moder
     <div className="page pb-16">
       <PageHeader title="Moderation">
         {waiting === 0 ? "The queue is clear." : `${waiting} ${waiting === 1 ? "thing is" : "things are"} waiting, oldest first${boosters.waiting > 0 ? ", with boosters’ sheets at the front" : ""}.`}
+        {waiting > 0 && (
+          <span className="block">
+            Reading something new earns you {REVIEW_PAY.fresh} coins. Something that comes back after an edit earns {REVIEW_PAY.again}.
+          </span>
+        )}
         {boosters.waiting > 0 && (
           <span className={cn("block", boosters.late.length > 0 && "font-bold text-foreground")} data-testid="booster-late">
             Booster sheets older than {LATE_HOURS}h: {boosters.late.length}

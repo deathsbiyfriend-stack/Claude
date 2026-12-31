@@ -117,7 +117,7 @@ export async function judgeError(viewer: Viewer, id: string, verdict: "VERIFIED"
   await audit(viewer.id, { targetType: "NO_PRIZE", targetId: id, action: verdict === "VERIFIED" ? "NO_PRIZE_AWARD" : "NO_PRIZE_DECLINE", comment: comment ?? title });
   await notify(report.reporterId, verdict === "VERIFIED" ? { type: "COMIC", title: "You won a No-Prize", body: `You were right about ${title}. The envelope is empty, as it should be, but ${COMICS.prize} coins and a badge came with it.${comment ? ` ${comment}` : ""}`, href: `/registry/no-prizes#${id}` } : { type: "COMIC", title: `No No-Prize for ${title}`, body: comment ?? "The moderators think it adds up. Good eyes all the same.", href: "/registry/no-prizes" });
   queueChanged();
-  return { id, status: verdict };
+  return { id, status: verdict, reporterId: report.reporterId };
 }
 
 /** Five comics a month that the moderators would press into your hands. */

@@ -1,8 +1,9 @@
-import { ChannelType, DiscordAPIError, PermissionFlagsBits as P, PermissionsBitField, RESTJSONErrorCodes as Code, type Client, type Guild, type GuildTextBasedChannel, type Role } from "discord.js";
+import { ChannelType, DiscordAPIError, PermissionFlagsBits as P, PermissionsBitField, RESTJSONErrorCodes as Code, type Client, type Guild, type GuildMember, type GuildTextBasedChannel, type Role } from "discord.js";
 import { db } from "../db";
 import { boostCheck } from "./boosters";
 import type { Card } from "./cards";
 import type { Check, Report } from "./handle";
+import { invitesNeed } from "./invites";
 import { CHOICES } from "./menus";
 import { fit, plainName } from "./names";
 import { lacking, PICKER_ROOM, teamRole, type Team } from "./team-setup";
@@ -209,6 +210,20 @@ export async function edit(post: { channelId: string | null; messageId: string |
   }
 }
 
+/** Everybody in the server. Only for when Discord tells him who joins, because it refuses this otherwise. */
+export async function everybody(g: Guild): Promise<GuildMember[]> {
+  const found: GuildMember[] = [];
+  let after: string | undefined;
+  for (;;) {
+    const page = await g.members.list({ limit: 1000, after, cache: false });
+    // He is in the server himself, so an empty list is a mistake and not an answer.
+    if (page.size === 0 && !after) throw new Error("the list of members came back empty");
+    found.push(...page.values());
+    if (page.size < 1000) return found;
+    after = page.lastKey();
+  }
+}
+
 /** Asks Discord every time. Without permission to watch everyone in the server, a remembered member goes out of date. */
 export const memberOf = (discordId: string) => guild()!.members.fetch({ user: discordId, force: true });
 
@@ -219,7 +234,7 @@ export function ping(name: string) {
   return role ? { text: `<@&${role.id}> `, allowedMentions: { parse: [], roles: [role.id] } } : { text: "", allowedMentions: { parse: [] } };
 }
 
-export const WANTS = [P.ViewChannel, P.SendMessages, P.SendMessagesInThreads, P.EmbedLinks, P.ReadMessageHistory, P.AddReactions, P.PinMessages, P.ManageThreads, P.ManageRoles, P.ManageChannels, P.MentionEveryone, P.CreateEvents];
+export const WANTS = [P.ViewChannel, P.SendMessages, P.SendMessagesInThreads, P.EmbedLinks, P.ReadMessageHistory, P.AddReactions, P.PinMessages, P.ManageThreads, P.ManageRoles, P.ManageChannels, P.MentionEveryone, P.CreateEvents, P.CreateInstantInvite];
 
 export const inviteUrl = () => (client?.application ? `https://discord.com/oauth2/authorize?client_id=${client.application.id}&scope=bot+applications.commands&permissions=${new PermissionsBitField(WANTS).bitfield}` : null);
 
@@ -259,6 +274,8 @@ export async function report(): Promise<Report> {
   if (teams.length > 0) checks.push({ ok: !teamFix, label: "Team roles and channels", ...(teamFix && { fix: teamFix }) });
   checks.push(boostCheck(g));
   checks.push({ ok: sight.arrivals, label: "Seeing who joins and who boosts", ...(!sight.arrivals && { fix: "On the bot’s page at discord.com/developers, open Bot, turn on Server Members Intent and save. Then restart the website." }) });
+  const inviting = invitesNeed(g);
+  checks.push({ ok: !inviting, label: "Invite links, and coins for whoever invites", ...(inviting && { fix: inviting }) });
   if (!g.members.me!.permissions.has(P.ManageRoles)) checks.push({ ok: false, label: "Making and handing out roles", fix: "Give the Skeets role the Manage Roles permission." });
   // Discord greets people as well unless it is told not to, and always in the same channel.
   const { channel: hello } = channelFor("welcome");

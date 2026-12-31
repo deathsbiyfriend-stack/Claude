@@ -441,10 +441,11 @@ describe.skipIf(!TEST_DB)("The comic rack", { timeout: 30_000 }, () => {
       const seen = async (who: Name | null) => (await read.listRuns(who && people[who])).runs[0].cover;
       expect([(await seen("ana"))?.waiting, await seen("bo"), await seen(null)]).toEqual([true, null, null]);
       expect((await desk.comicsWaiting()).comicArt).toBe(1);
-      await moderation.review(people.mod, { targetType: "COMIC_COVER", targetId: art.id, action: "APPROVE" });
+      expect(await moderation.review(people.mod, { targetType: "COMIC_COVER", targetId: art.id, action: "APPROVE" })).toMatchObject({ coins: 20 });
       expect((await seen(null))?.src).toMatch(/webp$/);
       expect((await notesOf("ana")).some((n) => /Approved: a picture for your comics/.test(n))).toBe(true);
-      await moderation.review(people.mod, { targetType: "COMIC_COVER", targetId: art.id, action: "DENY", comment: "Not ours." });
+      // Changing their mind about it brings a moderator nothing.
+      expect(await moderation.review(people.mod, { targetType: "COMIC_COVER", targetId: art.id, action: "DENY", comment: "Not ours." })).toMatchObject({ coins: 0 });
       expect(await seen(null)).toBeNull();
       await refused(covers.createCover(people.ana, schemas.newCoverSchema.parse({ name: "x", layout: "SILVER", design: design.fromTemplate("SILVER", { title: "x" }), artId: art.id, runId: null })), 409, /sent that picture back/);
       await refused(cover("bo", { artId: art.id }), 404);

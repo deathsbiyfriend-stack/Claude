@@ -4,7 +4,7 @@ import { comicsWaiting, judgeAd, judgePicture } from "./comics/desk";
 import { judgeError } from "./comics/prizes";
 import { publishRun, sendBackRun } from "./comics/runs";
 import { db } from "./db";
-import { award, REWARDS, settlePost } from "./economy";
+import { award, payReview, REWARDS, settlePost } from "./economy";
 import { backUp, hideFromDiscord } from "./forum";
 import { fileProblems, readFile } from "./nemesis/file";
 import { subjectInclude, subjectOf } from "./nemesis/nemesis";
@@ -30,6 +30,9 @@ function assertNotOwn(viewer: Viewer, ownerId: string | null) {
   if (ownerId === viewer.id && viewer.role !== "ADMIN") throw new ApiError(403, "Ask another moderator to review your own work.");
 }
 
+/** What a decision is called in the log. */
+const DECISIONS = ["APPROVE", "DENY", "TIMELINE_EVENT_APPROVE", "TIMELINE_EVENT_DENY"] as const;
+
 const alreadyHandled = () => new ApiError(409, "This one was already handled, or its author changed it while you were reading. Reload to see where it stands.");
 
 /** Sheets, Codex drafts and events for the Time Stream wait here for a decision. Posts are up already: this sends one back to its author, or puts it up again. */
@@ -39,19 +42,22 @@ export async function review(viewer: Viewer, input: Review) {
   const comment = input.comment ?? null;
   if (input.targetType === "NO_PRIZE") {
     // Whoever reported it hears what the verdict was in words of its own.
-    await judgeError(viewer, input.targetId, status === "APPROVED" ? "VERIFIED" : "DECLINED", comment);
-    await award(viewer.id, REWARDS.moderationAction, "Reviewed a submission", `moderation:no-prize:${input.targetId}`);
-    return { status };
+    const { reporterId } = await judgeError(viewer, input.targetId, status === "APPROVED" ? "VERIFIED" : "DECLINED", comment);
+    return { status, coins: await payReview(viewer.id, `no-prize:${input.targetId}`, { ownerId: reporterId, again: false }) };
   }
   let owner: string | null;
   let title: string;
   let href: string;
   let earned = 0;
+  // Pictures, ads and comics that are out already can be taken down too. That is not reading something new.
+  let waited = true;
+  let again = (await db.moderationAction.count({ where: { targetType: input.targetType, targetId: input.targetId, action: { in: [...DECISIONS] } } })) > 0;
 
   if (input.targetType === "CHARACTER") {
     const character = await db.character.findUnique({ where: { id: input.targetId }, include: { stats: true, abilities: true } });
     if (!character) throw new ApiError(404, "That character no longer exists.");
     assertNotOwn(viewer, character.userId);
+    again ||= character.reviewedSheet !== null;
     // The first weaknesses anybody approves are free. A different set after that uses up their one change.
     const weaknesses = readWeaknesses(character.weaknesses);
     const swapped = status === "APPROVED" && character.weakTo !== null && weaknessKey(weaknesses) !== weaknessKey(character.weakTo as Weakness[]);
@@ -118,18 +124,20 @@ export async function review(viewer: Viewer, input: Review) {
     href = status === "DENIED" ? "/nemesis/build" : `/characters/${row.characterId}`;
     if (status === "DENIED") await db.user.update({ where: { id: owner }, data: { npcDeniedAt: new Date() } });
   } else if (input.targetType === "COMIC_RUN") {
-    const run = await db.comicRun.findUnique({ where: { id: input.targetId }, select: { ownerId: true, title: true } });
+    const run = await db.comicRun.findUnique({ where: { id: input.targetId }, select: { ownerId: true, title: true, status: true } });
     if (!run) throw new ApiError(404, "That comic no longer exists.");
     assertNotOwn(viewer, run.ownerId);
     if (status === "APPROVED") await publishRun(input.targetId, input.seen);
     else await sendBackRun(input.targetId, comment, input.seen);
+    waited = run.status === "SUBMITTED";
     owner = run.ownerId;
     title = run.title;
     href = status === "APPROVED" ? `/comics/runs/${input.targetId}` : `/comics/runs/${input.targetId}/edit`;
   } else if (input.targetType === "COMIC_COVER" || input.targetType === "COMIC_AD") {
     const judge = input.targetType === "COMIC_COVER" ? judgePicture : judgeAd;
-    const row = input.targetType === "COMIC_COVER" ? await db.comicPicture.findUnique({ where: { id: input.targetId }, select: { ownerId: true } }) : (await db.comicHouseAd.findUnique({ where: { id: input.targetId }, select: { run: { select: { ownerId: true } } } }))?.run;
-    assertNotOwn(viewer, row?.ownerId ?? null);
+    const row = input.targetType === "COMIC_COVER" ? await db.comicPicture.findUnique({ where: { id: input.targetId }, select: { ownerId: true, moderationStatus: true } }) : await db.comicHouseAd.findUnique({ where: { id: input.targetId }, select: { moderationStatus: true, run: { select: { ownerId: true } } } });
+    assertNotOwn(viewer, row ? ("run" in row ? row.run.ownerId : row.ownerId) : null);
+    waited = row?.moderationStatus === "PENDING";
     ({ owner, title, href } = await judge(input.targetId, status, comment, input.seen));
   } else {
     const entry = await db.codexEntry.findUnique({ where: { id: input.targetId } });
@@ -143,10 +151,10 @@ export async function review(viewer: Viewer, input: Review) {
 
   const logged = input.targetType === "TIMELINE_EVENT" ? `TIMELINE_EVENT_${input.action}` : input.targetType === "POST" && status === "APPROVED" ? "PUT_BACK" : input.action;
   const action = await audit(viewer.id, { ...input, action: logged });
-  if (input.targetType !== "POST") await award(viewer.id, REWARDS.moderationAction, "Reviewed a submission", `moderation:${action.id}`);
+  const coins = input.targetType === "POST" ? 0 : await payReview(viewer.id, action.id, { ownerId: owner, again, waited });
   if (owner && owner !== viewer.id) await tellOwner(owner, { targetType: input.targetType, targetId: input.targetId, status, title, comment: [comment, earned > 0 ? `You earned ${earned} coins.` : earned < 0 && `The ${-earned} coins it earned are on hold until it is up again.`].filter(Boolean).join("\n\n") || null, href });
   queueChanged();
-  return { status };
+  return { status, coins };
 }
 
 async function tellOwner(userId: string, r: { targetType: string; targetId: string; status: "APPROVED" | "DENIED"; title: string; comment: string | null; href: string }) {

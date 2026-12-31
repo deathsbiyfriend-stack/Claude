@@ -7,6 +7,7 @@ import Link from "@/components/link";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { api, errorMessage, useRequest } from "@/lib/client";
+import { REWARDS } from "@/lib/writing-coins";
 import { Choice } from "./settings-form";
 
 type Alerts = "MAIN" | "ALL" | "OFF";
@@ -118,6 +119,9 @@ function Connected({ link }: { link: NonNullable<Link> }) {
         options={[{ value: "MAIN", label: "What needs me" }, { value: "ALL", label: "Everything" }, { value: "OFF", label: "Nothing" }]}
         hint="“What needs me” is review results, fights, your own threads and your boost. “Everything” adds replies and coins."
       />
+      <p className="text-muted-foreground">
+        Bring your friends: type <strong>/invite link</strong> in the server for a link of your own. Everybody who joins with it brings you {REWARDS.invited} coins.
+      </p>
       <p className="text-muted-foreground">
         Do you boost our server? This connection is what turns on{" "}
         <Link href="/boost" className="inline-link">

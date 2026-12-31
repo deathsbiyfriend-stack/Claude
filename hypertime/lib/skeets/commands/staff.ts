@@ -18,6 +18,9 @@ const showButton = (id: string) => button(`rv:show:${id}`, "Show this comment in
 /** Codex drafts cannot be edited while they wait, so there is nothing to compare. */
 const whenSeen = (type: string, seen: string) => (type === "CODEX" ? undefined : new Date(Number(seen)));
 
+/** What the decision brought whoever made it. */
+const paid = (done: object) => ("coins" in done && done.coins ? ` You earned **${done.coins} coins**.` : "");
+
 export const staff: Module = {
   commands: [
     {
@@ -83,9 +86,11 @@ export const staff: Module = {
     "rv:approve": {
       who: "mod",
       tell: async (_, [targetType, targetId, seen], viewer) => {
-        if (targetType === "IMMUNITY") return (await decideImmunity(viewer, targetId, { action: "GRANT" })).status === "ACTIVE" ? "Confirmed, two of two. They are on the registry." : "That is one yes. Somebody else has to give the second.";
-        await review(viewer, reviewSchema.parse({ targetType, targetId, action: "APPROVE", seen: whenSeen(targetType, seen) }));
-        return voice.approved();
+        if (targetType === "IMMUNITY") {
+          const done = await decideImmunity(viewer, targetId, { action: "GRANT" });
+          return `${done.status === "ACTIVE" ? "Confirmed, two of two. They are on the registry." : "That is one yes. Somebody else has to give the second."}${paid(done)}`;
+        }
+        return voice.approved() + paid(await review(viewer, reviewSchema.parse({ targetType, targetId, action: "APPROVE", seen: whenSeen(targetType, seen) })));
       },
     },
     "rv:deny": {
@@ -113,11 +118,9 @@ export const staff: Module = {
       who: "mod",
       run: async (i, [targetType, targetId, seen], viewer) => {
         if (targetType === "IMMUNITY") {
-          await decideImmunity(viewer, targetId, immunityDecisionSchema.parse({ action: "DENY", reason: i.fields.getTextInputValue("comment").slice(0, 500) }));
-          return voice.denied();
+          return voice.denied() + paid(await decideImmunity(viewer, targetId, immunityDecisionSchema.parse({ action: "DENY", reason: i.fields.getTextInputValue("comment").slice(0, 500) })));
         }
-        await review(viewer, reviewSchema.parse({ targetType, targetId, action: "DENY", comment: i.fields.getTextInputValue("comment"), seen: whenSeen(targetType, seen) }));
-        return voice.denied();
+        return voice.denied() + paid(await review(viewer, reviewSchema.parse({ targetType, targetId, action: "DENY", comment: i.fields.getTextInputValue("comment"), seen: whenSeen(targetType, seen) })));
       },
     },
   },

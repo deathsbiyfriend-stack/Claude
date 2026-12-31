@@ -30,6 +30,8 @@ export async function api<T = { ok: true }>(path: string, init: Init = {}): Prom
   return body as T;
 }
 
+/** The second line under "Approved", for whoever made the decision. */
+export const paidNote = ({ coins }: { coins?: number }) => (coins ? { description: `You earned ${coins} coins.` } : undefined);
 export const errorMessage = (error: unknown) => (error instanceof ClientError ? error.message : "Something went wrong. Try again in a moment.");
 
 /** Runs one request at a time and keeps its error, for buttons and small forms. */

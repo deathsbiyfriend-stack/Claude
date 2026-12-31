@@ -6,7 +6,9 @@ import { bareText } from "./bare-text";
  * Characters past `longest` pay nothing, so that no single post can buy a rank.
  */
 export const WRITING_PAY = { post: 5, coins: 5, every: 100, longest: 10_000 } as const;
-export const REWARDS = { characterApproved: 100, postApproved: WRITING_PAY.post, threadMilestone: 50, moderationAction: 2 } as const;
+export const REWARDS = { characterApproved: 100, postApproved: WRITING_PAY.post, threadMilestone: 50, invited: 15 } as const;
+/** What moderators earn for each decision: more for something nobody has read before than for something that comes back changed. */
+export const REVIEW_PAY = { fresh: 20, again: 5 } as const;
 
 /** How much somebody wrote. Formatting, link addresses and pictures do not count, and neither do rows of spaces. */
 export const writtenLength = (content: string) => [...bareText(content)].length;

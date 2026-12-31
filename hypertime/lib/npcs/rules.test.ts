@@ -506,6 +506,40 @@ describe.skipIf(!TEST_DB)("NPCs", { timeout: 20_000 }, () => {
     });
   });
 
+  describe("what a moderator earns", () => {
+    const purse = async (who: Name) => (await db.user.findUniqueOrThrow({ where: { id: people[who].id } })).coins;
+    const waiting = (id: string) => db.character.update({ where: { id }, data: { moderationStatus: "PENDING" } });
+    const fresh = (who: Name, name: string) => db.character.create({ data: { userId: people[who].id, name, kind: "CANON", backstory: LONG, moderationStatus: "PENDING", approved: false, stats: { create: { ...spread(100), total: 100, rank: "Epic" } } } });
+
+    it("is 20 for something new and 5 for something that comes back, whatever they decide", async () => {
+      const { id } = await fresh("clark", "Kara Zor-El");
+      expect(await approve(id, "DENY", "Say more.")).toMatchObject({ status: "DENIED", coins: 20 });
+      await waiting(id);
+      expect(await approve(id)).toMatchObject({ status: "APPROVED", coins: 5 });
+      await waiting(id);
+      expect(await moderation.review(people.admin, { targetType: "CHARACTER", targetId: id, action: "APPROVE" })).toMatchObject({ coins: 5 });
+      expect(await purse("mod")).toBe(25);
+      expect((await db.coinTransaction.findMany({ where: { userId: people.mod.id }, orderBy: { createdAt: "asc" } })).map((t) => `${t.amount} ${t.reason}`)).toEqual(["20 Reviewed a submission", "5 Reviewed an edit"]);
+    });
+    it("is paid once, to whoever was first", async () => {
+      const { id } = await fresh("clark", "Kara Zor-El");
+      const before = await purse("admin");
+      const both = await Promise.allSettled([approve(id), moderation.review(people.admin, { targetType: "CHARACTER", targetId: id, action: "APPROVE" })]);
+      expect(both.filter((b) => b.status === "fulfilled")).toHaveLength(1);
+      expect((await purse("mod")) + (await purse("admin")) - before).toBe(20);
+    });
+    it("is nothing for their own work, and nothing for a post", async () => {
+      const mine = await fresh("admin", "Barbara Gordon");
+      const before = await purse("admin");
+      expect(await moderation.review(people.admin, { targetType: "CHARACTER", targetId: mine.id, action: "DENY", comment: "Not yet." })).toMatchObject({ coins: 0 });
+      expect(await purse("admin")).toBe(before);
+      const id = await thread("clark");
+      const post = await db.post.findFirstOrThrow({ where: { threadId: id } });
+      expect(await moderation.review(people.mod, { targetType: "POST", targetId: post.id, action: "DENY", comment: "Not here." })).toMatchObject({ coins: 0 });
+      expect(await purse("mod")).toBe(0);
+    });
+  });
+
   it("wears its card without the marks of its player", async () => {
     const { id } = await make("bruce", "Alfred");
     await approve(id);

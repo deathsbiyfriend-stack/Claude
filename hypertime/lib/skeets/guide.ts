@@ -172,7 +172,7 @@ What happens on a phone is part of the story, and the rules hold there too. Mode
 - Take your turn with \`/combat show\`. There are no dice: every button says exactly what it will do.
 - You win when the other side runs out of HP, or yields.
 
-**Coins** come from playing: ${REWARDS.characterApproved} for an approved character, ${REWARDS.postApproved} for each post plus ${WRITING_PAY.coins} for every ${WRITING_PAY.every} characters in it, and ${REWARDS.threadMilestone} when a thread you started reaches ${MILESTONE_REPLIES} replies. A reply of 1,500 characters earns ${coinsForPost(1500)}.
+**Coins** come from playing: ${REWARDS.characterApproved} for an approved character, ${REWARDS.postApproved} for each post plus ${WRITING_PAY.coins} for every ${WRITING_PAY.every} characters in it, and ${REWARDS.threadMilestone} when a thread you started reaches ${MILESTONE_REPLIES} replies. Everybody who joins this server with your \`/invite link\` brings you ${REWARDS.invited} more. A reply of 1,500 characters earns ${coinsForPost(1500)}.
 
 Spend them in \`/shop\`: rank your character up, train them, or make them look good. Each rank costs more than the last. Changed your mind? Your profile on the website lists what you bought, and for ${REFUNDS.fullDays} days you get everything back.
 

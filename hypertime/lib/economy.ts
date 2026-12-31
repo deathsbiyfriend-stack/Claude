@@ -13,7 +13,7 @@ import type { Sheet } from "./sheet-diff";
 import { calculateTotal, getRank, raiseToTotal, rankUp, trainingProblem, type Rank } from "./stats";
 import { unlocksBetween } from "./unlocks";
 import { fullUntil, type Undo } from "./refunds";
-import { REWARDS, worthNow, writtenLength } from "./writing-coins";
+import { REVIEW_PAY, REWARDS, worthNow, writtenLength } from "./writing-coins";
 
 export { REWARDS };
 export const MILESTONE_REPLIES = 10;
@@ -65,6 +65,13 @@ export async function settlePost(postId: string): Promise<number> {
   });
   if (done && done.change !== 0) coinsChanged(done.authorId);
   return done?.change ?? 0;
+}
+
+/** Pays a moderator for one decision, and says how much. Their own work brings them nothing, and neither does going back on what they decided before. */
+export async function payReview(reviewerId: string, actionId: string, about: { ownerId: string | null; again: boolean; waited?: boolean }): Promise<number> {
+  if (about.ownerId === reviewerId || about.waited === false) return 0;
+  const coins = about.again ? REVIEW_PAY.again : REVIEW_PAY.fresh;
+  return (await award(reviewerId, coins, about.again ? "Reviewed an edit" : "Reviewed a submission", `moderation:${actionId}`)) ? coins : 0;
 }
 
 export async function getRanks(tx: Tx | typeof db = db): Promise<Rank[]> {

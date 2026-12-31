@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { FormError } from "@/components/field";
 import Link from "@/components/link";
 import { Button } from "@/components/ui/button";
-import { api, useRequest } from "@/lib/client";
+import { api, paidNote, useRequest } from "@/lib/client";
 import { COMICS, isLive, RUN_STATUS, type RunStatus } from "@/lib/comics/kinds";
 import { Ask } from "./ask";
 
@@ -135,8 +135,8 @@ export function ModBar({ run: r, mine }: { run: { id: string; title: string; sta
           disabled={pending}
           onClick={() =>
             void run(async () => {
-              await api(`/api/comics/runs/${r.id}/canonize`, { method: "POST" });
-              toast.success(`${r.title} is canon`);
+              const paid = await api<{ coins?: number }>(`/api/comics/runs/${r.id}/canonize`, { method: "POST" });
+              toast.success(`${r.title} is canon`, paidNote(paid));
               router.refresh();
             })
           }

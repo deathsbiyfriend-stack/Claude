@@ -1174,6 +1174,34 @@ model DiscordPost {
   @@map("discord_posts")
 }
 
+// Everybody who has joined the Discord server since Skeets began to count, and whose link they used. A row stays when they leave,
+// so that each person counts once.
+model DiscordInvite {
+  memberId  String    @id
+  name      String
+  // Who made the link, by their Discord id. Null for somebody who came back, and when there is nobody to thank.
+  inviterId String?
+  code      String?
+  // The latest time they joined, as Discord tells it. This is how two copies of Skeets know that they both saw the same arrival.
+  joinedAt  DateTime
+  coins     Int       @default(0)
+  // Null until whoever invited them has connected their Discord.
+  paidAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([inviterId, paidAt])
+  @@map("discord_invites")
+}
+
+// The links Skeets made for people with /invite link. To Discord they are all his own.
+model DiscordInviteLink {
+  discordId String   @id
+  code      String   @unique
+  createdAt DateTime @default(now())
+
+  @@map("discord_invite_links")
+}
+
 // Which role, channel or message on Discord is which, so that renaming one there changes nothing here. See lib/skeets/teams.ts.
 model DiscordConfig {
   id            String   @id @default(uuid(7)) @db.Uuid

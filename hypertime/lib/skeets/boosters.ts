@@ -6,7 +6,7 @@ import { settleBoosters } from "../boosters/settle";
 import { readLook, readSwitches, saveLook, topTier } from "../boosters/state";
 import { db } from "../db";
 import { COLOR, embed, hex, link, row, type Card } from "./cards";
-import { channelFor, guild, roleNamed, roomNamed, saveId, savedIds, shutOut, sight } from "./home";
+import { channelFor, everybody, guild, roleNamed, roomNamed, saveId, savedIds, shutOut, sight } from "./home";
 import { inTurn } from "./menus";
 import { dm, remember, rowsFor } from "./notes";
 import { hiddenRooms, lacking, privateRules } from "./team-setup";
@@ -35,18 +35,7 @@ const seen = (m: GuildMember): Seen[] => (m.premiumSinceTimestamp ? [{ discordId
 
 /** Everybody who boosts. Without permission to see the whole server, only those Skeets has a reason to ask about. */
 async function whoBoosts(g: Guild, known: Known[]): Promise<Seen[]> {
-  if (sight.arrivals) {
-    const found: Seen[] = [];
-    let after: string | undefined;
-    for (;;) {
-      const page = await g.members.list({ limit: 1000, after, cache: false });
-      // He is in the server himself, so an empty list is a mistake and not an answer.
-      if (page.size === 0 && !after) throw new Error("the list of members came back empty");
-      for (const m of page.values()) found.push(...seen(m));
-      if (page.size < 1000) return found;
-      after = page.lastKey();
-    }
-  }
+  if (sight.arrivals) return (await everybody(g)).flatMap(seen);
   const links = await db.discordLink.findMany({ select: { discordId: true } });
   const found: Seen[] = [];
   for (const user of new Set([...links, ...known].map((l) => l.discordId))) {

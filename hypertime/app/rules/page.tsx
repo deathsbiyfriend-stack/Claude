@@ -498,6 +498,9 @@ export default async function RulesPage() {
               <li>
                 <span className="num font-bold">{REWARDS.threadMilestone}</span> to a thread’s author when it reaches {MILESTONE_REPLIES} replies
               </li>
+              <li>
+                <span className="num font-bold">{REWARDS.invited}</span> for everybody who joins our Discord server with your invite link, once for each person. Type <strong>/invite link</strong> there to get yours, and connect your account with <strong>/link</strong> so that the coins can reach you
+              </li>
             </ul>
             <p>
               Spend them in the{" "}

@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useOptimistic, useState, useTransition, type ReactNode } from "react";
 import { toast } from "sonner";
 import Link from "@/components/link";
-import { api, errorMessage } from "@/lib/client";
+import { api, errorMessage, paidNote } from "@/lib/client";
 import { categoryLabel } from "@/lib/codex-labels";
 import type { ComicQueue } from "@/lib/comics/desk";
 import type { LogEntry, Queue } from "@/lib/moderation-queue";
@@ -197,9 +197,9 @@ function Triage({ kind, items, empty }: { kind: Kind; items: Item[]; empty: stri
     start(async () => {
       remove(item.key);
       try {
-        await api("/api/moderation/action", { json: { targetType: kind === "NPC" ? "CHARACTER" : (item.kind ?? kind), targetId: item.id, action, comment: comment || undefined, seen: item.seen } });
+        const paid = await api<{ coins?: number }>("/api/moderation/action", { json: { targetType: kind === "NPC" ? "CHARACTER" : (item.kind ?? kind), targetId: item.id, action, comment: comment || undefined, seen: item.seen } });
         setHandled((keys) => [...keys, item.key]);
-        toast.success(`${DONE[action]}: ${item.title}`);
+        toast.success(`${DONE[action]}: ${item.title}`, paidNote(paid));
       } catch (e) {
         toast.error(errorMessage(e));
       }
