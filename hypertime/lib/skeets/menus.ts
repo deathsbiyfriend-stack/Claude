@@ -3,12 +3,13 @@ import { ApiError } from "../api";
 import { activeBan } from "../ban-rules";
 import { db } from "../db";
 import { at, button, COLOR, embed, hex, row, type Card } from "./cards";
-import { FORUM_ROLES, forumRole, gamingRole, guild, harmless, partnerRole, roleNamed, teamsHere } from "./home";
+import { canHandOut, FORUM_ROLES, forumRole, getSettings, guild, isLeftOut, rememberRoles, roleNamed, roleOf, rolesLike, saveRole, teamsHere, wasDeleted } from "./home";
 import { plain } from "./text";
 
 /**
- * The roles people give themselves. Every option is a role of the same name. Skeets makes a role the
- * first time somebody picks it, so the server's list only holds the ones in use, and none has any power.
+ * The roles people give themselves. Behind every choice is a role the server has, found by its name and
+ * then remembered, or chosen by an admin. A choice without a role is left out, unless an admin lets Skeets
+ * make what is missing. Then he makes it the first time somebody picks it, without any power.
  */
 
 type Option = {
@@ -18,7 +19,7 @@ type Option = {
   color?: number;
   /** Anybody may ping the role. Only for roles people take because they want to be called by other players. */
   open?: boolean;
-  /** For an option whose role may have another name by now. */
+  /** Only for teams, which have a memory of their own. */
   role?: Role | null;
 };
 type Menu = {
@@ -43,7 +44,6 @@ const COLORS: Option[] = [
   { name: "Speed Force red", emoji: "🔴", color: 0xf04a5a }, { name: "Mercenary orange", emoji: "🟠", color: 0xf08a3c }, { name: "Amazon gold", emoji: "🟡", color: 0xffc629 }, { name: "Lantern green", emoji: "🟢", color: 0x26c268 }, { name: "Atlantean teal", emoji: "🌊", color: 0x2cc5c3 },
   { name: "Kryptonian blue", emoji: "🔵", color: 0x4c9dff }, { name: "Star Sapphire violet", emoji: "🟣", color: 0xb27bff }, { name: "Harley pink", emoji: "🩷", color: 0xff7ab8 }, { name: "Trench coat tan", emoji: "🟤", color: 0xc9a27a }, { name: "Gotham slate", emoji: "🌑", color: 0x8f9cc9 }, { name: "Fortress ice", emoji: "🧊", color: 0xbfe6ff },
 ];
-const isColor = (role: Role) => COLORS.some((c) => roleNamed(role.guild, c.name)?.id === role.id);
 
 export const MENUS = {
   team: {
@@ -60,12 +60,12 @@ export const MENUS = {
     emoji: "🔔",
     about: "Pick what you want to be called for. Nothing else will ping you.",
     color: COLOR.gold,
-    options: (g) => [
+    options: () => [
       { name: "Event pings", emoji: "🌋", about: "Site-wide stories everyone can join" },
       { name: "Free character pings", emoji: "🎭", about: "When somebody from DC opens up again" },
       { name: "Fight pings", emoji: "⚔️", about: "When two characters start swinging" },
-      { name: "Gaming Ping", emoji: "🎮", about: "When somebody wants to play a game together", open: true, role: gamingRole(g) },
-      { name: "Partnerships", emoji: "🤝", about: "When we team up with another server", role: partnerRole(g) },
+      { name: "Gaming Ping", emoji: "🎮", about: "When somebody wants to play a game together", open: true },
+      { name: "Partnerships", emoji: "🤝", about: "When we team up with another server" },
     ],
   },
   requests: {
@@ -111,13 +111,33 @@ export type MenuKey = keyof typeof MENUS;
 export const MENU_KEYS = Object.keys(MENUS) as MenuKey[];
 export const isMenu = (key: string | undefined): key is MenuKey => Boolean(key && Object.hasOwn(MENUS, key));
 
-const usable = (role: Role) => harmless(role) && role.editable;
+type Own = Exclude<MenuKey, "team">;
+/** The menus whose roles an admin can choose. Teams are set up with /faction setup. */
+export const OWN_MENUS = MENU_KEYS.filter((key): key is Own => key !== "team");
+/** Every choice in those menus. */
+export const CHOICES: string[] = OWN_MENUS.flatMap((key) => MENUS[key].options().map((o) => o.name));
 
-/** The options of a menu, each with its role if somebody has picked it before. A role with power, or one above Skeets, is left out. */
-async function optionsOf(g: Guild, key: MenuKey) {
+/** Once a minute, so that a role keeps its place in the menus when somebody renames it. */
+export const settleRoles = async () => rememberRoles(guild()!, [FORUM_ROLES[0], ...CHOICES]);
+
+type Ready = Option & {
+  role: Role | null;
+  /** One of the same name that Skeets made before he knew the server's own. Whoever has it counts as having chosen this, and gets the right one the next time they change anything. */
+  copy: Role | null;
+};
+
+/** The options of a menu, each with its role. One whose role has power or is above Skeets is left out, and so is one without a role, unless he may make it. */
+async function optionsOf(g: Guild, key: MenuKey): Promise<Ready[]> {
   const menu: Menu = MENUS[key];
-  return (await menu.options(g)).map((o) => ({ ...o, role: o.role === undefined ? roleNamed(g, o.name) : o.role })).filter((o) => !o.role || usable(o.role));
+  const { making } = getSettings();
+  return (await menu.options(g)).flatMap((o) => {
+    const role = key === "team" ? (o.role ?? null) : roleOf(g, o.name);
+    if (role ? !canHandOut(role) : !making || isLeftOut(o.name)) return [];
+    const copy = key === "team" || !role ? null : (rolesLike(g, o.name).find((r) => r.id !== role.id && r.name === o.name && canHandOut(r)) ?? null);
+    return [{ ...o, role, copy }];
+  });
 }
+const holds = (member: GuildMember, o: Ready) => [o.role, o.copy].some((r) => r && member.roles.cache.has(r.id));
 
 /** The teams on the forum that this person's approved characters are on. Null when their account is not connected. */
 export async function earnedTeams(discordId: string): Promise<{ approved: number; teams: Set<string> } | null> {
@@ -137,7 +157,7 @@ export async function rolesHub(member: GuildMember): Promise<Card> {
   const g = guild()!;
   const lines = await Promise.all(
     MENU_KEYS.map(async (key) => {
-      const has = (await optionsOf(g, key)).filter((o) => o.role && member.roles.cache.has(o.role.id)).map((o) => plain(o.name));
+      const has = (await optionsOf(g, key)).filter((o) => holds(member, o)).map((o) => plain(o.name));
       return `${MENUS[key].emoji} **${MENUS[key].label}:** ${has.join(", ") || "none yet"}`;
     }),
   );
@@ -150,8 +170,8 @@ export async function roleMenu(member: GuildMember, key: MenuKey, said = ""): Pr
   const m: Menu = MENUS[key];
   const options = await optionsOf(guild()!, key);
   const back = row(button("roles:hub", "All my roles"));
-  if (options.length === 0) return { content: "There is nothing here I can hand out yet. An admin can run `/setup channels` to see why.", embeds: [], components: [back] };
-  const has = options.filter((o) => o.role && member.roles.cache.has(o.role.id));
+  if (options.length === 0) return { content: "There is nothing here I can hand out yet. An admin can choose the roles on the forum, under Admin, Discord.", embeds: [], components: [back] };
+  const has = options.filter((o) => holds(member, o));
   const filled = new Set(m.single ? has.slice(0, 1) : has);
   const menu = new StringSelectMenuBuilder()
     .setCustomId(`roles:set:${key}`)
@@ -180,21 +200,30 @@ export const inTurn = <T,>(work: () => Promise<T>): Promise<T> => {
   return mine;
 };
 
-const roleFor = (g: Guild, option: Option, reason = "Chosen for the first time with /roles") =>
+/** Makes a role for a choice and remembers it, unless there is one by now. */
+export const roleFor = (g: Guild, option: Pick<Option, "name" | "color" | "open">, reason = "Chosen for the first time with /roles") =>
   inTurn(async () => {
-    const found = roleNamed(g, option.name);
+    const team = !CHOICES.includes(option.name) && option.name !== FORUM_ROLES[0];
+    const found = team ? roleNamed(g, option.name) : option.name === FORUM_ROLES[0] ? forumRole(g) : roleOf(g, option.name);
     if (found) return found;
-    return g.roles.create({ name: option.name, permissions: [], mentionable: option.open ?? false, hoist: false, ...(option.color !== undefined && { colors: { primaryColor: option.color } }), reason });
+    const role = await g.roles.create({ name: option.name, permissions: [], mentionable: option.open ?? false, hoist: false, ...(option.color !== undefined && { colors: { primaryColor: option.color } }), reason });
+    if (!team) await saveRole(option.name, role.id);
+    return role;
   });
 
-/** Found under either of its names, or made if the server has neither. */
-export const makeForumRole = async (g: Guild) => forumRole(g) ?? (await roleFor(g, { name: FORUM_ROLES[0] }, "For everyone who has used /link"));
+/** Found under either of its names, or made if the server never had either. One that staff deleted stays gone. */
+export async function makeForumRole(g: Guild) {
+  const role = forumRole(g);
+  if (role || isLeftOut(FORUM_ROLES[0]) || (wasDeleted(g, FORUM_ROLES[0]) && !getSettings().making)) return role;
+  return roleFor(g, { name: FORUM_ROLES[0] }, "For everyone who has used /link");
+}
 
 /** Discord colors a name by the highest role that has one, so these go straight under Skeets, above the teams. */
 async function raiseColors(g: Guild) {
   const top = g.members.me!.roles.highest;
   const under = [...g.roles.cache.values()].filter((r) => r.id !== g.id && r.comparePositionTo(top) < 0).sort((a, b) => a.comparePositionTo(b));
-  const order = [...under.filter((r) => !isColor(r)), ...under.filter(isColor)];
+  const colors = new Set(COLORS.map((c) => roleOf(g, c.name)?.id));
+  const order = [...under.filter((r) => !colors.has(r.id)), ...under.filter((r) => colors.has(r.id))];
   if (order.every((r, i) => r === under[i])) return;
   await g.roles.setPositions(order.map((r, i) => ({ role: r.id, position: i + 1 }))).catch((error) => console.error("Skeets could not move the color roles:", error.message));
 }
@@ -209,8 +238,9 @@ export async function chooseRoles(member: GuildMember, key: MenuKey, chosen: Set
   // A team that came with a character is not theirs to lose here. It goes when the character leaves the team.
   const earned = key === "team" ? (await earnedTeams(member.id))?.teams : undefined;
   const others = options.flatMap((o) => (o.role && !chosen.has(o.name) && member.roles.cache.has(o.role.id) ? [{ role: o.role, stays: Boolean(earned?.has(o.name)) }] : []));
+  const copies = options.flatMap((o) => (o.copy && member.roles.cache.has(o.copy.id) ? [o.copy] : []));
   const add = want.filter((r) => !member.roles.cache.has(r.id));
-  const remove = others.filter((o) => !o.stays).map((o) => o.role);
+  const remove = [...others.filter((o) => !o.stays).map((o) => o.role), ...copies];
   // Both at once: a second request would work from the list as it was before the first.
   if (add.length || remove.length) await member.roles.set([...member.roles.cache.values()].filter((r) => r.id !== g.id && !remove.includes(r)).concat(add), "Chosen with /roles");
 

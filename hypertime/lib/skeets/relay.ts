@@ -20,7 +20,7 @@ import { boardCard, bossesSince, callCard, callClosed, endLine, lastMoves, threa
 import { comicCard, comicPending, comicSelect, adReview, monthCard, noPrizeReview, pictureReview, runReview } from "./comics";
 import { boosterPlaces, boosterPosts, boosters, lookSoon } from "./boosters";
 import { channelFor, edit, FORUM_ROLES, forumRole, getSettings, guild, harmless, memberOf, ping, PINGS, saveSettings, teamsHere } from "./home";
-import { makeForumRole } from "./menus";
+import { makeForumRole, settleRoles } from "./menus";
 import { dm, remember, rowsFor, type State } from "./notes";
 import { rewordMenus } from "./posts";
 import { teamRooms } from "./team-rooms";
@@ -725,7 +725,7 @@ export const health = { lastSweep: 0 };
 export async function sweep() {
   if (!guild() || !getSettings().since) return;
   if (!(await holdLease())) return void setTimeout(() => wake(0), 10_000).unref();
-  const jobs = { news, fixedPoints, comicMonths, claims, wanted, immunities, feed, comics, goneThreads, fights, bossFights, review, overdue, log, hellos, boosters, messages, teamRooms, rewordMenus, boosterPlaces, roles, boosterPosts, comingUp } as Record<string, () => Promise<void>>;
+  const jobs = { news, fixedPoints, comicMonths, claims, wanted, immunities, feed, comics, goneThreads, fights, bossFights, review, overdue, log, hellos, boosters, messages, teamRooms, rewordMenus, boosterPlaces, settleRoles, roles, boosterPosts, comingUp } as Record<string, () => Promise<void>>;
   if (Date.now() > hourly) {
     hourly = Date.now() + HOUR;
     Object.assign(jobs, { quietThreads, tidy });

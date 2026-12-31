@@ -9,6 +9,7 @@ import { DiscordPanel } from "@/components/admin/discord-panel";
 import { EmailPanel } from "@/components/admin/email-panel";
 import { NpcDesk } from "@/components/admin/npc-desk";
 import { PhonePanel } from "@/components/admin/phone-panel";
+import { RoleList } from "@/components/admin/role-list";
 import { BoardEditor, FactionEditor } from "@/components/admin/places";
 import Link from "@/components/link";
 import { PageHeader } from "@/components/page-header";
@@ -36,6 +37,17 @@ export const metadata: Metadata = { title: "Admin" };
 const KIND = { CANON_SLOT: "Characters", OC_TOKEN: "Characters", ATTRIBUTE_UP: "Power", RANK_UP: "Power", CONSUMABLE: "Fight supplies", RESISTANCE: "Power" };
 const COSMETIC = { OUTFIT: "Outfits", EMBLEM: "Emblems", WEAPON: "Weapons", SCENE: "Animated scene", BANNER: "Banners", CARD: "Card decorations", FONT: "Fonts", PHONE: "Phones", COMIC: "Comic finishes" };
 
+async function DiscordTab() {
+  const skeets = getSkeets();
+  const [report, roles] = await Promise.all([skeets?.report(), skeets?.roleDesk()]);
+  return (
+    <div className="space-y-14">
+      <DiscordPanel report={report ?? null} />
+      {roles && <RoleList desk={roles} />}
+    </div>
+  );
+}
+
 export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
   const viewer = await getViewer();
   if (viewer?.role !== "ADMIN") notFound();
@@ -51,7 +63,7 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
       <AdminNav here={tab} />
       {tab === "players" && <PlayersTab q={q} banned={params.banned === "1"} />}
       {tab === "email" && <EmailPanel from={emailEnabled() ? process.env.EMAIL_FROM! : null} to={viewer.email} />}
-      {tab === "discord" && <DiscordPanel report={(await getSkeets()?.report()) ?? null} />}
+      {tab === "discord" && <DiscordTab />}
       {tab === "boosters" && <BoosterPanel desk={await boosterDesk()} />}
       {tab === "phone" && <PhonePanel office={await phoneOffice()} />}
       {tab === "npcs" && <NpcsTab q={q} />}

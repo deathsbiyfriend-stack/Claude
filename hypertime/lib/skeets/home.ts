@@ -3,7 +3,8 @@ import { db } from "../db";
 import { boostCheck } from "./boosters";
 import type { Card } from "./cards";
 import type { Check, Report } from "./handle";
-import { isGamingPing, isPartnerPing, plainName } from "./names";
+import { CHOICES } from "./menus";
+import { fit, plainName } from "./names";
 import { lacking, PICKER_ROOM, teamRole, type Team } from "./team-setup";
 
 /** Where Skeets posts. Channels are found by name, whatever font or emoji it is dressed in, or chosen with /setup channels. */
@@ -31,7 +32,8 @@ export const PLACES = {
 export type Place = keyof typeof PLACES;
 export type Spot = { channelId: string; messageId: string };
 
-export const PINGS = { events: "event-pings", free: "free-character-pings", fights: "fight-pings" } as const;
+/** The choices in the menus that Skeets calls people with. */
+export const PINGS = { events: "Event pings", free: "Free character pings", fights: "Fight pings" } as const;
 
 export type Settings = {
   guildId: string | null;
@@ -52,12 +54,16 @@ export type Settings = {
   /** The pictures and buttons for choosing roles, so posting them again replaces them. */
   panels: { channelId: string; messageIds: string[]; /** A mark of the words on them: see rewordMenus. */ said?: string } | null;
   zone: string;
+  /** The role behind each choice in the menus, by the choice's plain name: a role's id, or LEFT_OUT. Chosen under Admin, Discord, or found by its name. */
+  roles: Record<string, string>;
+  /** Whether Skeets may make a role for a choice that has none. */
+  making: boolean;
   /** Private channels staff have said are not a team's, and the teams Skeets last asked them about. */
   teams: { known: string[]; asked: string };
 };
 
 let client: Client | null = null;
-let settings: Settings = { guildId: null, since: null, channels: {}, newsPing: "nobody", keepOpen: [], wiki: {}, greeting: null, welcome: null, welcomeAt: null, rules: null, rulesAt: null, guideAt: null, panels: null, zone: "America/New_York", teams: { known: [], asked: "" } };
+let settings: Settings = { guildId: null, since: null, channels: {}, newsPing: "nobody", keepOpen: [], wiki: {}, greeting: null, welcome: null, welcomeAt: null, rules: null, rulesAt: null, guideAt: null, panels: null, zone: "America/New_York", roles: {}, making: false, teams: { known: [], asked: "" } };
 
 export const getClient = () => client!;
 export const getSettings = () => settings;
@@ -78,15 +84,64 @@ export const guild = (): Guild | null => (client && settings.guildId ? (client.g
 
 export const roleNamed = (g: Guild, name: string): Role | null => g.roles.cache.find((r) => r.id !== g.id && !r.managed && plainName(r.name) === plainName(name)) ?? null;
 
-const handMade = (g: Guild, name: string, fits: (name: string) => boolean): Role | null => roleNamed(g, name) ?? g.roles.cache.find((r) => r.id !== g.id && !r.managed && fits(r.name)) ?? null;
-/** The role for people who want to be called when somebody plays a game. */
-export const gamingRole = (g: Guild) => handMade(g, "Gaming Ping", isGamingPing);
-/** The role for people who want to hear about new partner servers. */
-export const partnerRole = (g: Guild) => handMade(g, "Partnerships", isPartnerPing);
+// ---- The role behind each choice in the menus
 
-/** The role for everyone whose Discord is connected to the forum. A server can call it either of these. */
+/** For a choice that staff do not want in the menus. */
+export const LEFT_OUT = "none";
+const savedRole = (choice: string) => settings.roles[plainName(choice)];
+export const isLeftOut = (choice: string) => savedRole(choice) === LEFT_OUT;
+/** Whether another choice uses this role already. */
+export const usedBy = (roleId: string, but?: string) => Object.entries(settings.roles).find(([key, id]) => id === roleId && (!but || key !== plainName(but)))?.[0] ?? null;
+
+/** A role Skeets can give somebody and take back. */
+export const canHandOut = (role: Role) => harmless(role) && role.editable;
+
+/** Why he cannot, in words for staff, or null. */
+export const wrongWith = (role: Role) =>
+  !harmless(role)
+    ? "has staff permissions, so Skeets will not hand it out. Turn those off."
+    : role.position >= role.guild.members.me!.roles.highest.position
+      ? "is above Skeets. In Server Settings, Roles, drag Skeets above it."
+      : !role.guild.members.me!.permissions.has(P.ManageRoles)
+        ? "cannot be handed out yet. Give the Skeets role the Manage Roles permission."
+        : null;
+
+/** Every role whose name fits a choice and that no other choice uses, the best one first. One he cannot hand out only counts when there is nothing else. */
+export const rolesLike = (g: Guild, choice: string): Role[] =>
+  [...g.roles.cache.values()]
+    .flatMap((role) => {
+      const how = role.id !== g.id && !role.managed && !usedBy(role.id, choice) ? fit(choice, role.name) : null;
+      return how ? [{ role, how, able: canHandOut(role) }] : [];
+    })
+    .sort((a, b) => Number(b.able) - Number(a.able) || a.how - b.how || a.role.createdTimestamp - b.role.createdTimestamp)
+    .map((x) => x.role);
+
+/** The role behind a choice: the one written down, whatever it is called by now, or else the one whose name fits best. */
+export const roleOf = (g: Guild, choice: string): Role | null => (isLeftOut(choice) ? null : (g.roles.cache.get(savedRole(choice) ?? "") ?? rolesLike(g, choice)[0] ?? null));
+
+/** The role for everyone whose Discord is connected to the forum. A server can call it either of these, and Player comes first. */
 export const FORUM_ROLES = ["Player", "Forum User"] as const;
-export const forumRole = (g: Guild) => FORUM_ROLES.map((name) => roleNamed(g, name)).find(Boolean) ?? null;
+export const forumRole = (g: Guild): Role | null => (isLeftOut(FORUM_ROLES[0]) ? null : (g.roles.cache.get(savedRole(FORUM_ROLES[0]) ?? "") ?? FORUM_ROLES.map((name) => roleNamed(g, name)).find(Boolean) ?? null));
+
+/** Writes down the role behind each of these choices, so that renaming one on Discord changes nothing. */
+export async function rememberRoles(g: Guild, choices: readonly string[]) {
+  const found: Record<string, string> = {};
+  for (const choice of choices) {
+    if (isLeftOut(choice) || g.roles.cache.has(savedRole(choice) ?? "")) continue;
+    const role = choice === FORUM_ROLES[0] ? forumRole(g) : roleOf(g, choice);
+    // One he cannot hand out may not be the right one, so a better one can still take its place.
+    if (role && canHandOut(role)) found[plainName(choice)] = role.id;
+  }
+  if (Object.keys(found).length > 0) await saveSettings({ roles: { ...settings.roles, ...found } });
+}
+export const saveRole = (choice: string, id: string) => saveSettings({ roles: { ...settings.roles, [plainName(choice)]: id } });
+export async function forgetRole(choice: string) {
+  const roles = { ...settings.roles };
+  delete roles[plainName(choice)];
+  await saveSettings({ roles });
+}
+/** Whether there was a role for this once that somebody has deleted since. */
+export const wasDeleted = (g: Guild, choice: string) => Boolean(savedRole(choice)) && !isLeftOut(choice) && !g.roles.cache.has(savedRole(choice)!);
 
 export type TeamWithRole = Team & { role: Role | null };
 /** What Skeets has written down about this server: which role, channel or message is which. */
@@ -157,10 +212,10 @@ export async function edit(post: { channelId: string | null; messageId: string |
 /** Asks Discord every time. Without permission to watch everyone in the server, a remembered member goes out of date. */
 export const memberOf = (discordId: string) => guild()!.members.fetch({ user: discordId, force: true });
 
-/** The text that pings a role, and the permission to do it for that role alone. Empty when the server has no such role. */
+/** The text that pings a role or the role behind a choice in the menus, and the permission to do it for that role alone. Empty when the server has no such role. */
 export function ping(name: string) {
   const g = guild();
-  const role = g && (name === FORUM_ROLES[0] ? forumRole(g) : roleNamed(g, name));
+  const role = g && (name === FORUM_ROLES[0] ? forumRole(g) : (Object.values(PINGS) as string[]).includes(name) ? roleOf(g, name) : roleNamed(g, name));
   return role ? { text: `<@&${role.id}> `, allowedMentions: { parse: [], roles: [role.id] } } : { text: "", allowedMentions: { parse: [] } };
 }
 
@@ -180,10 +235,7 @@ export async function report(): Promise<Report> {
     if ("optional" in USES[use] && !found) return [];
     return { ok: !problem, label: `${USES[use].label}${found ? `, in ${found}` : ""}`, ...(problem && { fix: problem }) };
   });
-  const top = g.members.me!.roles.highest.position;
   const canGive = g.members.me!.permissions.has(P.ManageRoles);
-  const wrongWith = (role: Role) =>
-    !harmless(role) ? "has staff permissions, so Skeets will not hand it out. Turn those off." : role.position >= top ? "is above Skeets. In Server Settings, Roles, drag Skeets above it." : !canGive ? "cannot be handed out yet. Give the Skeets role the Manage Roles permission." : null;
   // Skeets makes this one himself for the first person who links, if the server has none.
   const forum = forumRole(g);
   if (forum || !canGive) {
@@ -191,9 +243,9 @@ export async function report(): Promise<Report> {
     const fix = forum ? wrong && `This role ${wrong}` : `Make a role called ${FORUM_ROLES[0]}, and Skeets will hand it out.`;
     checks.push({ ok: !fix, label: `The ${forum?.name ?? FORUM_ROLES[0]} role`, ...(fix && { fix }) });
   }
-  // The menu leaves out a role it cannot hand out, so say why it is missing.
-  const badPings = canGive ? [...Object.values(PINGS).map((name) => roleNamed(g, name)), gamingRole(g), partnerRole(g)].flatMap((role) => (role && wrongWith(role) ? [`${role.name} ${wrongWith(role)}`] : [])) : [];
-  if (badPings.length > 0) checks.push({ ok: false, label: "Ping roles", fix: badPings.join("\n") });
+  // The menus leave out a role he cannot hand out, so say why it is missing.
+  const stuck = canGive ? CHOICES.flatMap((choice) => [roleOf(g, choice)].flatMap((role) => (role && wrongWith(role) ? [`${role.name} ${wrongWith(role)}`] : []))) : [];
+  if (stuck.length > 0) checks.push({ ok: false, label: "Roles in the menus", fix: stuck.slice(0, 5).join("\n") });
   const teams = await teamsHere(g);
   const badTeams = teams.flatMap((t) => (t.role && wrongWith(t.role) ? [`${t.role.name} ${wrongWith(t.role)}`] : []));
   const noRole = teams.filter((t) => !t.role).map((t) => t.name);

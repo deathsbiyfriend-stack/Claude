@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isGamingPing, isPartnerPing, plainName } from "./names";
+import { fit, plainName } from "./names";
 import { attributeNamed, bar, clip, excerpt, firstPicture, plain, statBars, toDiscord, stack } from "./text";
 
 const SITE = "https://forum.example";
@@ -13,12 +13,12 @@ describe("plainName", () => {
     expect(plainName("🔥")).toBe("");
   });
   it("knows the gaming role however staff wrote it", () => {
-    for (const name of ["Gaming Ping", "🎮 Gaming Pings", "˙⋆✮ 𝐆𝐚𝐦𝐢𝐧𝐠 𝐏𝐢𝐧𝐠 ✮⋆.°", "ɢᴀᴍɪɴɢ ᴘɪɴɢ", "GamingPing", "game-pings"]) expect(isGamingPing(name), name).toBe(true);
-    for (const name of ["Gaming", "Event pings", "Fight pings", "Gaming Moderator", "Ping"]) expect(isGamingPing(name), name).toBe(false);
+    for (const name of ["Gaming Ping", "🎮 Gaming Pings", "˙⋆✮ 𝐆𝐚𝐦𝐢𝐧𝐠 𝐏𝐢𝐧𝐠 ✮⋆.°", "ɢᴀᴍɪɴɢ ᴘɪɴɢ", "GamingPing", "game-pings"]) expect(fit("Gaming Ping", name), name).toBeTruthy();
+    for (const name of ["Gaming", "Event pings", "Fight pings", "Gaming Moderator", "Ping"]) expect(fit("Gaming Ping", name), name).toBeNull();
   });
   it("knows the partnerships role, and leaves the people who run them alone", () => {
-    for (const name of ["Partnerships", "🤝┃Partnership", "˙⋆✮ 𝐏𝐚𝐫𝐭𝐧𝐞𝐫𝐬𝐡𝐢𝐩𝐬 ✮⋆.°", "Partnership Ping", "partner pings"]) expect(isPartnerPing(name), name).toBe(true);
-    for (const name of ["Partner", "Partners", "Partnership Manager", "Gaming Ping"]) expect(isPartnerPing(name), name).toBe(false);
+    for (const name of ["Partnerships", "🤝┃Partnership", "˙⋆✮ 𝐏𝐚𝐫𝐭𝐧𝐞𝐫𝐬𝐡𝐢𝐩𝐬 ✮⋆.°", "Partnership Ping", "partner pings"]) expect(fit("Partnerships", name), name).toBeTruthy();
+    for (const name of ["Partner", "Partners", "Partnership Manager", "Gaming Ping"]) expect(fit("Partnerships", name), name).toBeNull();
   });
 });
 

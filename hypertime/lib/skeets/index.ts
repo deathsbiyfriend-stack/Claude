@@ -33,6 +33,7 @@ import { setSkeets } from "./handle";
 import { getSettings, guild, openHome, report, sight } from "./home";
 import { plainName } from "./names";
 import { logFault, rest, settleIn, wake } from "./relay";
+import { foldRole, letMake, putRole, roleDesk } from "./role-desk";
 import { voice } from "./voice";
 
 /**
@@ -285,7 +286,7 @@ export function startSkeets(token: string) {
   };
   void signIn();
 
-  const skeets = { wake: () => wake(), report: async () => ({ ...(await report()), fault }) };
+  const skeets = { wake: () => wake(), report: async () => ({ ...(await report()), fault }), roleDesk, putRole, foldRole, letMake };
   setSkeets(skeets);
   return {
     async stop() {
