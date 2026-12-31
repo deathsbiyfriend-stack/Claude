@@ -3,7 +3,7 @@ import { DiscordAPIError, type GuildTextBasedChannel } from "discord.js";
 import { db } from "../db";
 import type { Card } from "./cards";
 import { welcomeCard } from "./greet";
-import { guideCard, rulesCard } from "./guide";
+import { guideCard, rulesCard, rulesText } from "./guide";
 import { edit, getSettings, guild, PLACES, roomNamed, savedIds, saveSettings, shutOut, type Place } from "./home";
 import { rolePanels } from "./menus";
 import { KEYS } from "./team-setup";
@@ -33,7 +33,7 @@ export async function leave(place: Place, channel: GuildTextBasedChannel, keep =
   return "posted";
 }
 
-const markOf = (panels: ReturnType<typeof rolePanels>) => createHash("sha256").update(JSON.stringify(panels)).digest("hex").slice(0, 16);
+const markOf = (words: ReturnType<typeof rolePanels> | string) => createHash("sha256").update(JSON.stringify(words)).digest("hex").slice(0, 16);
 let current: string | undefined;
 
 /** An update can change what the role menus say. The ones in the server are then reworded where they are, once. */
@@ -77,6 +77,21 @@ export async function refresh(place: Exclude<Place, "roles">) {
   const { at, card } = KEPT[place];
   const old = getSettings()[at];
   if (old && !(await edit(old, card()))) await saveSettings({ [at]: null });
+}
+
+/** An update can change the rules too. The message in the server then changes with them, once, unless staff wrote their own. */
+export async function rewordRules() {
+  const { rules, rulesAt } = getSettings();
+  const said = markOf(rulesText());
+  if (rules || !rulesAt || rulesAt.said === said) return;
+  try {
+    await refresh("rules");
+  } catch (error) {
+    if (!(error instanceof DiscordAPIError)) throw error;
+    console.error("Skeets could not reword the rules:", error.message);
+  }
+  const now = getSettings().rulesAt;
+  if (now) await saveSettings({ rulesAt: { ...now, said } });
 }
 
 /** The channel a message belongs in: the one staff chose, else where it is now, else one with the right name. Or why not. */

@@ -19,17 +19,23 @@ import { clip, plain } from "./text";
 
 /** The server's rules, which staff can reword with /setup rules, and a guide to how everything works. */
 
-export const RULES_TEXT = `1. **18+ only.** You must be 18 or older to be in this server or on the website. No exceptions.
+/** Where people post a writing sample. On our own server it is this channel, whatever it is called. Anywhere else it goes by name. */
+const TRYOUTS = "1588044586604036138";
+const tryouts = () => (guild()!.channels.cache.has(TRYOUTS) ? `<#${TRYOUTS}>` : room("tryouts", "tryout", "rp-samples", "writing-samples", "auditions"));
+
+export const rulesText = () => `1. **18+ only.** You must be 18 or older to be in this server or on the website. No exceptions.
 2. **Be decent.** No slurs, harassment or hate. Keep the villainy in the story.
 3. **Roleplay on the website, not here.** Only what happens there counts for claims, coins and fights.
 4. **Play your own characters.** Don't decide what someone else's character does, feels or survives.
-5. **Talk before the big moments.** Agree on deaths, disasters and huge reveals before you write them.
-6. **No explicit content anywhere.** 18+ is about who can join, not what you can post.
-7. **Hide spoilers** for anything less than two weeks old. Put two bars on each side, ||like this||.
-8. **Mods have the last word.** If you disagree, message one of them privately.`;
+5. **Try out for your first two canons.** Post a writing sample in ${tryouts()} before you submit. It can be denied for weak writing, being out of character or using AI. Once two are accepted, you can skip this.
+6. **Same character, more than one person?** Everyone gets 48 hours to post a tryout from the prompt, and the best one gets the part.
+7. **Talk before the big moments.** Agree on deaths, disasters and huge reveals before you write them.
+8. **No explicit content anywhere.** 18+ is about who can join, not what you can post.
+9. **Hide spoilers** for anything less than two weeks old. Put two bars on each side, ||like this||.
+10. **Mods have the last word.** If you disagree, message one of them privately.`;
 
 export const rulesCard = (): Card => ({
-  embeds: [embed(`The rules of ${plain(guild()!.name)}`, COLOR.blue).setDescription(clip(getSettings().rules || RULES_TEXT, 4000)).setImage(artFor("rules"))],
+  embeds: [embed(`The rules of ${plain(guild()!.name)}`, COLOR.blue).setDescription(clip(getSettings().rules || rulesText(), 4000)).setImage(artFor("rules"))],
   components: [row(button("guide:tell:new", "How this place works").setEmoji("🧭"), link("/rules", "How the game works"))],
 });
 

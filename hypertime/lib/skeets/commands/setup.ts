@@ -2,7 +2,7 @@ import { ChannelType, PermissionFlagsBits, SlashCommandBuilder, type GuildTextBa
 import { ApiError } from "../../api";
 import { act, form, mayPost, runsServer, writing, zoneChoices, type Module } from "../ask";
 import { button, COLOR, embed, row, type Card } from "../cards";
-import { RULES_TEXT, rulesCard } from "../guide";
+import { rulesCard, rulesText } from "../guide";
 import { getSettings, PLACES, report, saveSettings, USES, type Place, type Settings, type Use } from "../home";
 import { leave, placeFor, refresh } from "../posts";
 import { wake } from "../relay";
@@ -36,7 +36,7 @@ async function put(place: Place, chosen?: GuildTextBasedChannel | null) {
 
 const rulesWords = async (i: Parameters<typeof mayPost>[0]) => {
   if (!(await mayPost(i))) throw new ApiError(403, voice.notMod);
-  return form("setup:rules", "The rules of this server").addLabelComponents(writing("rules", "The rules", { long: true, max: 3800, optional: true, value: getSettings().rules || RULES_TEXT, hint: "Leave it empty to go back to the ones I wrote." }));
+  return form("setup:rules", "The rules of this server").addLabelComponents(writing("rules", "The rules", { long: true, max: 3800, optional: true, value: getSettings().rules || rulesText(), hint: "Leave it empty to go back to the ones I wrote." }));
 };
 
 export const setup: Module = {
@@ -137,7 +137,7 @@ export const setup: Module = {
       run: async (i) => {
         if (!(await mayPost(i))) return voice.notMod;
         const words = i.fields.getTextInputValue("rules").trim();
-        await saveSettings({ rules: words === RULES_TEXT ? null : words || null });
+        await saveSettings({ rules: words === rulesText() ? null : words || null });
         await refresh("rules");
         return { ...rulesCard(), content: getSettings().rulesAt ? "Saved, and changed in the channel too. This is how they look now:" : "Saved. Post them with `/setup rules`. This is how they look:" };
       },

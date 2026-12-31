@@ -50,7 +50,7 @@ export type Settings = {
   welcomeAt: Spot | null;
   /** What staff wrote with /setup rules, or null for the ones Skeets came with. */
   rules: string | null;
-  rulesAt: Spot | null;
+  rulesAt: (Spot & { /** A mark of the words on it: see rewordRules. */ said?: string }) | null;
   guideAt: Spot | null;
   /** The pictures and buttons for choosing roles, so posting them again replaces them. */
   panels: { channelId: string; messageIds: string[]; /** A mark of the words on them: see rewordMenus. */ said?: string } | null;
