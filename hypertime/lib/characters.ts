@@ -195,7 +195,7 @@ const holdsSlot = { isNpc: false, droppedAt: null, OR: [{ claimedAs: { not: null
 /** How many canon characters this player may have, how many they do, and what they have left for original ones. */
 export async function allowance(tx: Tx | typeof db, userId: string, exceptId?: string) {
   const [holders, originals, held, { boosterTier }] = await Promise.all([
-    tx.character.findMany({ where: { userId, kind: "CANON", id: { not: exceptId }, ...holdsSlot }, orderBy: { createdAt: "asc" }, select: { name: true, alias: true } }),
+    tx.character.findMany({ where: { userId, kind: "CANON", id: { not: exceptId }, ...holdsSlot }, orderBy: { createdAt: "asc" }, select: { name: true, alias: true, claimedAs: true } }),
     // One sent back for changes keeps the free place, the same way a paid one keeps its token.
     tx.character.count({ where: { userId, isNpc: false, kind: "ORIGINAL", tokenSpent: false, droppedAt: null, id: { not: exceptId } } }),
     tx.inventory.findMany({ where: { userId, item: { type: { in: ["CANON_SLOT", "OC_TOKEN"] } } }, select: { quantity: true, item: { select: { type: true } } } }),
@@ -206,7 +206,7 @@ export async function allowance(tx: Tx | typeof db, userId: string, exceptId?: s
   const slots = RULES.canonFree + bought;
   // Places that come with a boost are for either kind. Whoever has no place of their own is in one of them.
   const inLent = Math.max(0, holders.length - slots) + Math.max(0, originals - RULES.originalFree);
-  return { canon: holders.length, names: holders.map((c) => c.alias || c.name), bought, slots, lent: Math.max(0, tierInfo(boosterTier).places - inLent), freeOriginals: Math.max(0, RULES.originalFree - originals), tokens: count("OC_TOKEN") };
+  return { canon: holders.length, accepted: holders.filter((c) => c.claimedAs !== null).length, names: holders.map((c) => c.alias || c.name), bought, slots, lent: Math.max(0, tierInfo(boosterTier).places - inLent), freeOriginals: Math.max(0, RULES.originalFree - originals), tokens: count("OC_TOKEN") };
 }
 export type Allowance = Awaited<ReturnType<typeof allowance>>;
 

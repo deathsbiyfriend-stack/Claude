@@ -39,6 +39,14 @@ export function KindPicker({ value, onChange, allowed, blocked, current, error }
         </p>
       )}
       {value === "CANON" && !current && <CanonSlots allowed={allowed} className="mt-3" />}
+      {value === "CANON" && !current && !blocked && allowed.accepted < RULES.canonTryouts && (
+        <p className="mt-3" role="status">
+          <strong>Try out first.</strong> Before you send this sheet in, post a writing sample in the tryout channel on our Discord server.{" "}
+          <Link href="/rules#characters" className="inline-link">
+            How tryouts work
+          </Link>
+        </p>
+      )}
       {value && blocked && (
         <p className="mt-3" role="status">
           <strong>{blocked}</strong>{" "}

@@ -92,6 +92,9 @@ export default async function RulesPage() {
             <p>
               Every character is either canon, meaning they come from DC, or an original of your own. You choose which when you make them. You start with room for {RULES.canonFree} canon characters and {RULES.originalFree} original, for free. You can buy {RULES.canonMax - RULES.canonFree} more canon slots in the shop, for {RULES.canonMax} in all. You can have as many original characters as you like. Each one after the first costs an OC token, which is spent when you send the sheet in. Changes a moderator asks for do not cost another.
             </p>
+            <p>
+              <strong>Tryouts.</strong> Your first {RULES.canonTryouts} canon characters need one. Before you send the sheet in, post a writing sample in the tryout channel on our Discord server. It can be denied for weak writing, being out of character or using AI. Once {RULES.canonTryouts} of your canon characters are accepted, you can skip this. If more than one person wants the same character, everybody gets 48 hours to post a tryout from the prompt, and the best one gets the part.
+            </p>
             <p>You can edit a sheet whenever you like. Any edit except cosmetics goes back to the moderators, who see exactly what changed.</p>
             <p>
               You can drop a character from their page. What they posted stays, their canon slot or free original place opens up again, and the{" "}

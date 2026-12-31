@@ -73,7 +73,9 @@ export const TOPICS = {
 5. Choose what hurts them most, and one thing they shrug off.
 6. Send it in. A moderator approves it, or tells you what to change.
 
-You have room for ${RULES.canonFree} characters from DC and ${RULES.originalFree} original of your own, for free. The shop sells ${RULES.canonMax - RULES.canonFree} more canon slots, and an OC token for each extra original. Several people can try out for the same character, and the moderators pick one.
+You have room for ${RULES.canonFree} characters from DC and ${RULES.originalFree} original of your own, for free. The shop sells ${RULES.canonMax - RULES.canonFree} more canon slots, and an OC token for each extra original.
+
+**Tryouts:** your first ${RULES.canonTryouts} from DC need a writing sample in ${tryouts()} before you send the sheet in. If several people want the same character, everybody gets 48 hours to try out, and the best one gets the part.
 
 Each character can have a main team and up to ${MOST_TEAMS - 1} sub-teams. Change them on their page whenever you like, and I hand you the roles.`,
     links: [["/characters/new", "Make a character"], ["/factions", "See the teams"]],
