@@ -38,6 +38,11 @@ export function SiteFooter() {
             </Link>
           </li>
           <li>
+            <Link className="inline-link" href="/skirmishes">
+              Skirmishes
+            </Link>
+          </li>
+          <li>
             <Link className="inline-link" href="/registry">
               Immunity registry
             </Link>

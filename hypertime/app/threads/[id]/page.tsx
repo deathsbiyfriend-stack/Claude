@@ -1,4 +1,4 @@
-import { History, Lock, MessagesSquare, Pin, Smartphone } from "lucide-react";
+import { History, Lock, MessagesSquare, Pin, Smartphone, Swords } from "lucide-react";
 import type { Metadata } from "next";
 import Image from "next/image";
 import { notFound } from "next/navigation";
@@ -12,6 +12,8 @@ import { FightPanel } from "@/components/combat/fight-panel";
 import { ThreadLine } from "@/components/comics/thread-line";
 import { BossPanel } from "@/components/nemesis/boss-panel";
 import { BossStrip } from "@/components/nemesis/boss-strip";
+import { SkirmishPanel } from "@/components/skirmish/panel";
+import { SkirmishStrip } from "@/components/skirmish/strip";
 import { Post } from "@/components/forum/post";
 import { ReplyBox } from "@/components/forum/reply-box";
 import { ThreadProvider } from "@/components/forum/thread-context";
@@ -33,6 +35,7 @@ import { getBossFight, heroesToCall } from "@/lib/nemesis/read";
 import { firstSpeaker } from "@/lib/npcs/groups";
 import { speakersFor } from "@/lib/npcs/speakers";
 import { talkOf } from "@/lib/phone/home";
+import { getSkirmish, peopleToAsk } from "@/lib/skirmish/read";
 import { getThread, type ThreadPost } from "@/lib/thread-view";
 import { eventsOfThread } from "@/lib/timeline/read";
 import { cn } from "@/lib/utils";
@@ -52,9 +55,10 @@ export default async function ThreadPage({ params }: PageProps<"/threads/[id]">)
   const mod = isMod(viewer);
   const board = await getBoard(thread.category);
 
-  const [encounter, boss, speakers, items, events, talk, comic] = await Promise.all([
+  const [encounter, boss, skirmish, speakers, items, events, talk, comic] = await Promise.all([
     getOpenEncounter(thread.id),
     getBossFight(thread.id, viewer),
+    getSkirmish(thread.id, viewer),
     viewer ? speakersFor(viewer) : [],
     viewer ? db.inventory.findMany({ where: { userId: viewer.id, item: { type: "CONSUMABLE" } }, include: { item: true } }) : [],
     eventsOfThread(viewer, thread),
@@ -69,16 +73,19 @@ export default async function ThreadPage({ params }: PageProps<"/threads/[id]">)
   const last = flat.filter((p) => p.mine).at(-1);
   const first = firstSpeaker(speakers)?.id ?? null;
   const battle = boss?.stage === "LIVE" ? boss.battle : null;
-  const fighting = battle ? [battle.boss, ...battle.heroes] : encounter?.status === "ACTIVE" ? encounter.fighters : [];
-  const inFight = [...(encounter?.fighters ?? []).map((f) => f.characterId), ...(boss ? [boss.nemesis.id, ...boss.roster.map((r) => r.characterId)] : [])].filter((id) => id !== null);
-  const [cards, looks, callable] = await Promise.all([
+  const fighting = battle ? [battle.boss, ...battle.heroes] : skirmish?.battle ? skirmish.battle.fighters : encounter?.status === "ACTIVE" ? encounter.fighters : [];
+  const inFight = [...(encounter?.fighters ?? []).map((f) => f.characterId), ...(boss ? [boss.nemesis.id, ...boss.roster.map((r) => r.characterId)] : []), ...(skirmish?.seats ?? []).map((x) => x.characterId)].filter((id) => id !== null);
+  const [cards, looks, callable, askable] = await Promise.all([
     cardsFor([...new Set([...cast.map((p) => p.character!.id), ...speakers.map((s) => s.id), ...inFight])], viewer, { threadId: thread.id, fighting: fighting.map((f) => f.characterId) }),
     looksFor(speakers.map((s) => s.id), thread.id),
     boss?.me.owner && boss.open ? heroesToCall(viewer!) : [],
+    skirmish?.me.owner && skirmish.stage === "LOBBY" ? peopleToAsk(viewer!) : [],
   ]);
   const live = Object.fromEntries(fighting.map(({ characterId, hp, maxHp, energy, maxEnergy, defending, statuses }): [string, CardLive] => [characterId, { hp, maxHp, energy, maxEnergy, defending, statuses }]));
   // The first time somebody speaks up, they get their whole card.
   const leads = new Set([...new Map(thread.posts.filter((p) => p.character).toReversed().map((p) => [p.character!.id, p.id])).values()]);
+  /** Nobody is fighting here, so somebody could begin to. */
+  const quiet = !encounter && (!boss || boss.stage === "OVER") && (!skirmish || skirmish.stage === "OVER") && !thread.locked;
   const canReply = Boolean(viewer) && (!thread.locked || mod);
   const opening = thread.posts.find((p) => p.isOpening);
   const wrote = flat.some((p) => p.mine);
@@ -134,6 +141,7 @@ export default async function ThreadPage({ params }: PageProps<"/threads/[id]">)
               {opening && opening.status !== "APPROVED" && <StatusTag status={opening.status} />}
             </div>
             {boss && <BossStrip fight={boss} locked={thread.locked} />}
+            {skirmish && <SkirmishStrip fight={skirmish} locked={thread.locked} />}
             {comic.issue && (
               <div className="mt-4">
                 <ThreadLine comic={comic} threadId={thread.id} />
@@ -185,6 +193,7 @@ export default async function ThreadPage({ params }: PageProps<"/threads/[id]">)
 
           <div className="space-y-6 pt-6">
             {boss && <BossPanel fight={boss} locked={thread.locked} callable={callable} />}
+            {skirmish && <SkirmishPanel key={skirmish.id} fight={skirmish} locked={thread.locked} askable={askable} />}
             {encounter && <FightPanel encounter={encounter} locked={thread.locked} items={items.map((i) => ({ id: i.itemId, name: i.item.name, value: i.item.value, quantity: i.quantity }))} />}
             {canReply ? (
               <ReplyBox threadId={thread.id} speakers={speakers} looks={looks} defaultSpeaker={last && !last.nobody ? (last.character ? (mine.has(last.character.id) ? last.character.id : first) : null) : board?.inCharacter ? first : null} />
@@ -216,7 +225,14 @@ export default async function ThreadPage({ params }: PageProps<"/threads/[id]">)
                 </PhoneLink>
               </Button>
             )}
-            {!encounter && (!boss || boss.stage === "OVER") && !thread.locked && <ChallengeButton threadId={thread.id} mine={speakers} others={others} />}
+            {quiet && <ChallengeButton threadId={thread.id} mine={speakers} others={others} />}
+            {quiet && board?.inCharacter && speakers.length > 0 && (
+              <Button asChild variant="outline">
+                <Link href={`/skirmishes/new?thread=${thread.id}`}>
+                  <Swords /> Team fight
+                </Link>
+              </Button>
+            )}
             <ThreadTools thread={{ id: thread.id, locked: thread.locked, pinned: thread.pinned, themeSongUrl: thread.themeSongUrl }} canModerate={mod} canEditTheme={mod || thread.author.id === viewer?.id} />
           </div>
           {cast.length > 0 && (

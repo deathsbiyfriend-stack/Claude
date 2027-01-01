@@ -81,6 +81,16 @@ export default async function ProfilePage({ params }: PageProps<"/u/[username]">
               <dt className="text-sm text-muted-foreground">Posts</dt>
               <dd className="num text-3xl leading-none font-extrabold">{user._count.posts}</dd>
             </div>
+            {user.skirmishWins + user.skirmishLosses > 0 && (
+              <div data-testid="skirmish-record">
+                <dt className="text-sm text-muted-foreground">Skirmishes</dt>
+                <dd className="text-3xl leading-none font-extrabold whitespace-nowrap" aria-label={`${user.skirmishWins} won, ${user.skirmishLosses} lost`}>
+                  <span className="num">{user.skirmishWins}</span>
+                  <span className="text-lg"> W</span> <span className="num">{user.skirmishLosses}</span>
+                  <span className="text-lg"> L</span>
+                </dd>
+              </div>
+            )}
             <div>
               <dt className="text-sm text-muted-foreground">Coins</dt>
               <dd className="flex items-center gap-1.5 text-3xl leading-none font-extrabold">

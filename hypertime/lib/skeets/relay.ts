@@ -17,6 +17,7 @@ import { byPlace, teamLine } from "../teams";
 import { wantedList } from "../wanted";
 import { at, calledBy, characterReview, codexReview, COLOR, cornerField, embed, eventReview, fixedPointCard, immunityReview, immunityWords, link, npcReview, row, threadCard, turnLine, wantedCard, withPicture, type FeedThread } from "./cards";
 import { boardCard, bossesSince, callCard, callClosed, endLine, lastMoves, threatReview } from "./bosses";
+import * as skirmish from "./skirmishes";
 import { comicCard, comicPending, comicSelect, adReview, monthCard, noPrizeReview, pictureReview, runReview } from "./comics";
 import { boosterPlaces, boosterPosts, boosters, lookSoon } from "./boosters";
 import { channelFor, edit, FORUM_ROLES, forumRole, getSettings, guild, harmless, memberOf, ping, PINGS, saveSettings, teamsHere } from "./home";
@@ -328,8 +329,8 @@ export async function bump(threadId: string, by: { id: string; username: string 
 async function quietThreads() {
   const ago = (days: number) => new Date(Date.now() - days * DAY);
   const threads = await db.thread.findMany({
-    // A boss fight has a clock of its own.
-    where: { locked: false, pinned: false, lastPostAt: { gt: ago(14), lt: ago(5) }, encounters: { none: { status: { in: ["ACTIVE", "CHALLENGED"] }, kind: "BOSS" } }, posts: { some: { isOpening: true, moderationStatus: "APPROVED" } } },
+    // A boss fight and a skirmish have a clock of their own.
+    where: { locked: false, pinned: false, lastPostAt: { gt: ago(14), lt: ago(5) }, encounters: { none: { status: { in: ["ACTIVE", "CHALLENGED"] }, kind: { in: ["BOSS", "SKIRMISH"] } } }, posts: { some: { isOpening: true, moderationStatus: "APPROVED" } } },
     select: { id: true, title: true, authorId: true, lastPostAt: true, _count: { select: { posts: { where: { isOpening: false, moderationStatus: { not: "DENIED" } } } } } },
   });
   const keyOf = (t: (typeof threads)[number]) => `quiet:${t.id}:${t.lastPostAt.getTime()}`;
@@ -435,6 +436,52 @@ async function bossFights() {
     const kept = await edit(board, card);
     await remember(boardKey(f.id), { channelId: board.channelId, messageId: board.messageId, open: kept && !f.outcome, state: { stamp } });
     if (kept && f.outcome && f.outcome !== "CANCELLED") await channel.send({ content: endLine(f), allowedMentions: SILENT, ...(board.messageId && board.channelId === channel.id && { reply: { messageReference: board.messageId, failIfNotExists: false } }) });
+  }
+}
+
+// ---- Skirmishes: a call for people who want to join, then a scoreboard, and a line when it is over
+
+async function skirmishes() {
+  const { channel } = channelFor("fights");
+  if (!channel) return;
+  const list = await skirmish.skirmishesSince(since());
+  const [callKey, boardKey] = [(id: string) => `skirmish:${id}:call`, (id: string) => `skirmish:${id}:board`];
+  const posted = await rowsFor(list.flatMap((f) => [callKey(f.id), boardKey(f.id)]));
+  for (const f of list) {
+    const [call, board] = [posted.get(callKey(f.id)), posted.get(boardKey(f.id))];
+    if (!f.startedAt && !f.outcome) {
+      // Whoever is asked by name hears it from the forum, and a full one needs nobody else.
+      if (!call && !skirmish.canWalkIn(f)) continue;
+      const card = skirmish.callCard(f);
+      const state = { card: JSON.stringify(card.embeds) };
+      if (call && (!call.open || (call.state as State).card === state.card)) continue;
+      if (call) {
+        await remember(callKey(f.id), { channelId: call.channelId, messageId: call.messageId, open: await edit(call, card), state });
+        continue;
+      }
+      const to = ping(PINGS.fights);
+      const message = await channel.send({ content: `${to.text}${voice.skirmish()}`, allowedMentions: to.allowedMentions, ...card });
+      await remember(callKey(f.id), { channelId: channel.id, messageId: message.id, open: true, state });
+      continue;
+    }
+    if (call?.open) {
+      await edit(call, skirmish.callClosed(f));
+      await remember(callKey(f.id), { channelId: call.channelId, messageId: call.messageId, open: false, state: {} });
+    }
+    const stamp = f.updatedAt.getTime();
+    if (!f.startedAt || (board && (!board.open || (board.state as State).stamp === stamp))) continue;
+    // The last word waits until the coins are out.
+    if (f.outcome && f.outcome !== "CANCELLED" && !f.settledAt) continue;
+    if (!board && f.outcome === "CANCELLED") continue;
+    const card = skirmish.boardCard(f, await skirmish.lastMoves(f));
+    if (!board) {
+      const message = await channel.send({ content: f.outcome ? skirmish.endLine(f) : voice.skirmishFight(), allowedMentions: SILENT, ...card });
+      await remember(boardKey(f.id), { channelId: channel.id, messageId: message.id, open: !f.outcome, state: { stamp } });
+      continue;
+    }
+    const kept = await edit(board, card);
+    await remember(boardKey(f.id), { channelId: board.channelId, messageId: board.messageId, open: kept && !f.outcome, state: { stamp } });
+    if (kept && f.outcome && f.outcome !== "CANCELLED") await channel.send({ content: skirmish.endLine(f), allowedMentions: SILENT, ...(board.messageId && board.channelId === channel.id && { reply: { messageReference: board.messageId, failIfNotExists: false } }) });
   }
 }
 
@@ -726,7 +773,7 @@ export const health = { lastSweep: 0 };
 export async function sweep() {
   if (!guild() || !getSettings().since) return;
   if (!(await holdLease())) return void setTimeout(() => wake(0), 10_000).unref();
-  const jobs = { news, fixedPoints, comicMonths, claims, wanted, immunities, feed, comics, goneThreads, fights, bossFights, review, overdue, log, hellos, boosters, arrivals, thanks, messages, teamRooms, rewordMenus, rewordRules, boosterPlaces, settleRoles, roles, boosterPosts, comingUp } as Record<string, () => Promise<void>>;
+  const jobs = { news, fixedPoints, comicMonths, claims, wanted, immunities, feed, comics, goneThreads, fights, bossFights, skirmishes, review, overdue, log, hellos, boosters, arrivals, thanks, messages, teamRooms, rewordMenus, rewordRules, boosterPlaces, settleRoles, roles, boosterPosts, comingUp } as Record<string, () => Promise<void>>;
   if (Date.now() > hourly) {
     hourly = Date.now() + HOUR;
     Object.assign(jobs, { quietThreads, tidy });

@@ -15,7 +15,7 @@ export const NAV = [
   { href: "/rules", label: "Rules" },
 ];
 
-const UNDER: Record<string, string> = { "/registry/first-appearances": "/rack", "/registry/no-prizes": "/rack", "/me/shelf": "/rack", "/me/pulls": "/rack", "/wanted": "/roster", "/registry": "/roster", "/nemesis": "/roster", "/nemesis/build": "/roster", "/nemesis/fights/new": "/roster" };
+const UNDER: Record<string, string> = { "/registry/first-appearances": "/rack", "/registry/no-prizes": "/rack", "/me/shelf": "/rack", "/me/pulls": "/rack", "/wanted": "/roster", "/registry": "/roster", "/nemesis": "/roster", "/nemesis/build": "/roster", "/nemesis/fights/new": "/roster", "/skirmishes": "/roster", "/skirmishes/new": "/roster" };
 
 export function useActive() {
   const here = usePathname();

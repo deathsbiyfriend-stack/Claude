@@ -72,6 +72,7 @@ function toView(row: Row, ranks: Rank[], look: CardLookView | null): CardView | 
     booster: row.isNpc ? 0 : row.user.boosterTier,
     cast: row.isSystemNpc ? "forum" : row.isNpc ? "npc" : null,
     nemesis: row.isNemesis,
+    record: { wins: row.skirmishWins, losses: row.skirmishLosses },
   };
 }
 

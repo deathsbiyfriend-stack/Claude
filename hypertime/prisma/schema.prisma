@@ -61,6 +61,7 @@ enum AbilityType {
   ACTIVE
   PASSIVE
   TRAVEL
+  SUPPORT
 }
 
 enum PostKind {
@@ -117,6 +118,9 @@ model User {
   boosterGiftUntil DateTime?
   // How many of their coins came with a boost. Those buy anything that does not make a character stronger.
   boostCoins       Int       @default(0)
+  // Skirmishes they were part of, counted once each, however many characters they brought.
+  skirmishWins     Int       @default(0)
+  skirmishLosses   Int       @default(0)
   // Whose phone they are holding. Empty until they first open it.
   activePhoneId    String?   @db.Uuid
   createdAt        DateTime  @default(now())
@@ -154,6 +158,8 @@ model User {
   bossFights         BossFight[]
   bossSeats          BossSeat[]
   bossWatches        BossWatch[]
+  skirmishes         Skirmish[]
+  skirmishSeats      SkirmishSeat[]
   nemesisTrophies    NemesisTrophy[]
   comicRuns          ComicRun[]
   comicCredits       ComicCredit[]
@@ -247,6 +253,8 @@ model Character {
   // Boss fights only. Duels are counted from the fights themselves.
   nemesisWins      Int              @default(0)
   nemesisLosses    Int              @default(0)
+  skirmishWins     Int              @default(0)
+  skirmishLosses   Int              @default(0)
   moderationStatus ModerationStatus @default(PENDING)
   modComment       String?
   // The sheet as a moderator last saw it, so the next review can show what changed.
@@ -277,6 +285,7 @@ model Character {
   threatFile      ThreatFile?
   bossFights      BossFight[]
   bossSeats       BossSeat[]
+  skirmishSeats   SkirmishSeat[]
   purchases       Purchase[]
   firstAppearance ComicFirstAppearance?
 
@@ -321,6 +330,11 @@ model Ability {
   extra       String?
   origin      String      @default("innate")
   sources     String[]    @default([])
+  // Keys from lib/support.ts, for support moves: what it does, who it reaches, and for how many turns.
+  support     String?
+  reach       String?
+  lasts       Int?
+  twist       String?
 
   character Character @relation(fields: [characterId], references: [id], onDelete: Cascade)
 
@@ -578,12 +592,14 @@ enum ImmunityStatus {
 enum EncounterKind {
   DUEL
   BOSS
+  SKIRMISH
 }
 
 model Encounter {
   id              String          @id @default(uuid(7)) @db.Uuid
   threadId        String          @db.Uuid
-  // A boss fight has a row in boss_fights as well. While people are still joining it is CHALLENGED, without combatants.
+  // A boss fight has a row in boss_fights as well, and a skirmish one in skirmishes. While people are still joining it is
+  // CHALLENGED, without combatants.
   kind            EncounterKind   @default(DUEL)
   status          EncounterStatus @default(CHALLENGED)
   round           Int             @default(1)
@@ -595,6 +611,7 @@ model Encounter {
   thread     Thread      @relation(fields: [threadId], references: [id], onDelete: Cascade)
   combatants Combatant[]
   boss       BossFight?
+  skirmish   Skirmish?
 
   @@index([threadId, status])
   @@map("encounters")
@@ -745,6 +762,109 @@ model BossSeat {
   @@index([userId, status])
   @@index([characterId])
   @@map("boss_seats")
+}
+
+enum SkirmishJoin {
+  OPEN
+  INVITE
+}
+
+enum SkirmishOutcome {
+  A
+  B
+  DRAW
+  CANCELLED
+}
+
+enum SkirmishSide {
+  A
+  B
+}
+
+// Two teams against each other, up to four on each side. The rules are in lib/skirmish.
+model Skirmish {
+  id           String           @id @default(uuid(7)) @db.Uuid
+  encounterId  String           @unique @db.Uuid
+  // Whoever opened it. They are on side A.
+  ownerId      String           @db.Uuid
+  nameA        String           @default("Team A")
+  nameB        String           @default("Team B")
+  // How many fit on each side.
+  roomA        Int              @default(4)
+  roomB        Int              @default(4)
+  join         SkirmishJoin     @default(OPEN)
+  // It begins by itself as soon as everybody has said that they are ready.
+  allReady     Boolean          @default(false)
+  // When everybody was last asked whether they are ready.
+  askedAt      DateTime?
+  // Each side has this long for a move. Empty is no clock.
+  hours        Int?
+  // The fight is over after this many rounds. Empty is the usual most.
+  roundLimit   Int?
+  friendlyFire Boolean          @default(false)
+  // SkirmishState and what everybody has done, from lib/skirmish/engine.ts. Hit points and energy are on the combatants.
+  state        Json?
+  // What the clock did since the last post, for the log of the next one.
+  pending      Json             @default("[]")
+  // Without a clock, this is when a fight that nobody goes on with is called off.
+  deadline     DateTime?
+  // How many reminders have gone out for this move.
+  nudges       Int              @default(0)
+  // Paused with this many milliseconds left on the clock.
+  pausedAt     DateTime?
+  timeLeft     Int?
+  pauses       Int              @default(0)
+  outcome      SkirmishOutcome?
+  how          String?
+  rounds       Int              @default(0)
+  // What everybody did, once it is over. It outlives their sheets.
+  summary      Json?
+  // What a win paid.
+  coins        Int              @default(0)
+  settledAt    DateTime?
+  // The one this is a rematch of.
+  rematchOfId  String?          @db.Uuid
+  startedAt    DateTime?
+  endedAt      DateTime?
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+
+  encounter Encounter      @relation(fields: [encounterId], references: [id], onDelete: Cascade)
+  owner     User           @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  rematchOf Skirmish?      @relation("Rematch", fields: [rematchOfId], references: [id], onDelete: SetNull)
+  rematches Skirmish[]     @relation("Rematch")
+  seats     SkirmishSeat[]
+
+  @@index([ownerId])
+  @@index([deadline])
+  @@index([outcome, endedAt])
+  @@index([rematchOfId])
+  @@map("skirmishes")
+}
+
+// Somebody who was asked to be, is, or was part of a skirmish. One player can bring more than one: their NPCs as well.
+model SkirmishSeat {
+  id          String       @id @default(uuid(7)) @db.Uuid
+  fightId     String       @db.Uuid
+  characterId String       @db.Uuid
+  userId      String       @db.Uuid
+  side        SkirmishSide
+  status      SeatStatus   @default(IN)
+  ready       Boolean      @default(false)
+  // How it went for them, once it is over.
+  score       Int          @default(0)
+  coins       Int          @default(0)
+  mvp         Boolean      @default(false)
+  createdAt   DateTime     @default(now())
+
+  fight     Skirmish  @relation(fields: [fightId], references: [id], onDelete: Cascade)
+  character Character @relation(fields: [characterId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([fightId, characterId])
+  @@index([userId, status])
+  @@index([characterId])
+  @@map("skirmish_seats")
 }
 
 model BossWatch {

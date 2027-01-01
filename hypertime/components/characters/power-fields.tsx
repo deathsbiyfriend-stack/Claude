@@ -3,8 +3,12 @@ import { Plus, X } from "lucide-react";
 import { useState } from "react";
 import { useWatch, type Control, type FieldErrors, type UseFormRegister, type UseFormSetValue } from "react-hook-form";
 import type { z } from "zod";
-import { COMMON_SOURCES, DAMAGE, DAMAGE_KEYS, DRAWBACK_KEYS, DRAWBACKS, EXTRAS, extraOf, extrasFor, guardedBy, ORIGIN_KEYS, ORIGINS, WEAKNESS_KINDS, weaknessLine, type DamageType, type Drawback, type ExtraKey, type Weakness, type WeaknessKind } from "@/lib/powers";
+import { COMMON_SOURCES, DAMAGE, DAMAGE_KEYS, DRAWBACK_KEYS, DRAWBACKS, EXTRAS, extraOf, extrasFor, extraSuits, guardedBy, ORIGIN_KEYS, ORIGINS, WEAKNESS_KINDS, weaknessLine, type DamageType, type Drawback, type ExtraKey, type Weakness, type WeaknessKind } from "@/lib/powers";
+import { ATTRIBUTE_KEYS, type StatBlock } from "@/lib/attributes";
+import { previewOf, type Moving } from "@/lib/mending";
 import { RULES } from "@/lib/rules";
+import type { AbilitySpec, Rank } from "@/lib/stats";
+import { isTwist, kindOf, lengthsOf, REACH, readSupport, SUPPORT_KINDS, TWISTS, twistsFor, type SupportKind } from "@/lib/support";
 import type { CharacterInput, characterSchema } from "@/lib/schemas";
 import { cn } from "@/lib/utils";
 import { Field, FormError, selectClass } from "../field";
@@ -27,6 +31,137 @@ const typeOptions = DAMAGE_KEYS.map((key) => (
   </option>
 ));
 
+/** Where a move comes from, and what it is made of. The same for attacks and support moves. */
+function Origins({ index, register, control, setValue, errors, hint }: Props & { index: number; hint: string }) {
+  const a = useWatch({ control, name: `abilities.${index}` });
+  const bad = errors.abilities?.[index];
+  const key = (name: string) => `ability-${index}-${name}`;
+  return (
+    <>
+      <Field id={key("origin")} label="Comes from" hint={ORIGINS[a.origin ?? "innate"].does}>
+        <select id={key("origin")} {...register(`abilities.${index}.origin`)} className={selectClass}>
+          {ORIGIN_KEYS.map((k) => (
+            <option key={k} value={k}>
+              {ORIGINS[k].label}
+            </option>
+          ))}
+        </select>
+      </Field>
+      <Sources id={key("sources")} hint={hint} value={a.sources ?? []} error={bad?.sources?.message ?? bad?.sources?.[0]?.message ?? bad?.sources?.[1]?.message} onChange={(next) => setValue(`abilities.${index}.sources`, next, { shouldDirty: true, shouldValidate: Boolean(bad) })} />
+    </>
+  );
+}
+
+/** What a support move does, for whom and for how long, with the numbers it has on this sheet. */
+export function SupportMove({ index, register, control, setValue, errors, rank }: Props & { index: number; rank: Rank }) {
+  const sheet = useWatch({ control });
+  const a = useWatch({ control, name: `abilities.${index}` });
+  const bad = errors.abilities?.[index];
+  const key = (name: string) => `ability-${index}-${name}`;
+  const kind = a.support ?? null;
+  const info = kind && kindOf(kind);
+  const lengths = kind ? lengthsOf(kind) : [];
+  const set = (field: "support" | "reach" | "lasts" | "twist" | "extra" | "cooldown" | "cost", value: string | number | null) => setValue(`abilities.${index}.${field}`, value as never, { shouldDirty: true, shouldValidate: Boolean(bad) });
+  const chooseKind = (next: SupportKind | null) => {
+    set("support", next);
+    if (!next) return;
+    const now = readSupport({ support: next, reach: a.reach, lasts: a.lasts, twist: a.twist })!;
+    for (const field of ["reach", "lasts", "twist"] as const) set(field, now[field]);
+    // Some of them need a longer wait or a bigger price. Setting it for them beats telling them off.
+    const needs = kindOf(next);
+    if (!(a.cost >= needs.minCost)) set("cost", needs.minCost);
+    if (!(a.cooldown >= needs.minCooldown)) set("cooldown", needs.minCooldown);
+  };
+  const more = a.twist ?? a.extra ?? "";
+  const chooseMore = (next: string) => {
+    set("twist", isTwist(next) ? next : null);
+    set("extra", next === "ultimate" ? next : null);
+    const wait = extraOf("ultimate")!.minCooldown ?? 0;
+    if (next === "ultimate" && !(a.cooldown >= wait)) set("cooldown", wait);
+  };
+  const support = readSupport(a);
+  const stats = Object.fromEntries(ATTRIBUTE_KEYS.map((k) => [k, Number(sheet.stats?.[k]) || 0])) as StatBlock;
+  const passives = (sheet.abilities ?? []).filter((x) => x?.type === "PASSIVE").map((x) => ({ ...x, type: "PASSIVE" })) as AbilitySpec[];
+
+  return (
+    <div className="mt-4 space-y-4">
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field id={key("support")} label="What it does" error={bad?.support?.message} hint={info ? info.does : "Heal, shield, or stand in front of somebody"} className="sm:col-span-2">
+          <select id={key("support")} value={kind ?? ""} onChange={(e) => chooseKind((e.target.value || null) as SupportKind | null)} aria-invalid={Boolean(bad?.support)} aria-describedby={`${key("support")}-note`} className={selectClass}>
+            <option value="">Choose one</option>
+            {[false, true].map((team) => (
+              <optgroup key={String(team)} label={team ? "With others on your side" : "Anywhere, in duels too"}>
+                {SUPPORT_KINDS.filter((k) => Boolean(kindOf(k).team) === team).map((k) => (
+                  <option key={k} value={k}>
+                    {kindOf(k).label}
+                  </option>
+                ))}
+              </optgroup>
+            ))}
+          </select>
+        </Field>
+        {info && (
+          <>
+            {info.reach.length > 1 && (
+              <Field id={key("reach")} label="Who it is for" error={bad?.reach?.message} hint={a.reach && a.reach !== "ally" && a.reach !== "self" ? "The more people, the less for each of them" : "In a duel there is only yourself"}>
+                <select id={key("reach")} value={a.reach ?? ""} onChange={(e) => set("reach", e.target.value)} aria-invalid={Boolean(bad?.reach)} aria-describedby={`${key("reach")}-note`} className={selectClass}>
+                  {info.reach.map((k) => (
+                    <option key={k} value={k}>
+                      {REACH[k].label}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            )}
+            {lengths.length > 0 && (
+              <Field id={key("lasts")} label="For how long" error={bad?.lasts?.message} hint="The longer, the less each time">
+                <select id={key("lasts")} value={a.lasts ?? ""} onChange={(e) => set("lasts", Number(e.target.value))} aria-invalid={Boolean(bad?.lasts)} aria-describedby={`${key("lasts")}-note`} className={selectClass}>
+                  {lengths.map((n) => (
+                    <option key={n} value={n}>
+                      {n} {kind === "haven" ? "round" : "turn"}
+                      {n > 1 && "s"}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            )}
+            <Field id={key("twist")} label="Extra (optional)" error={bad?.twist?.message ?? bad?.extra?.message} hint={isTwist(a.twist) ? TWISTS[a.twist].does : (extraOf(a.extra)?.does ?? "One thing that is special about it")}>
+              <select id={key("twist")} value={more} onChange={(e) => chooseMore(e.target.value)} aria-describedby={`${key("twist")}-note`} className={selectClass}>
+                <option value="">None</option>
+                {twistsFor(kind!).map((k) => (
+                  <option key={k} value={k}>
+                    {TWISTS[k].label}
+                    {TWISTS[k].price > 0 && `, +${TWISTS[k].price} energy`}
+                  </option>
+                ))}
+                {!info.flat && <option value="ultimate">{EXTRAS.ultimate.label}</option>}
+              </select>
+            </Field>
+            <Origins index={index} register={register} control={control} setValue={setValue} errors={errors} hint="Kryptonite, or yellow light. Somebody who cannot stand that gets nothing out of it themselves. Two at most, with a comma." />
+          </>
+        )}
+      </div>
+      {support && <SupportPreview move={{ id: "x", name: a.name || "This", type: "SUPPORT", attribute: a.attribute in stats ? a.attribute : "energy", cost: a.cost || 0, cooldown: a.cooldown || 0, damageType: null, extra: a.extra === "ultimate" ? "ultimate" : null, origin: "innate", sources: [], support }} stats={stats} rank={rank} passives={passives} />}
+    </div>
+  );
+}
+
+/** What it would do in a fight for somebody with the same HP, worked out the way a fight does it. */
+function SupportPreview({ move, stats, rank, passives }: { move: Moving; stats: StatBlock; rank: Rank; passives: AbilitySpec[] }) {
+  const lines = previewOf(move, { stats, rank, abilities: passives });
+  return (
+    <div className="rounded-md border-l-[6px] border-good bg-well p-4" aria-live="polite" data-testid="support-preview">
+      <p className="text-sm text-muted-foreground">On this sheet, in a fight</p>
+      <p className="display num mt-1 text-4xl text-good">{lines.big}</p>
+      <ul className="mt-1.5 space-y-0.5 text-sm">
+        {lines.more.map((l) => (
+          <li key={l}>{l}</li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 /** What an active ability is made of: its damage type, its one extra, and where it comes from. */
 export function AttackFields({ index, register, control, setValue, errors }: Props & { index: number }) {
   const a = useWatch({ control, name: `abilities.${index}` });
@@ -37,7 +172,7 @@ export function AttackFields({ index, register, control, setValue, errors }: Pro
 
   const chooseType = (type: DamageType | null) => {
     set("damageType", type);
-    if (extra?.only && extra.only !== type) set("extra", null);
+    if (a.extra && !extraSuits(a.extra, type)) set("extra", null);
   };
   const chooseExtra = (next: ExtraKey | null) => {
     set("extra", next);
@@ -70,25 +205,16 @@ export function AttackFields({ index, register, control, setValue, errors }: Pro
             })}
         </select>
       </Field>
-      <Field id={key("origin")} label="Comes from" hint={ORIGINS[a.origin ?? "innate"].does}>
-        <select id={key("origin")} {...register(`abilities.${index}.origin`)} className={selectClass}>
-          {ORIGIN_KEYS.map((k) => (
-            <option key={k} value={k}>
-              {ORIGINS[k].label}
-            </option>
-          ))}
-        </select>
-      </Field>
-      <Sources id={key("sources")} value={a.sources ?? []} error={bad?.sources?.message ?? bad?.sources?.[0]?.message ?? bad?.sources?.[1]?.message} onChange={(next) => setValue(`abilities.${index}.sources`, next, { shouldDirty: true, shouldValidate: Boolean(bad) })} />
+      <Origins index={index} register={register} control={control} setValue={setValue} errors={errors} hint="Kryptonite, or yellow light. Finds the people who are weak to it. Two at most, with a comma." />
     </div>
   );
 }
 
 /** Up to two names, typed with a comma between them. */
-function Sources({ id, value, error, onChange }: { id: string; value: string[]; error?: string; onChange: (next: string[]) => void }) {
+function Sources({ id, value, error, hint, onChange }: { id: string; value: string[]; error?: string; hint: string; onChange: (next: string[]) => void }) {
   const [text, setText] = useState(value.join(", "));
   return (
-    <Field id={id} label="Made of (optional)" error={error} hint="Kryptonite, or yellow light. Finds the people who are weak to it. Two at most, with a comma.">
+    <Field id={id} label="Made of (optional)" error={error} hint={hint}>
       <Input
         id={id}
         value={text}

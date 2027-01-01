@@ -1,6 +1,7 @@
 import { listBoards } from "./boards";
 import { db } from "./db";
 import { bossTasks } from "./nemesis/read";
+import { skirmishTasks } from "./skirmish/read";
 import { visibleThreads } from "./forum";
 import type { Viewer } from "./roles";
 import { eventLink } from "./timeline/tell";
@@ -46,7 +47,7 @@ export async function latestPosts(take = 6) {
 export async function deskFor(viewer: Viewer) {
   // Somebody can play one of the forum's NPCs in a fight, so it is about whose move it is, and not whose character.
   const mine = { OR: [{ playedById: viewer.id }, { character: { userId: viewer.id } }] };
-  const [encounters, characters, denied, events, bosses] = await Promise.all([
+  const [encounters, characters, denied, events, bosses, skirmishes] = await Promise.all([
     db.encounter.findMany({
       where: { kind: "DUEL", status: { in: ["ACTIVE", "CHALLENGED"] }, combatants: { some: mine } },
       orderBy: { updatedAt: "desc" },
@@ -60,6 +61,7 @@ export async function deskFor(viewer: Viewer) {
     db.post.findMany({ where: { authorId: viewer.id, moderationStatus: "DENIED" }, orderBy: { updatedAt: "desc" }, take: 5, select: { id: true, modComment: true, thread: { select: { id: true, title: true } } } }),
     db.timelineEvent.findMany({ where: { authorId: viewer.id, moderationStatus: "DENIED" }, orderBy: { updatedAt: "desc" }, take: 5, select: { id: true, title: true, modComment: true } }),
     bossTasks(viewer),
+    skirmishTasks(viewer),
   ]);
 
   const tasks: { key: string; href: string; title: string; detail: string | null; tone: "fight" | "fix" }[] = [];
@@ -74,7 +76,7 @@ export async function deskFor(viewer: Viewer) {
     if (e.status === "CHALLENGED" && !me.challenger) tasks.push({ key: e.id, href, title: `${other} challenged ${own}`, detail: e.thread.title, tone: "fight" });
     if (e.status === "ACTIVE") tasks.push({ key: e.id, href, title: `Your turn: ${own} against ${other}`, detail: e.thread.title, tone: "fight" });
   }
-  tasks.push(...bosses);
+  tasks.push(...bosses, ...skirmishes);
   for (const c of characters) if (c.moderationStatus === "DENIED") tasks.push({ key: c.id, href: `/characters/${c.id}/edit`, title: `${c.name} needs changes`, detail: c.modComment, tone: "fix" });
   for (const p of denied) tasks.push({ key: p.id, href: `/threads/${p.thread.id}#post-${p.id}`, title: `Post needs changes: ${p.thread.title}`, detail: p.modComment, tone: "fix" });
 

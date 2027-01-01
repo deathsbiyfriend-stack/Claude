@@ -31,7 +31,7 @@ export const threadListSelect = {
   author: { select: { username: true, avatarUrl: true } },
   faction: { select: { slug: true, name: true, color: true } },
   posts: { where: { isOpening: true }, take: 1, select: { moderationStatus: true, character: { select: { id: true, name: true, alias: true, portraitUrl: true, isNpc: true } } } },
-  encounters: { where: { OR: [{ status: "ACTIVE" }, { status: "CHALLENGED", kind: "BOSS" }] }, orderBy: { createdAt: "desc" }, take: 1, select: { id: true, kind: true, status: true } },
+  encounters: { where: { OR: [{ status: "ACTIVE" }, { status: "CHALLENGED", kind: { in: ["BOSS", "SKIRMISH"] } }] }, orderBy: { createdAt: "desc" }, take: 1, select: { id: true, kind: true, status: true } },
   _count: { select: { posts: { where: { isOpening: false, moderationStatus: "APPROVED" } } } },
 } satisfies Prisma.ThreadSelect;
 
@@ -216,7 +216,8 @@ async function removal(tx: Tx, viewer: Viewer, post: { id: string; authorId: str
 export const hideFromDiscord = (tx: Tx | typeof db, threadId: string) => tx.$executeRaw`
   UPDATE discord_posts SET key = 'gone:' || key
   WHERE key = ${`thread:${threadId}`}
-    OR key IN (SELECT 'boss:' || b.id || part FROM boss_fights b JOIN encounters e ON e.id = b."encounterId", unnest(ARRAY[':call', ':board']) part WHERE e."threadId" = ${threadId}::uuid)`;
+    OR key IN (SELECT 'boss:' || b.id || part FROM boss_fights b JOIN encounters e ON e.id = b."encounterId", unnest(ARRAY[':call', ':board']) part WHERE e."threadId" = ${threadId}::uuid)
+    OR key IN (SELECT 'skirmish:' || s.id || part FROM skirmishes s JOIN encounters e ON e.id = s."encounterId", unnest(ARRAY[':call', ':board']) part WHERE e."threadId" = ${threadId}::uuid)`;
 
 const removable = { author: { select: { role: true, username: true } }, thread: { select: { id: true, title: true, authorId: true, category: true, locked: true } } } satisfies Prisma.PostInclude;
 
@@ -281,6 +282,8 @@ export async function deletePost(viewer: Viewer, postId: string, reason: string 
     }
     const issue = whole ? await beforeThreadGoes(tx, thread.id) : null;
     if (whole) {
+      // First, while the fights in it can still be found.
+      await hideFromDiscord(tx, thread.id);
       await tx.thread.delete({ where: { id: thread.id } });
       await issue?.settle();
     } else {
@@ -292,7 +295,6 @@ export async function deletePost(viewer: Viewer, postId: string, reason: string 
     let welcomes = 0;
     for (const character of gaveUp) welcomes += await returnWelcome(tx, character);
     if (!mine) await tx.moderationAction.create({ data: { moderatorId: viewer.id, targetType: "THREAD", targetId: thread.id, action: whole ? "REMOVE_THREAD" : "REMOVE_POST", comment: `${whole ? `"${thread.title}" by ${post.author.username}` : `By ${post.author.username}`}. ${reason}` } });
-    if (whole) await hideFromDiscord(tx, thread.id);
     return { authorId: post.authorId, mine, whole, thread, coins: coins + (bonus?.amount ?? 0) + welcomes, issue };
   });
   const { authorId, mine, whole, thread, coins, issue } = done;

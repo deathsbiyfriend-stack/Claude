@@ -21,7 +21,7 @@ const COMMANDS: [string, string][] = [
   ["Your account", "`/link` connects the forum, `/unlink` undoes it\n`/invite link` is your own link to this server, and brings coins for everybody who uses it\n`/alerts` picks what I message you about\n`/roles` picks your teams, name color, pings, connections, RP requests and more\n`/faction` picks your teams, or matches them to your characters\n`/coins`, `/inventory`, `/shop`, `/equip`"],
   ["Characters", "`/sheet` shows a character\n`/characters` lists a player’s\n`/claims` says who is taken\n`/free` says who opened up\n`/wanted add` and `/wanted list` are for characters people hope to see\n`/ranking` is the leaderboard"],
   ["Writing", "`/forum post`, `/forum reply`, `/forum search`\nHold or right-click your own message, then Apps, to send it to the forum\n`/bump` revives a quiet thread"],
-  ["Fights and dice", "`/combat show` plays your turn\n`/combat start` challenges someone\n`/combat log` replays a fight\n`/immunity list` says who is immune to what\n`/roll 2d6+3`, `/roll strength`"],
+  ["Fights and dice", "`/combat show` plays your turn\n`/combat start` challenges someone\n`/combat log` replays a fight\n`/combat skirmishes` shows team fights you can join\n`/immunity list` says who is immune to what\n`/roll 2d6+3`, `/roll strength`"],
   ["Boss fights", "`/nemesis fights` shows who needs heroes\n`/nemesis look` reads somebody’s threat file\n`/nemesis mine` is about your own"],
   ["Comics", "`/comics new` shows what just came in\n`/comics look` opens one\n`/comics mine` is your own Long Box"],
   ["The Time Stream", "`/timeline now`, `/timeline era`\n`/timeline add` writes into history"],

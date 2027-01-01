@@ -18,7 +18,7 @@ import { DAMAGE, weaknessLine, type Weakness } from "@/lib/powers";
 import { RULES } from "@/lib/rules";
 import { EMPTY_CHARACTER, type CharacterDraft } from "@/lib/character-defaults";
 import { characterSchema, type CharacterInput } from "@/lib/schemas";
-import { abilityLimits, attributeCeiling, calculateTotal, getRank, maxHp, resolveAttack } from "@/lib/stats";
+import { abilityLimits, attributeCeiling, calculateTotal, getRank, isMove, maxHp, resolveAttack, slotOf, type Slot } from "@/lib/stats";
 import { moveTeam } from "@/lib/teams";
 import { cn } from "@/lib/utils";
 import { REWARDS } from "@/lib/writing-coins";
@@ -40,7 +40,7 @@ import { useDraft, type DraftKind } from "../use-draft";
 import { LoadoutEditor, type Wearable } from "./loadout";
 import { KindPicker, whyNot } from "./kind-picker";
 import { CastSwitch, nameTaken, npcProblem, NpcPanel, outOfRange, RangeMeter } from "./npc-fields";
-import { AttackFields, SourceNames, WeaknessStep } from "./power-fields";
+import { AttackFields, SourceNames, SupportMove, WeaknessStep } from "./power-fields";
 
 type Output = z.output<typeof characterSchema>;
 const STEPS: { title: string; fields: FieldPath<CharacterInput>[] }[] = [
@@ -432,6 +432,12 @@ function Stats({ control, setValue, errors, pointCap, npc, forForum, same }: Omi
   );
 }
 
+const SLOTS: Record<Slot, { title: string; does: string; add: { type: AbilityKind; label: string }[] }> = {
+  ACTIVE: { title: "Attacks and support", does: "What you can choose on your turn: an attack, or a move that heals, shields or protects somebody. Both take the same places.", add: [{ type: "ACTIVE", label: "Add an attack" }, { type: "SUPPORT", label: "Add a support move" }] },
+  PASSIVE: { title: ABILITY_TYPES.PASSIVE.label, does: ABILITY_TYPES.PASSIVE.does, add: [{ type: "PASSIVE", label: "Add a passive ability" }] },
+  TRAVEL: { title: ABILITY_TYPES.TRAVEL.label, does: ABILITY_TYPES.TRAVEL.does, add: [{ type: "TRAVEL", label: "Add a travel ability" }] },
+};
+
 function Abilities({ register, control, setValue, errors }: StepProps) {
   const { fields, append, remove } = useFieldArray({ control, name: "abilities" });
   const abilities = useWatch({ control, name: "abilities" });
@@ -445,25 +451,28 @@ function Abilities({ register, control, setValue, errors }: StepProps) {
     <div className="space-y-10">
       <SourceNames />
       <FormError>{problem}</FormError>
-      {(Object.keys(ABILITY_TYPES) as AbilityKind[]).map((type) => {
-        const info = ABILITY_TYPES[type];
-        const more = ranks.find((r) => r.order > rank.order && abilityLimits(r.order)[type] > room[type]);
-        const mine = fields.map((f, index) => ({ f, index })).filter(({ index }) => abilities[index]?.type === type);
+      {(Object.keys(SLOTS) as Slot[]).map((slot) => {
+        const info = SLOTS[slot];
+        const more = ranks.find((r) => r.order > rank.order && abilityLimits(r.order)[slot] > room[slot]);
+        const mine = fields.map((f, index) => ({ f, index })).filter(({ index }) => abilities[index] && slotOf(abilities[index].type) === slot);
         return (
-          <section key={type}>
-            <h2 className="text-2xl">{info.label}</h2>
+          <section key={slot}>
+            <h2 className="text-2xl">{info.title}</h2>
             <p className="mb-3 text-muted-foreground">
-              {info.does} Up to {room[type]}.
-              {mine.length > room[type] && <strong className="text-destructive"> That is {mine.length - room[type]} too many for {rank.rankName}.</strong>}
+              {info.does} Up to {room[slot]}.
+              {mine.length > room[slot] && <strong className="text-destructive"> That is {mine.length - room[slot]} too many for {rank.rankName}.</strong>}
               {more && ` Room for one more at ${more.rankName}, from ${more.minTotal} points.`}
             </p>
             <div className="space-y-3">
               {mine.map(({ f, index }) => {
                 const a = abilities[index];
+                const { type } = a;
+                const move = isMove(a);
                 const bad = errors.abilities?.[index];
                 const key = (name: string) => `ability-${index}-${name}`;
                 return (
-                  <div key={f.id} className="rounded-md bg-card p-5">
+                  <div key={f.id} className="rounded-md bg-card p-5" data-ability={type}>
+                    {slot === "ACTIVE" && <p className={cn("mb-3 w-fit rounded-sm px-2 py-0.5 text-sm font-extrabold [font-stretch:84%]", type === "SUPPORT" ? "bg-good text-background" : "bg-crimson text-white")}>{type === "SUPPORT" ? "Support move" : "Attack"}</p>}
                     <div className="flex gap-3">
                       <Field id={key("name")} label="Name" error={bad?.name?.message} className="flex-1">
                         <Input id={key("name")} {...register(`abilities.${index}.name`)} aria-invalid={Boolean(bad?.name)} />
@@ -476,8 +485,8 @@ function Abilities({ register, control, setValue, errors }: StepProps) {
                       <Textarea id={key("description")} {...register(`abilities.${index}.description`)} rows={2} className="min-h-18" aria-invalid={Boolean(bad?.description)} />
                     </Field>
                     {type !== "TRAVEL" && (
-                      <div className={cn("mt-4 grid gap-4", type === "ACTIVE" && "sm:grid-cols-3")}>
-                        <Field id={key("attribute")} label={type === "ACTIVE" ? "Hits with" : "Raises"}>
+                      <div className={cn("mt-4 grid gap-4", move && "sm:grid-cols-3")}>
+                        <Field id={key("attribute")} label={type === "ACTIVE" ? "Hits with" : type === "SUPPORT" ? "Works with" : "Raises"}>
                           <select id={key("attribute")} {...register(`abilities.${index}.attribute`)} className={cn(selectClass, type === "PASSIVE" && "sm:w-60")}>
                             {ATTRIBUTE_LIST.map((x) => (
                               <option key={x.key} value={x.key}>
@@ -486,7 +495,7 @@ function Abilities({ register, control, setValue, errors }: StepProps) {
                             ))}
                           </select>
                         </Field>
-                        {type === "ACTIVE" && (
+                        {move && (
                           <>
                             <Field id={key("cost")} label="Energy cost" error={bad?.cost?.message} hint={`0 to ${Math.min(RULES.maxCost, energy)}`}>
                               <Input id={key("cost")} type="number" min={0} max={Math.min(RULES.maxCost, energy)} {...register(`abilities.${index}.cost`, { valueAsNumber: true })} aria-invalid={Boolean(bad?.cost)} aria-describedby={`${key("cost")}-note`} />
@@ -499,14 +508,19 @@ function Abilities({ register, control, setValue, errors }: StepProps) {
                       </div>
                     )}
                     {type === "ACTIVE" && <AttackFields index={index} register={register} control={control} setValue={setValue} errors={errors} />}
-                    {type !== "TRAVEL" && <p className="mt-4 font-semibold text-gold-ink">{abilityEffect({ ...a, type, cost: a.cost || 0, cooldown: a.cooldown || 0 })}</p>}
+                    {type === "SUPPORT" && <SupportMove index={index} register={register} control={control} setValue={setValue} errors={errors} rank={rank} />}
+                    {(type === "SUPPORT" ? a.support : type !== "TRAVEL") && <p className="mt-4 font-semibold text-gold-ink">{abilityEffect({ ...a, type, cost: a.cost || 0, cooldown: a.cooldown || 0 })}</p>}
                   </div>
                 );
               })}
-              {mine.length < room[type] && (
-                <Button type="button" variant="outline" className="h-14 w-full border-2 border-dashed" onClick={() => append({ name: "", description: "", type, attribute: "energy", cost: type === "ACTIVE" ? Math.min(8, energy) : 0, cooldown: type === "ACTIVE" ? 1 : 0, damageType: null, extra: null, origin: "innate", sources: [] })}>
-                  <Plus /> Add {type === "ACTIVE" ? "an active ability" : type === "PASSIVE" ? "a passive ability" : "a travel ability"}
-                </Button>
+              {mine.length < room[slot] && (
+                <div className={cn("grid gap-3", info.add.length > 1 && "sm:grid-cols-2")}>
+                  {info.add.map(({ type, label }) => (
+                    <Button key={type} type="button" variant="outline" className="h-14 w-full border-2 border-dashed" onClick={() => append({ name: "", description: "", type, attribute: "energy", cost: isMove({ type }) ? Math.min(8, energy) : 0, cooldown: isMove({ type }) ? 1 : 0, damageType: null, extra: null, origin: "innate", sources: [], support: null, reach: null, lasts: null, twist: null })}>
+                      <Plus /> {label}
+                    </Button>
+                  ))}
+                </div>
               )}
             </div>
           </section>

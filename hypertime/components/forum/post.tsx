@@ -7,6 +7,7 @@ import { PostCard } from "../cards/post-card";
 import { CombatLogCard } from "../combat/combat-log-card";
 import { BossLogCard } from "../nemesis/boss-log-card";
 import { StatusTag } from "../page-header";
+import { SkirmishLogCard } from "../skirmish/log-card";
 import { Story } from "../story";
 import { TimeAgo } from "../time-ago";
 import { PostTools } from "./post-tools";
@@ -77,7 +78,7 @@ export function Post({ post, now, locked, parentId, nested, lead }: { post: Thre
               {post.editedAt && <span>edited</span>}
               {post.status !== "APPROVED" && (post.mine || !post.held) && <StatusTag status={post.status} />}
             </div>
-            {combat && (combat.version === 2 ? <BossLogCard id={post.id} log={combat} fresh={fresh} /> : <CombatLogCard id={post.id} log={combat} fresh={fresh} />)}
+            {combat && (combat.version === 3 ? <SkirmishLogCard id={post.id} log={combat} fresh={fresh} /> : combat.version === 2 ? <BossLogCard id={post.id} log={combat} fresh={fresh} /> : <CombatLogCard id={post.id} log={combat} fresh={fresh} />)}
             {post.content && <Story className={cn(combat && "mt-4")}>{post.content}</Story>}
             {post.held && <p className={cn("text-muted-foreground italic", combat && "mt-3")}>A moderator asked for changes to this post.</p>}
             {post.modComment && (

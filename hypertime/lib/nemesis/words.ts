@@ -1,6 +1,7 @@
 import type { BossOutcome } from "../../generated/prisma/enums";
 import type { TurnEvent } from "../combat-engine";
 import type { BossEvent, BossLog, How, Outcome } from "./engine";
+import { havenLine, supportHeadline } from "../support-words";
 import { TIERS, type TierKey } from "./file";
 
 /** How a fight is spoken of, the same way everywhere. Safe in the browser. */
@@ -91,6 +92,8 @@ export function bossEvent(e: Exclude<BossEvent, TurnEvent>, nemesis: string): st
       return e.text;
     case "clue":
       return `A clue: ${e.text}`;
+    case "haven":
+      return havenLine(e);
   }
 }
 /** What a post in a boss fight is about, in a few words. */
@@ -106,7 +109,7 @@ export function bossHeadline(log: BossLog): string {
     case "strike":
       return `${actor.name} strikes ${target}`;
     case "ability":
-      return `${actor.name} uses ${move} on ${target}`;
+      return log.support ? supportHeadline(actor.name, move, log.support) : `${actor.name} uses ${move} on ${target}`;
     case "release":
       return `${actor.name} lets ${move} go`;
     case "telegraph":

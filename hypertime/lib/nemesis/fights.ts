@@ -44,7 +44,7 @@ export const hoursWords = (hours: number) => (hours < 24 ? `${hours} ${hours ===
 
 // ---- What is saved between two moves
 
-type HeroState = Pick<Hero, "state" | "moved" | "missed" | "helped" | "covering" | "tally">;
+type HeroState = Pick<Hero, "state" | "moved" | "missed" | "helped" | "covering" | "watch" | "revived" | "tally">;
 export type Saved = { s: BossState; heroes: Record<string, HeroState>; order: string[]; arriving: string[] };
 export const readSaved = (value: unknown) => value as Saved | null;
 
@@ -70,7 +70,7 @@ export function assemble(fight: Pick<BossFight, "file" | "arena" | "state" | "ne
   return { file, arena: readArena(fight.arena), sheet: boss.stats, boss: { ...boss, stats: statsIn(boss.stats, file, saved.s.phase) }, heroes: saved.order.map(hero), arriving: saved.arriving.map(hero), s: saved.s };
 }
 function pack(b: Battle): Saved {
-  const part = ({ state, moved, missed, helped, covering, tally }: Hero): HeroState => ({ state, moved, missed, helped, covering, tally });
+  const part = ({ state, moved, missed, helped, covering, watch, revived, tally }: Hero): HeroState => ({ state, moved, missed, helped, covering, watch, revived, tally });
   return { s: b.s, order: b.heroes.map((h) => h.characterId), arriving: b.arriving.map((h) => h.characterId), heroes: Object.fromEntries([...b.heroes, ...b.arriving].map((h) => [h.characterId, part(h)])) };
 }
 

@@ -2,15 +2,19 @@ import { ButtonStyle, SlashCommandBuilder, StringSelectMenuBuilder, type StringS
 import { ApiError } from "../../api";
 import { challenge, getOpenEncounter, resolve, respond, type OpenEncounter } from "../../combat";
 import type { CombatLog } from "../../combat-engine";
-import { defendRestores, whyNot } from "../../combat-engine";
-import { energyCost } from "../../stats";
+import { defendRestores, whyNotAlone } from "../../combat-engine";
+import { energyCost, isMove } from "../../stats";
 import { db } from "../../db";
 import { visibleThreads } from "../../forum";
 import { bossTasks } from "../../nemesis/read";
+import { skirmishTasks } from "../../skirmish/read";
 import type { Viewer } from "../../roles";
+import { namesOf, readSaved } from "../../skirmish/fights";
+import { versus } from "../../skirmish/words";
 import { act, characterChoices, choice, findCharacter, findThread, pageOf, threadChoices, turner, type Module, type Pages } from "../ask";
 import { at, button, calledBy, COLOR, cornerField, embed, link, row, turnLine, type Card, type Row } from "../cards";
-import { clip, count, plain } from "../text";
+import { canWalkIn, skirmishSelect } from "../skirmishes";
+import { clip, count, plain, stack } from "../text";
 
 const OPEN = { in: ["ACTIVE" as const, "CHALLENGED" as const] };
 
@@ -21,6 +25,21 @@ const myFights = (userId: string) =>
     take: 25,
     select: { id: true, status: true, turnCharacterId: true, threadId: true, combatants: { select: { characterId: true, playedById: true, character: { select: { name: true, alias: true, userId: true } } } } },
   });
+
+/** Team fights: the ones with room first, and then the ones going on. They are played in their threads. */
+async function skirmishesCard(viewer: Viewer | null): Promise<Card> {
+  const fights = await db.skirmish.findMany({ where: { outcome: null, encounter: { thread: visibleThreads(viewer) } }, orderBy: { createdAt: "desc" }, take: 20, select: skirmishSelect });
+  const open = fights.filter((f) => !f.startedAt).sort((a, b) => Number(canWalkIn(b)) - Number(canWalkIn(a)));
+  const live = fights.filter((f) => f.startedAt);
+  const all = row(link("/skirmishes", "All skirmishes"), link("/skirmishes/new", "Open one"));
+  if (fights.length === 0) return { embeds: [embed("No skirmishes right now", COLOR.quiet).setDescription("Two sides, up to four people on each. Somebody has to go first, and I am told I do not count.")], components: [all] };
+  const title = (f: (typeof fights)[number]) => `**[${plain(versus(namesOf(f)))}](${at(`/threads/${f.encounter.threadId}#fight`)})**`;
+  const there = (f: (typeof fights)[number], side: "A" | "B") => f.seats.filter((s) => s.side === side && s.status === "IN").length;
+  const e = embed("Skirmishes", COLOR.red).setURL(at("/skirmishes"));
+  if (open.length) e.addFields({ name: "Waiting for people", value: stack(open.map((f) => `${title(f)}, by ${plain(f.owner.username)}\n${there(f, "A")} of ${f.roomA} against ${there(f, "B")} of ${f.roomB}. ${f.join === "INVITE" ? "By invitation" : canWalkIn(f) ? "Anybody can join" : "Everybody is here"}.`), 1024) });
+  if (live.length) e.addFields({ name: "Going on now", value: stack(live.map((f) => `${title(f)}\nRound ${readSaved(f.state)?.s.round ?? 1}, ${there(f, "A")} against ${there(f, "B")}${f.pausedAt ? ". Paused" : ""}`), 1024) });
+  return { embeds: [e], components: [all] };
+}
 
 /** The fighters this player moves, and among them whoever is to move now. In a fight with an NPC that can be both sides. */
 const sideOf = <T extends { characterId: string; playedById: string | null; character: { userId: string } }>(fight: { turnCharacterId: string | null; combatants: T[] }, userId: string) => {
@@ -54,13 +73,13 @@ async function panel(viewer: Viewer, encounterId: string, said = ""): Promise<Ca
 }
 
 async function moves(viewer: Viewer, fight: OpenEncounter, me: OpenEncounter["fighters"][number], open: ReturnType<typeof link>) {
-  const abilities = me.abilities.filter((a) => a.type === "ACTIVE");
+  const abilities = me.abilities.filter(isMove);
   const items = await db.inventory.findMany({ where: { userId: viewer.id, quantity: { gt: 0 }, item: { type: "CONSUMABLE" } }, include: { item: true }, take: 25 });
   const rows: Row[] = [
     row(
       button(`fight:strike:${fight.id}`, "Strike", ButtonStyle.Danger),
       ...abilities.map((a) => {
-        const problem = whyNot(me, a);
+        const problem = whyNotAlone(me, a);
         return button(`fight:ability:${fight.id}:${a.id}`, `${clip(a.name, 48)} (${problem ? problem.charAt(0).toLowerCase() + problem.slice(1) : `${energyCost(a, me.weaknesses)} energy`})`, ButtonStyle.Primary, problem !== null);
       }),
       button(`fight:defend:${fight.id}`, `Defend (+${defendRestores(me)} energy)`),
@@ -109,6 +128,7 @@ export const combat: Module = {
         .setName("combat")
         .setDescription("Fights on the forum, played from here")
         .addSubcommand((s) => s.setName("show").setDescription("Your open fights, with buttons to take your turn"))
+        .addSubcommand((s) => s.setName("skirmishes").setDescription("Team fights: who still needs people, and what is going on"))
         .addSubcommand((s) =>
           s
             .setName("start")
@@ -132,9 +152,8 @@ export const combat: Module = {
           who: "linked",
           run: async (_, viewer) => {
             const fights = await myFights(viewer.id);
-            const [bosses] = fights.length === 0 ? [await bossTasks(viewer)] : [];
-            const inBoss = bosses?.filter((t) => t.tone === "fight") ?? [];
-            if (inBoss.length > 0) return { content: `No duels, but a boss fight wants you. Those are played on the website.\n${inBoss.map((t) => `• **${plain(t.title)}**`).join("\n")}`, components: [row(...inBoss.slice(0, 5).map((t) => link(t.href, clip(t.title, 80))))] };
+            const bigger = fights.length === 0 ? (await Promise.all([bossTasks(viewer), skirmishTasks(viewer)])).flat().filter((t) => t.tone === "fight") : [];
+            if (bigger.length > 0) return { content: `No duels, but something bigger wants you. Boss fights and skirmishes are played on the website.\n${bigger.map((t) => `• **${plain(t.title)}**`).join("\n")}`, components: [row(...bigger.slice(0, 5).map((t) => link(t.href, clip(t.title, 80))))] };
             if (fights.length === 0) return "You have no fights on. Peace in our time. Start one with `/combat start`.";
             const myTurn = (f: (typeof fights)[number]) => sideOf(f, viewer.id)?.characterId === f.turnCharacterId;
             const [first] = [...fights].sort((a, b) => Number(myTurn(b)) - Number(myTurn(a)));
@@ -144,6 +163,7 @@ export const combat: Module = {
             return { ...shown, components: [...shown.components!, row(pick)] };
           },
         }),
+        skirmishes: act({ who: "anyone", run: (_, viewer) => skirmishesCard(viewer) }),
         start: act({
           who: "member",
           run: async (i, viewer) => {

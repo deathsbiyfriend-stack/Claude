@@ -22,7 +22,7 @@ export async function profileCosmetics(userId: string) {
 export async function getProfile(username: string, viewer: Viewer | null) {
   const user = await db.user.findFirst({
     where: { username: { equals: username, mode: "insensitive" } },
-    select: { id: true, username: true, role: true, coins: true, avatarUrl: true, bio: true, themeSongUrl: true, style: true, boosterTier: true, boosterSince: true, createdAt: true, _count: { select: { posts: { where: { moderationStatus: "APPROVED" } }, threads: true } } },
+    select: { id: true, username: true, role: true, coins: true, avatarUrl: true, bio: true, themeSongUrl: true, style: true, boosterTier: true, boosterSince: true, createdAt: true, skirmishWins: true, skirmishLosses: true, _count: { select: { posts: { where: { moderationStatus: "APPROVED" } }, threads: true } } },
   });
   if (!user) return null;
   const mine = viewer?.id === user.id;

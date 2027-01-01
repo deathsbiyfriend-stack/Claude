@@ -16,9 +16,11 @@ import { calculateTotal, getRank } from "../lib/stats";
 import type { StatBlock } from "../lib/attributes";
 import type { DamageType, ExtraKey, Origin, Resistance, Weakness } from "../lib/powers";
 import type { Viewer } from "../lib/roles";
+import type { ReachKey, SupportKind, TwistKey } from "../lib/support";
 import type { AbilityType, Attribute, Role } from "../generated/prisma/enums";
 import { demoComics } from "./demo-comics";
 import { demoPhones } from "./demo-phone";
+import { demoSkirmishes } from "./demo-skirmish";
 import { seedCore } from "./seed";
 
 export const DEMO_PASSWORD = "hypertime-demo";
@@ -41,7 +43,7 @@ type Sheet = {
   abilities: [name: string, type: AbilityType, attribute: Attribute, cost: number, cooldown: number, description: string, make?: Make][];
   weaknesses?: Weakness[]; resistances?: Resistance[];
 };
-type Make = { damageType?: DamageType; extra?: ExtraKey; origin?: Origin; sources?: string[] };
+type Make = { damageType?: DamageType; extra?: ExtraKey; origin?: Origin; sources?: string[]; support?: SupportKind; reach?: ReachKey; lasts?: number; twist?: TwistKey };
 
 async function character(owner: Viewer, s: Sheet) {
   const [strength, speed, intelligence, durability, energy, combat] = s.stats;
@@ -91,21 +93,21 @@ async function main() {
   const bruce = await character(narrows, {
     name: "Bruce Wayne", alias: "Batman", species: "Human", portrait: "batman", faction: "justice-league", subs: ["gotham-knights"], stats: [30, 28, 88, 32, 24, 74],
     backstory: "Everyone in Gotham knows what happened in the alley. Fewer know about the eleven years after it: the teachers he outlasted, the ones who threw him out, the winter in a monastery where nobody would tell him what the lesson was.\n\nHe came home with a plan. The plan has a car now, and a cave, and more children than he meant to have. He does not think of it as a war. Wars end.",
-    abilities: [["Prepared for this", "ACTIVE", "INTELLIGENCE", 10, 2, "He worked out how to beat you before you met.", { damageType: "kinetic", extra: "stunned", origin: "gear" }], ["Smoke and batarangs", "ACTIVE", "COMBAT", 6, 0, "You will hear the cape after it is over.", { damageType: "kinetic", origin: "gear" }], ["Master strategist", "PASSIVE", "INTELLIGENCE", 0, 0, "Four contingencies deep."], ["Peak conditioning", "PASSIVE", "COMBAT", 0, 0, "No powers. No excuses either."]],
+    abilities: [["Prepared for this", "ACTIVE", "INTELLIGENCE", 10, 2, "He worked out how to beat you before you met.", { damageType: "kinetic", extra: "stunned", origin: "gear" }], ["Smoke and batarangs", "ACTIVE", "COMBAT", 6, 0, "You will hear the cape after it is over.", { damageType: "kinetic", origin: "gear" }], ["Field kit", "SUPPORT", "INTELLIGENCE", 9, 2, "Four pouches of it are for other people.", { support: "mend", reach: "both", origin: "gear" }], ["Master strategist", "PASSIVE", "INTELLIGENCE", 0, 0, "Four contingencies deep."], ["Peak conditioning", "PASSIVE", "COMBAT", 0, 0, "No powers. No excuses either."]],
     weaknesses: [{ kind: "broad", type: "magical", why: "He has never found a plan for it that he trusts." }],
     resistances: [{ type: "mental", tier: "minor", origin: "innate", from: "sheet" }],
   });
   const diana = await character(isle, {
     name: "Diana of Themyscira", alias: "Wonder Woman", species: "Amazon", portrait: "wonder-woman", faction: "justice-league", stats: [72, 48, 36, 62, 30, 84],
     backstory: "Her mother shaped her from clay, or her father was Zeus, depending on which story the island is telling that century. Diana has stopped asking. She won the contest, took the armour and came to Man's World as an ambassador, which has turned out to involve a great deal of hitting things.\n\nShe would rather talk. She will always offer first. She has noticed that people tend to remember only what happens after they say no.",
-    abilities: [["Lasso of Truth", "ACTIVE", "COMBAT", 12, 2, "Unbreakable. It is the honesty that hurts.", { damageType: "magical", extra: "weakened", origin: "gear", sources: ["Truth"] }], ["Bracelet clash", "ACTIVE", "STRENGTH", 18, 3, "The shockwave clears a street.", { damageType: "sonic", origin: "gear" }], ["Trained by Antiope", "PASSIVE", "COMBAT", 0, 0, "A thousand years of drills, in one lifetime."], ["Flight", "TRAVEL", "SPEED", 0, 0, "A gift from Hermes."]],
+    abilities: [["Lasso of Truth", "ACTIVE", "COMBAT", 12, 2, "Unbreakable. It is the honesty that hurts.", { damageType: "magical", extra: "weakened", origin: "gear", sources: ["Truth"] }], ["Bracelet clash", "ACTIVE", "STRENGTH", 18, 3, "The shockwave clears a street.", { damageType: "sonic", origin: "gear" }], ["Bracelets raised", "SUPPORT", "COMBAT", 8, 2, "Nothing gets past them, and there is room behind her.", { support: "shield", reach: "both", lasts: 2, origin: "gear" }], ["Trained by Antiope", "PASSIVE", "COMBAT", 0, 0, "A thousand years of drills, in one lifetime."], ["Flight", "TRAVEL", "SPEED", 0, 0, "A gift from Hermes."]],
     weaknesses: [{ kind: "broad", type: "biological", why: "Poison has worked on her before, and it will again." }],
     resistances: [{ type: "magical", tier: "major", origin: "innate", from: "sheet" }],
   });
   const clark = await character(daily, {
     name: "Clark Kent", alias: "Superman", species: "Kryptonian", portrait: "superman", faction: "justice-league", stats: [104, 78, 40, 98, 60, 42],
     backstory: "Raised on a farm outside Smallville by two people who found a child in a field and never once asked him to be anything but kind.\n\nHe files copy at the Daily Planet under his own name because he wants to know what is happening to people, not just what is falling on them. He is the strongest man on Earth. He thinks about that every time he shakes somebody's hand.",
-    abilities: [["Heat vision", "ACTIVE", "ENERGY", 16, 1, "He can read by it, or cut a girder.", { damageType: "heat", extra: "burning" }], ["Hold nothing back", "ACTIVE", "STRENGTH", 30, 4, "He has used this three times in his life.", { damageType: "kinetic", extra: "ultimate" }], ["Yellow sun", "PASSIVE", "DURABILITY", 0, 0, "On a clear day, very little gets through."], ["Flight", "TRAVEL", "SPEED", 0, 0, "Up, up and so on."]],
+    abilities: [["Heat vision", "ACTIVE", "ENERGY", 16, 1, "He can read by it, or cut a girder.", { damageType: "heat", extra: "burning" }], ["Hold nothing back", "ACTIVE", "STRENGTH", 30, 4, "He has used this three times in his life.", { damageType: "kinetic", extra: "ultimate" }], ["Stand behind me", "SUPPORT", "DURABILITY", 6, 2, "People have been doing it for years.", { support: "guard", reach: "ally", lasts: 2, origin: "innate" }], ["Yellow sun", "PASSIVE", "DURABILITY", 0, 0, "On a clear day, very little gets through."], ["Flight", "TRAVEL", "SPEED", 0, 0, "Up, up and so on."]],
     weaknesses: [{ kind: "broad", type: "magical", why: "Being strong is no help against it at all." }, { kind: "specific", source: "Kryptonite", why: "A piece of home, and it is killing him." }],
     resistances: [{ type: "heat", tier: "minor", origin: "innate", from: "sheet" }, { type: "cold", tier: "minor", origin: "innate", from: "shop" }],
   });
@@ -117,7 +119,7 @@ async function main() {
   const john = await character(lantern, {
     name: "John Stewart", alias: "Green Lantern", species: "Human", portrait: "john-stewart", faction: "lantern-corps", stats: [16, 14, 20, 17, 24, 8],
     backstory: "Marine first, architect second, Lantern third, and he brings all of it to work. Other Lanterns' constructs are outlines. John's have load-bearing walls and wiring, because he cannot make a thing without knowing how it stands up.\n\nHe carries Xanshi with him. He does not talk about it, and he will not let a rookie be careless around him.",
-    abilities: [["Engineered construct", "ACTIVE", "ENERGY", 10, 1, "Built right, from the foundations.", { damageType: "kinetic", origin: "gear", sources: ["Willpower"] }], ["Marine discipline", "PASSIVE", "ENERGY", 0, 0, "The ring does what it is told."]],
+    abilities: [["Engineered construct", "ACTIVE", "ENERGY", 10, 1, "Built right, from the foundations.", { damageType: "kinetic", origin: "gear", sources: ["Willpower"] }], ["Hard-light shelter", "SUPPORT", "ENERGY", 10, 3, "Load-bearing walls, wiring, and room for everybody.", { support: "shield", reach: "all", lasts: 2, origin: "gear", sources: ["Willpower"] }], ["Marine discipline", "PASSIVE", "ENERGY", 0, 0, "The ring does what it is told."]],
     weaknesses: [{ kind: "broad", type: "sonic", why: "Xanshi ended with a sound, and he still hears it." }, { kind: "suppress", source: "Yellow light", why: "Fear gets into the ring, and the ring goes dark." }],
   });
   for (const c of [flash, hal, bruce, diana, clark, arthur, john]) await review(mod, { targetType: "CHARACTER", targetId: c.id, action: "APPROVE" });
@@ -235,6 +237,9 @@ async function main() {
   });
   await review(mod, { targetType: "CHARACTER", targetId: shayera.id, action: "APPROVE" });
   await dropCharacter(deep, shayera.id);
+
+  // Two against two on the training deck, and a fight that still needs people.
+  await demoSkirmishes({ bruce: { viewer: narrows, characterId: bruce.id }, diana: { viewer: isle, characterId: diana.id }, clark: { viewer: daily, characterId: clark.id }, arthur: { viewer: deep, characterId: arthur.id }, john: { viewer: lantern, characterId: john.id } });
 
   // A day on their phones.
   const cast = { bruce: { viewer: narrows, characterId: bruce.id }, clark: { viewer: daily, characterId: clark.id }, diana: { viewer: isle, characterId: diana.id }, arthur: { viewer: deep, characterId: arthur.id }, wally: { viewer: kid, characterId: flash.id }, hal: { viewer: lantern, characterId: hal.id } };

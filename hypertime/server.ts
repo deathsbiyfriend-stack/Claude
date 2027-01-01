@@ -92,12 +92,13 @@ async function main() {
   const jobs = () => runJobs().catch((error) => console.error("Background jobs failed:", error));
   void jobs();
   setInterval(jobs, JOB_INTERVAL).unref();
-  // Boss fights run on a clock, so they are looked at once a minute. One look at a time.
+  // Boss fights and skirmishes run on a clock, so they are looked at once a minute. One look at a time.
   let looking = false;
   const clock = async () => {
     if (looking) return;
     looking = true;
     await import("./lib/nemesis/fights").then((m) => m.sweepFights()).catch((error) => console.error("Boss fights:", error));
+    await import("./lib/skirmish/fights").then((m) => m.sweepSkirmishes()).catch((error) => console.error("Skirmishes:", error));
     looking = false;
   };
   setInterval(() => void clock(), 60_000).unref();

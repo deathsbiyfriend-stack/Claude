@@ -7,7 +7,8 @@ import { pickStats, toAttributeKey } from "@/lib/attributes";
 import { characterFormData, getCharacter, pointCap } from "@/lib/characters";
 import { getRanks } from "@/lib/economy";
 import { npcFormData } from "@/lib/npcs/cast";
-import { readMake, readResistances, readWeaknesses } from "@/lib/powers";
+import { readResistances, readWeaknesses } from "@/lib/powers";
+import { readMove } from "@/lib/support";
 import { getViewer } from "@/lib/viewer";
 
 export const metadata: Metadata = { title: "Edit character" };
@@ -42,7 +43,7 @@ export default async function EditCharacterPage({ params }: PageProps<"/characte
           backstory: c.backstory,
           portraitUrl: c.portraitUrl,
           stats: pickStats(c.stats),
-          abilities: c.abilities.map((a) => ({ name: a.name, description: a.description, type: a.type, attribute: toAttributeKey(a.attribute), cost: a.cost, cooldown: a.cooldown, ...readMake(a) })),
+          abilities: c.abilities.map((a) => ({ name: a.name, description: a.description, type: a.type, attribute: toAttributeKey(a.attribute), cost: a.cost, cooldown: a.cooldown, ...readMove(a) })),
           weaknesses: readWeaknesses(c.weaknesses),
           resistance: free ? { type: free.type, origin: free.origin } : null,
           cosmetics: c.cosmetics.map((x) => x.itemId),

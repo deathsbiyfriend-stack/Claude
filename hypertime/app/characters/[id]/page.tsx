@@ -1,4 +1,4 @@
-import { MessageSquare, Smartphone } from "lucide-react";
+import { MessageSquare, Smartphone, Swords } from "lucide-react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { cache } from "react";
@@ -34,9 +34,10 @@ import { forStrength, fromBoost } from "@/lib/boosters/purse";
 import { db } from "@/lib/db";
 import { firstAppearance } from "@/lib/comics/read";
 import { nemesisPart } from "@/lib/nemesis/read";
+import { inSkirmish } from "@/lib/skirmish/read";
 import { daysToRestore, FORUM_NPCS, NPC_CANNOT, restorable } from "@/lib/npcs/limits";
 import { phoneOf } from "@/lib/phone/home";
-import { readMake } from "@/lib/powers";
+import { readMove } from "@/lib/support";
 import { cn } from "@/lib/utils";
 import { welcomeAtStake } from "@/lib/forum";
 import { History } from "@/components/timeline/history";
@@ -57,7 +58,7 @@ export default async function CharacterPage({ params }: PageProps<"/characters/[
   const loadout = toLoadout(c.cosmetics);
   const teams = c.memberships.map((m) => m.faction);
 
-  const [looks, posts, inventory, factions, rankItem, power, welcome, appearances, phone, nemesis, first] = await Promise.all([
+  const [looks, posts, inventory, factions, rankItem, power, welcome, appearances, phone, nemesis, first, skirmish] = await Promise.all([
     showcase(c.id),
     db.post.findMany({
       where: { characterId: c.id, moderationStatus: "APPROVED" },
@@ -75,6 +76,7 @@ export default async function CharacterPage({ params }: PageProps<"/characters/[
     phoneOf(c.id),
     nemesisPart(c.id, viewer),
     firstAppearance(c.id, viewer),
+    inSkirmish(c.id, viewer),
   ]);
   const shown = looks.length > 0;
   const wearables = inventory.filter((i) => ["OUTFIT", "EMBLEM", "WEAPON"].includes(i.item.cosmeticType ?? "")).map((i): Wearable => ({ id: i.itemId, name: i.item.name, type: i.item.cosmeticType as Wearable["type"], design: i.item.design as Record<string, string> }));
@@ -202,10 +204,20 @@ export default async function CharacterPage({ params }: PageProps<"/characters/[
                   </span>
                 </Link>
               )}
+              {skirmish && (
+                <Link href={`/threads/${skirmish.threadId}#fight`} className="sk-now" title={`${skirmish.title}, round ${skirmish.round}`} data-testid="in-skirmish">
+                  <Swords aria-hidden /> In a skirmish
+                </Link>
+              )}
               {c.record.wins + c.record.losses > 0 && (
                 <span>
                   <span className="num font-bold">{c.record.wins}</span> won, <span className="num font-bold">{c.record.losses}</span> lost
                 </span>
+              )}
+              {c.skirmishWins + c.skirmishLosses > 0 && (
+                <Link href="/skirmishes" className="hover:underline" data-testid="skirmish-record">
+                  Skirmishes: <span className="num font-bold">{c.skirmishWins}</span> won, <span className="num font-bold">{c.skirmishLosses}</span> lost
+                </Link>
               )}
               {teams.map((t, i) => (
                 <Link key={t.id} href={`/factions/${t.slug}`} className={cn("inline-flex items-center gap-2 hover:underline", i === 0 ? "font-bold" : "text-muted-foreground")}>
@@ -277,7 +289,7 @@ export default async function CharacterPage({ params }: PageProps<"/characters/[
               <p className="text-muted-foreground">None on the sheet.</p>
             ) : (
               <ul className="space-y-1.5">
-                {c.abilities.map((row) => ({ ...row, ...readMake(row) })).map((a) => (
+                {c.abilities.map((row) => ({ ...row, ...readMove(row) })).map((a) => (
                   <li key={a.id} className="rounded-md bg-card p-4">
                     <h3 className="text-xl leading-tight">{a.name}</h3>
                     <p className="mt-1 text-sm font-semibold text-gold-ink">{abilityEffect({ ...a, attribute: toAttributeKey(a.attribute) })}</p>

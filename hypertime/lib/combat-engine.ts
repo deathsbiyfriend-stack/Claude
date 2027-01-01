@@ -1,7 +1,8 @@
 import type { StatBlock } from "./attributes";
-import { afflict, costsTurn, drawbackOf, extraOf, has, type Immunity, type Resistance, type Status, type StatusKey, type Weakness } from "./powers";
+import { castSupport, give, pointless, reachOf, unfocus, whyNoSupport, wound, type Member, type Moving, type SupportLog } from "./mending";
+import { afflict, bestow, costsTurn, drawbackOf, extraOf, has, type Immunity, type Resistance, type Status, type StatusKey, type Weakness } from "./powers";
 import { RULES } from "./rules";
-import { effective, energyCost, resolveAttack, shutDownBy, type AbilitySpec, type AttackLog, type Rank } from "./stats";
+import { effective, energyCost, isMove, isSupport, resolveAttack, shutDownBy, type AbilitySpec, type AttackLog, type Rank } from "./stats";
 
 export type Fighter = {
   characterId: string;
@@ -33,7 +34,10 @@ export type FighterSnapshot = Pick<Fighter, "characterId" | "name" | "hp" | "max
 /** Something that happened between two moves, without anybody choosing it. */
 export type TurnEvent =
   | { type: "status"; who: string; status: StatusKey; /** They had just lost a turn, so it did nothing. */ shrugged?: boolean }
-  | { type: "tick"; who: string; status: StatusKey; damage: number }
+  | { type: "tick"; who: string; status: StatusKey; damage: number; /** What their shield took of it, on top. */ shielded?: number; shieldBy?: string }
+  | { type: "regrow"; who: string; healed: number; /** Whoever they have it from. */ by?: string }
+  /** A heavy hit ended something they had to concentrate on. */
+  | { type: "unfocused"; who: string }
   | { type: "drain"; who: string; energy: number }
   | { type: "lost"; who: string; status: StatusKey }
   | { type: "time" };
@@ -58,6 +62,10 @@ export type CombatLog = {
   events?: TurnEvent[];
   /** Whoever was hit lost their turn, so the same fighter moves again. */
   again?: boolean;
+  /** How much of the damage a shield took, and how much came back to whoever was hit. Only there when it happened. */
+  shielded?: number;
+  returned?: number;
+  support?: SupportLog;
 };
 
 /** Thrown for moves the rules do not allow. The message is shown to the player as it is. */
@@ -90,11 +98,15 @@ export function whyNot(f: Fighter, ability: AbilitySpec): string | null {
 
 /** What a turn starts with, before anybody chooses: statuses hurt, and a power that drains takes its share. */
 export function begin(f: Fighter, events: TurnEvent[]) {
+  const regrow = f.statuses.find((s) => s.key === "regenerating");
+  if (regrow?.heal) {
+    const { healed } = give(f, regrow.heal);
+    if (healed > 0) events.push({ type: "regrow", who: f.name, healed, by: regrow.by });
+  }
   for (const s of f.statuses) {
     if (!s.tick || f.hp === 0) continue;
-    const damage = Math.min(f.hp, s.tick);
-    f.hp -= damage;
-    events.push({ type: "tick", who: f.name, status: s.key, damage });
+    const { lost, shielded, shieldBy } = wound(f, s.tick, false);
+    events.push({ type: "tick", who: f.name, status: s.key, damage: lost, ...(shielded > 0 && { shielded, shieldBy }) });
   }
   if (f.hp > 0 && drawbackOf(f.weaknesses) === "drain" && f.energy > 0) {
     const energy = Math.min(f.energy, Math.ceil(f.maxEnergy * RULES.drainPerTurn));
@@ -113,6 +125,32 @@ export function finish(f: Fighter) {
   }
 }
 
+/** The wait that using an ability brings, for itself and, with some people, for everything else. */
+export function spend(f: Fighter, ability: AbilitySpec) {
+  if (ability.extra === "ultimate") f.cooldowns[ability.id] = SPENT;
+  else if (ability.cooldown > 0) f.cooldowns[ability.id] = ability.cooldown;
+  if (drawbackOf(f.weaknesses) === "recharge") for (const a of f.abilities) if (isMove(a)) f.cooldowns[a.id] = Math.max(1, f.cooldowns[a.id] ?? 0);
+}
+
+/** The people a support move was aimed at, checked. */
+export function chosen<M extends Member>(caster: M, a: Moving, side: M[], ids: string[]): M[] {
+  const { always, choose, from } = reachOf(caster, a, side);
+  const on = [...new Set(ids)].flatMap((id) => (from as M[]).find((m) => m.characterId === id) ?? []);
+  if (choose > 0 && on.length !== choose) throw new IllegalMove(a.support.kind === "revive" ? "Choose somebody on your side who is down." : choose === 1 ? "Choose somebody else on your side who is still standing." : `Choose ${choose} people on your side who are still standing.`);
+  const no = on.map((m) => pointless(a, m)).find(Boolean);
+  if (no && on.length === 1 && always.length === 0) throw new IllegalMove(`That would do nothing for ${on[0].name}. ${no}.`);
+  return on;
+}
+
+/** Alone in a duel, a sanctuary is somewhere to catch your breath, and there is nobody to choose. */
+function alone(actor: Fighter, ability: Moving): SupportLog {
+  const { log, haven } = castSupport({ caster: actor, a: ability, side: [actor as Member], on: [] });
+  if (haven) actor.statuses = bestow(actor.statuses, { key: "regenerating", turns: haven.turns, heal: haven.heal, by: actor.characterId, ...(haven.focused && { focused: true }) });
+  return log;
+}
+/** Why somebody cannot use one of their moves in a duel now, or null. */
+export const whyNotAlone = (f: Fighter, ability: AbilitySpec) => whyNot(f, ability) ?? (isSupport(ability) ? whyNoSupport(f, ability, [f]) : null);
+
 export function takeTurn(
   encounterId: string,
   round: number,
@@ -126,6 +164,7 @@ export function takeTurn(
   const events: TurnEvent[] = [];
 
   let attack: AttackLog | null = null;
+  let support: SupportLog | null = null;
   let damage = 0;
   let healed = 0;
   let energySpent = 0;
@@ -140,15 +179,15 @@ export function takeTurn(
       break;
     }
     case "ability": {
-      const ability = actor.abilities.find((a) => a.id === action.abilityId && a.type === "ACTIVE");
+      const ability = actor.abilities.find((a) => a.id === action.abilityId && isMove(a));
       if (!ability) throw new IllegalMove(`${actor.name} does not have that ability.`);
-      const problem = whyNot(actor, ability);
+      const problem = whyNotAlone(actor, ability);
       if (problem) throw new IllegalMove(`${actor.name} cannot use ${ability.name} now. ${problem}.`);
       move = ability.name;
       usedAbility = ability;
       energySpent = energyCost(ability, actor.weaknesses);
       actor.energy -= energySpent;
-      ({ damage, log: attack } = resolveAttack(actor, target, ability));
+      if (!isSupport(ability)) ({ damage, log: attack } = resolveAttack(actor, target, ability));
       break;
     }
     case "defend": {
@@ -160,9 +199,9 @@ export function takeTurn(
     }
     case "item": {
       if (actor.hp >= actor.maxHp) throw new IllegalMove(`${actor.name} is already at full HP.`);
+      if (has(actor.statuses, "cursed")) throw new IllegalMove(`${actor.name} is cursed, so nothing heals them now.`);
       move = action.name;
-      healed = Math.min(actor.maxHp - actor.hp, action.heal);
-      actor.hp += healed;
+      healed = give(actor, action.heal).healed;
       break;
     }
     case "yield": {
@@ -172,18 +211,19 @@ export function takeTurn(
     }
   }
 
-  target.hp = Math.max(0, target.hp - damage);
+  const hit = attack ? wound(target, damage) : { lost: 0, shielded: 0, returned: 0 };
   if (target.hp === 0) winner = actor;
+  else if (attack && unfocus(target, hit.lost, [target])) events.push({ type: "unfocused", who: target.name });
 
   // Every other ability gets one turn closer. A cooldown of 2 sits out the next two turns.
   finish(actor);
   if (usedAbility) {
-    if (usedAbility.extra === "ultimate") actor.cooldowns[usedAbility.id] = SPENT;
-    else if (usedAbility.cooldown > 0) actor.cooldowns[usedAbility.id] = usedAbility.cooldown;
-    if (drawbackOf(actor.weaknesses) === "recharge") for (const a of actor.abilities) if (a.type === "ACTIVE") actor.cooldowns[a.id] = Math.max(1, actor.cooldowns[a.id] ?? 0);
-    if (usedAbility.extra === "draining" && damage > 0) {
-      healed = Math.min(actor.maxHp - actor.hp, Math.floor(damage * RULES.drainHeals));
-      actor.hp += healed;
+    spend(actor, usedAbility);
+    if (usedAbility.extra === "draining" && damage > 0) healed = give(actor, damage * RULES.drainHeals).healed;
+    if (isSupport(usedAbility)) {
+      // After the turn's own bookkeeping, so that what it leaves lasts as long as it says.
+      support = alone(actor, usedAbility);
+      healed = support.on.reduce((n, m) => n + m.healed, 0);
     }
   }
 
@@ -243,6 +283,9 @@ export function takeTurn(
       winnerName: winner?.name ?? null,
       events,
       again: again && !winner,
+      ...(hit.shielded > 0 && { shielded: hit.shielded }),
+      ...(hit.returned > 0 && { returned: hit.returned }),
+      ...(support && { support }),
     },
   };
 }

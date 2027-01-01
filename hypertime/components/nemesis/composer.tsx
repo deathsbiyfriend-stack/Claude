@@ -5,84 +5,14 @@ import { toast } from "sonner";
 import { api, useRequest } from "@/lib/client";
 import { yetToMove, type Battle } from "@/lib/nemesis/engine";
 import type { ActInput } from "@/lib/nemesis/schemas";
-import { cn } from "@/lib/utils";
-import { Portrait } from "../avatar";
+import { Moves, Sure, usePick, type Face, type Group, type Pack } from "../combat/move-picker";
 import { FormError } from "../field";
 import { WritingBox } from "../forum/writing-box";
 import { Button } from "../ui/button";
-import { Input } from "../ui/input";
 import { justText, useDraft, type Draft } from "../use-draft";
-import { answerMoves, bossMoves, heroMoves, type Group, type Move, type Pack } from "./moves";
+import { answerMoves, bossMoves, heroMoves } from "./moves";
 
-type Face = { characterId: string; name: string; portraitUrl: string | null };
 type Seen = Pick<ActInput, "round" | "side" | "narration">;
-const option =
-  "flex cursor-pointer items-center gap-3 rounded-md border border-input px-4 py-3 transition-colors hover:bg-accent has-checked:border-gold has-checked:bg-accent has-checked:shadow-[inset_0_0_0_1px_var(--gold)] has-focus-visible:ring-3 has-focus-visible:ring-ring/60";
-const shut = "cursor-not-allowed opacity-60 hover:bg-transparent";
-
-/** What somebody has picked so far: a move, who it is for, and the words it needs. */
-function usePick<A>(moves: Move<A>[]) {
-  const [key, setKey] = useState("");
-  const [who, setWho] = useState("");
-  const [words, setWords] = useState("");
-  const move = moves.find((m) => m.key === key && !m.disabled) ?? moves.find((m) => !m.disabled) ?? null;
-  const on = move?.on ? (move.on.find((t) => t.id === who && !t.disabled) ?? move.on.find((t) => !t.disabled) ?? null) : null;
-  const ready = move !== null && (!move.on || on !== null) && (!move.words || words.trim() !== "");
-  return { move, on, words, ready, setKey, setWho, setWords, action: () => move!.act(on?.id ?? "", words.trim()) };
-}
-
-function Moves<A>({ name, groups, pick, faces }: { name: string; groups: Group<A>[]; pick: ReturnType<typeof usePick<A>>; faces: Face[] }) {
-  return (
-    <div className="space-y-4">
-      {groups.map((g) => (
-        <fieldset key={g.title}>
-          <legend className="mb-1.5 text-sm font-bold text-muted-foreground">{g.title}</legend>
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-            {g.moves.map((m) => (
-              <label key={m.key} className={cn(option, m.disabled && shut)}>
-                <input type="radio" name={name} className="sr-only" checked={pick.move?.key === m.key} disabled={Boolean(m.disabled)} onChange={() => pick.setKey(m.key)} />
-                <span className="min-w-0 flex-1">
-                  <span className="block text-lg leading-tight font-bold [font-stretch:84%] [overflow-wrap:anywhere]">{m.label}</span>
-                  <span className="block text-sm text-muted-foreground">{m.disabled ?? m.detail}</span>
-                </span>
-                {m.result && <span className="num text-right font-extrabold">{m.result}</span>}
-              </label>
-            ))}
-          </div>
-        </fieldset>
-      ))}
-      {pick.move?.on && (
-        <fieldset>
-          <legend className="mb-1.5 font-bold">Who is it for?</legend>
-          <div className="flex flex-wrap gap-2">
-            {pick.move.on.map((t) => {
-              const face = faces.find((f) => f.characterId === t.id);
-              return (
-                <label key={t.id} className={cn(option, "gap-2.5 py-1.5 pr-4 pl-1.5", t.disabled && shut)}>
-                  <input type="radio" name={`${name}-on`} className="sr-only" checked={pick.on?.id === t.id} disabled={Boolean(t.disabled)} onChange={() => pick.setWho(t.id)} />
-                  <Portrait src={face?.portraitUrl} name={face?.name ?? ""} className="w-9" sizes="36px" />
-                  <span className="min-w-0">
-                    <span className="block font-semibold [overflow-wrap:anywhere]">{face?.name}</span>
-                    <span className="num block text-sm text-muted-foreground">{t.disabled ?? t.result}</span>
-                  </span>
-                </label>
-              );
-            })}
-          </div>
-        </fieldset>
-      )}
-      {pick.move?.words && (
-        <div className="max-w-lg space-y-1.5">
-          <label htmlFor={`${name}-words`} className="font-bold">
-            Your answer
-          </label>
-          <Input id={`${name}-words`} value={pick.words} onChange={(e) => pick.setWords(e.target.value)} maxLength={100} />
-          <p className="text-sm text-muted-foreground">Capitals and full stops do not matter. Everybody can read what you answer.</p>
-        </div>
-      )}
-    </div>
-  );
-}
 
 /** Sends a move, and says what the writing with it earned. Whatever was written stays if the server says no. */
 function useAct(fightId: string, seen: { round: number; side: Battle["s"]["side"] }) {
@@ -100,28 +30,6 @@ function useAct(fightId: string, seen: { round: number; side: Battle["s"]["side"
       }
     });
   return { ...request, send };
-}
-
-/** Something that cannot be taken back, asked about twice. */
-function Sure({ label, question, yes, no, disabled, onYes }: { label: string; question: string; yes: string; no: string; disabled: boolean; onYes: () => void }) {
-  const [asking, setAsking] = useState(false);
-  if (!asking)
-    return (
-      <Button type="button" variant="ghost" size="sm" onClick={() => setAsking(true)}>
-        {label}
-      </Button>
-    );
-  return (
-    <div className="flex flex-wrap items-center gap-3">
-      <p className="font-semibold">{question}</p>
-      <Button type="button" variant="destructive" size="sm" disabled={disabled} onClick={onYes}>
-        {yes}
-      </Button>
-      <Button type="button" variant="outline" size="sm" onClick={() => setAsking(false)}>
-        {no}
-      </Button>
-    </div>
-  );
 }
 
 type Common = { fightId: string; encounterId: string; battle: Battle; faces: Face[] };
@@ -170,7 +78,7 @@ export function HeroComposer({ fightId, encounterId, battle, faces, characterId,
         <WritingBox earns label="Write the moment (optional)" value={draft.data.text} onChange={(text) => draft.keeper.set({ text })} draft={draft} as={characterId} rows={5} placeholder={`What does ${hero.name} do, and what does it cost them?`} />
         <FormError>{error}</FormError>
         <Button type="submit" variant="destructive" size="lg" disabled={pending || !pick.ready} className="max-w-full">
-          <span className="truncate">{pending ? "One moment" : pick.move ? [pick.move.label, pick.on?.result ?? pick.move.result].filter(Boolean).join(": ") : "Choose a move"}</span>
+          <span className="truncate">{pending ? "One moment" : (pick.text ?? "Choose a move")}</span>
         </Button>
       </form>
       <div className="border-t pt-4">{leave}</div>
@@ -213,7 +121,7 @@ export function NemesisComposer({ fightId, encounterId, battle, faces, nemesisId
         <WritingBox earns label="Write the moment (optional)" value={draft.data.text} onChange={(text) => draft.keeper.set({ text })} draft={draft} as={nemesisId} rows={5} placeholder={`What does ${boss.name} do, and what do they say while they do it?`} />
         <FormError>{error}</FormError>
         <Button type="submit" variant="destructive" size="lg" disabled={pending || !pick.ready} className="max-w-full">
-          <span className="truncate">{pending ? "One moment" : pick.move ? [pick.move.label, pick.on ? `${pick.on.result} damage` : pick.move.result].filter(Boolean).join(": ") : "Nothing left to use"}</span>
+          <span className="truncate">{pending ? "One moment" : (pick.text ?? "Nothing left to use")}</span>
         </Button>
       </form>
       {own && (

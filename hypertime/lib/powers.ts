@@ -38,16 +38,41 @@ export const STATUS = {
   poisoned: { label: "Poisoned", turns: 3, does: "Takes a tenth of the hit again at the start of three turns, and defending restores a quarter less energy." },
   frozen: { label: "Frozen", turns: 2, does: "Loses a turn. Kinetic hits do a quarter more until they move again." },
   stunned: { label: "Stunned", turns: 2, does: "Loses a turn." },
-  blinded: { label: "Blinded", turns: 2, does: "For two turns, finds no openings and cannot use precise attacks." },
+  blinded: { label: "Blinded", turns: 2, does: "For two turns, finds no openings, and cannot use precise attacks or support a chosen ally." },
   deafened: { label: "Deafened", turns: 2, does: "For two turns, has 10 less Speed and cannot use sonic attacks." },
-  restrained: { label: "Restrained", turns: 2, does: "Until after your next turn, their Speed counts for nothing." },
+  restrained: { label: "Restrained", turns: 2, does: "Until after your next turn, their Speed counts for nothing, and they cannot step in front of anybody." },
   weakened: { label: "Weakened", turns: 2, does: "For two turns, hits a quarter less hard." },
   exposed: { label: "Exposed", turns: 2, does: "Until after your next turn, has half their guard, and resistances count 25 points less." },
   suppressed: { label: "Suppressed", turns: 1, does: "For one turn, cannot use anything that comes from gear." },
-} as const;
+  necrotic: { label: "Necrotic", turns: 3, does: "For three turns, everything that heals them does half as much." },
+  cursed: { label: "Cursed", turns: 2, does: "For two turns, nothing heals them." },
+  regenerating: { label: "Regenerating", turns: 3, good: true, does: "Gets HP back at the start of each turn." },
+  shielded: { label: "Shielded", turns: 2, good: true, does: "Damage hits the shield before it hits them. What an attack leaves behind still gets through." },
+  absorbing: { label: "Absorbing", turns: 2, good: true, does: "The next hit lands, and then comes back to them as HP." },
+  blessed: { label: "Blessed", turns: 3, good: true, does: "For three turns, everything that heals them does a quarter more." },
+} as const satisfies Record<string, { label: string; turns: number; does: string; good?: true }>;
 export type StatusKey = keyof typeof STATUS;
-/** One thing somebody is suffering from. `tick` is the HP it takes at the start of each turn. */
-export type Status = { key: StatusKey; turns: number; tick?: number; stacks?: number; /** Has yet to cost them the turn it costs. */ fresh?: boolean };
+export const STATUS_KEYS = Object.keys(STATUS) as StatusKey[];
+/** Something an ally gave them, rather than something they suffer from. */
+export const isGood = (key: StatusKey) => "good" in STATUS[key];
+/** One thing somebody is carrying around from a move. `tick` is the HP it takes at the start of each turn. */
+export type Status = {
+  key: StatusKey;
+  turns: number;
+  tick?: number;
+  stacks?: number;
+  /** Has yet to cost them the turn it costs. */
+  fresh?: boolean;
+  /** Regenerating: the HP it gives back at the start of each turn. */
+  heal?: number;
+  /** Shielded: what is left of it, and what it began with. Absorbing: how much of a hit can come back. */
+  hp?: number;
+  full?: number;
+  /** Whoever gave it to them. */
+  by?: string;
+  /** That takes their concentration, so a heavy hit on them ends it. */
+  focused?: boolean;
+};
 
 export const TICK_SHARE: Partial<Record<StatusKey, number>> = { burning: 0.2, bleeding: 0.1, poisoned: 0.1 };
 const MAX_STACKS = 3;
@@ -68,6 +93,25 @@ export function afflict(statuses: Status[], key: StatusKey, damage: number): Sta
   return [...statuses.filter((s) => s.key !== key), next];
 }
 
+/** Puts something good on somebody. A second one never adds up: the better of the two counts, for the longer of the two. */
+export function bestow(statuses: Status[], next: Status): Status[] {
+  const worth = (s: Status) => s.heal ?? s.hp ?? 0;
+  const was = statuses.find((s) => s.key === next.key);
+  const better = was && worth(was) > worth(next) ? was : next;
+  return [...statuses.filter((s) => s !== was), { ...better, turns: Math.max(was?.turns ?? 0, next.turns) }];
+}
+/** In a word or two, with its number, for the marks under somebody's name. */
+export function statusName(s: Status): string {
+  const { label } = STATUS[s.key];
+  if (s.key === "shielded") return `Shield ${s.hp ?? 0}`;
+  if (s.key === "regenerating") return `Regeneration +${s.heal ?? 0}`;
+  if (s.key === "absorbing") return `Absorbs up to ${s.hp ?? 0}`;
+  if (s.key === "blessed") return "Blessed, +25% healing";
+  if (s.key === "necrotic") return "Necrotic, −50% healing";
+  if (s.key === "cursed") return "Cursed, no healing";
+  return (s.stacks ?? 1) > 1 ? `${label} × ${s.stacks}` : label;
+}
+
 // ---- The one extra an attack may have
 
 type Extra = {
@@ -76,8 +120,8 @@ type Extra = {
   /** Energy on top of the ability's own cost. It adds nothing to the hit. */
   price: (cost: number) => number;
   leaves?: StatusKey;
-  /** Only attacks of this damage type can do it. */
-  only?: DamageType;
+  /** Only attacks of these damage types can do it. */
+  only?: readonly DamageType[];
   minCooldown?: number;
   pierce?: number;
   minCost?: number;
@@ -87,16 +131,19 @@ const share = (part: number) => (cost: number) => Math.ceil(cost * part);
 const leaves = (key: StatusKey, energy: number, more: Partial<Extra> = {}): Extra => ({ label: STATUS[key].label, does: STATUS[key].does, leaves: key, price: flat(energy), ...more });
 
 export const EXTRAS = {
-  burning: leaves("burning", 5, { only: "heat" }),
-  bleeding: leaves("bleeding", 4, { only: "kinetic" }),
-  poisoned: leaves("poisoned", 4, { only: "biological" }),
-  frozen: leaves("frozen", 12, { only: "cold", minCooldown: 5 }),
+  burning: leaves("burning", 5, { only: ["heat"] }),
+  bleeding: leaves("bleeding", 4, { only: ["kinetic"] }),
+  poisoned: leaves("poisoned", 4, { only: ["biological"] }),
+  frozen: leaves("frozen", 12, { only: ["cold"], minCooldown: 5 }),
   stunned: leaves("stunned", 11, { minCooldown: 5 }),
   blinded: leaves("blinded", 3),
-  deafened: leaves("deafened", 3, { only: "sonic" }),
+  deafened: leaves("deafened", 3, { only: ["sonic"] }),
   restrained: leaves("restrained", 4),
   weakened: leaves("weakened", 5),
   exposed: leaves("exposed", 4),
+  necrotic: leaves("necrotic", 4, { only: ["biological", "radiation", "magical"] }),
+  cursed: leaves("cursed", 7, { only: ["magical"], minCooldown: 3 }),
+  sweeping: { label: "Sweeping", does: `In a team fight it hits everybody on the other side, each for ${Math.round(RULES.sweepHit * 100)}% of the attack. Against one it is an ordinary hit.`, price: share(0.5), minCooldown: 3 },
   precise: { label: "Precise", does: "Slips past a raised guard. Cannot be used while blinded.", price: flat(2) },
   draining: { label: "Draining", does: "Heals you for a third of the damage it does.", price: flat(6) },
   pierce25: { label: "Piercing", does: "Resistances count 25 points less.", price: share(0.25), pierce: 25 },
@@ -108,7 +155,12 @@ export type ExtraKey = keyof typeof EXTRAS;
 export const EXTRA_KEYS = Object.keys(EXTRAS) as [ExtraKey, ...ExtraKey[]];
 export const isExtra = (key: unknown): key is ExtraKey => own(EXTRAS, key);
 export const extraOf = (key: ExtraKey | null | undefined): Extra | null => (key ? EXTRAS[key] : null);
-export const extrasFor = (type: DamageType) => EXTRA_KEYS.filter((key) => [undefined, type].includes(extraOf(key)!.only));
+/** Whether an attack of this damage type can have this extra. */
+export const extraSuits = (key: ExtraKey | null | undefined, type: DamageType | null) => {
+  const only = extraOf(key)?.only;
+  return !only || (type !== null && only.includes(type));
+};
+export const extrasFor = (type: DamageType) => EXTRA_KEYS.filter((key) => extraSuits(key, type));
 
 // ---- Where a power comes from
 

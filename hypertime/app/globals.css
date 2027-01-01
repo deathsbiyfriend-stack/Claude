@@ -38,6 +38,7 @@
   --color-npc: #6c757d;
   --color-crimson-ink: var(--crimson-ink);
   --color-good: var(--good);
+  --color-shield: var(--shield);
 
   --radius-sm: 2px;
   --radius-md: 3px;
@@ -77,6 +78,7 @@
   --crimson: #d6203a;
   --crimson-ink: #b8142e;
   --good: #0b6e39;
+  --shield: #1260c4;
   --mannequin: #a9b8e0;
   --mannequin-suit: #6f83bd;
   --ink-low: 0;
@@ -112,6 +114,7 @@
   --crimson: #d6203a;
   --crimson-ink: #ff8494;
   --good: #58dc93;
+  --shield: #74b4ff;
   --mannequin: #6d80c4;
   --mannequin-suit: #34458c;
   --ink-low: 0.7;

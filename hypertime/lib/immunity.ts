@@ -1,4 +1,5 @@
 import { ApiError } from "./api";
+import { busyWith } from "./fighters";
 import { db, type Tx } from "./db";
 import { getRanks, payReview } from "./economy";
 import { audit } from "./moderation";
@@ -80,7 +81,7 @@ export async function decideImmunity(viewer: Viewer, id: string, input: { action
     const was = row.status;
     if (was !== "ACTIVE" && !(own && WAITING.some((s) => s === was))) throw gone();
     if (!own && !reason) throw new ApiError(422, "Say why it ends.", { reason: "Say why it ends." });
-    const { count } = await db.immunity.updateMany({ where: { id, status: was, character: { combatants: { none: { encounter: { status: "ACTIVE" } } } } }, data: { status: was === "ACTIVE" ? "ENDED" : "DENIED", endedById: viewer.id, endedAt: new Date(), endedReason: reason ?? "Given up by their player" } });
+    const { count } = await db.immunity.updateMany({ where: { id, status: was, character: { combatants: { none: busyWith(character.id, ["ACTIVE"]) } } }, data: { status: was === "ACTIVE" ? "ENDED" : "DENIED", endedById: viewer.id, endedAt: new Date(), endedReason: reason ?? "Given up by their player" } });
     if (count === 0) throw new ApiError(409, `${name} is in a fight. It can end once that is over.`);
     if (!own) await notify(character.userId, { type: "MODERATION", title: `${name}’s immunity has ended`, body: reason, href: `/characters/${character.id}` });
     if (was === "ACTIVE") await audit(viewer.id, { targetType: "CHARACTER", targetId: character.id, action: "END_IMMUNITY", comment: reason ?? what });
@@ -105,7 +106,7 @@ export async function decideImmunity(viewer: Viewer, id: string, input: { action
       await tx.immunity.update({ where: { id }, data: { status: "GRANTED", grantedById: viewer.id, grantedAt: new Date() } });
       return "GRANTED" as const;
     }
-    if (await tx.combatant.count({ where: { characterId: character.id, encounter: { status: "ACTIVE" } } })) throw new ApiError(409, `${name} is in a fight. Confirm it once that is over.`);
+    if (await tx.combatant.count({ where: { characterId: character.id, ...busyWith(character.id, ["ACTIVE"]) } })) throw new ApiError(409, `${name} is in a fight. Confirm it once that is over.`);
     await tx.immunity.update({ where: { id }, data: { status: "ACTIVE", reviewedById: viewer.id, reviewedAt: new Date() } });
     return "ACTIVE" as const;
   });

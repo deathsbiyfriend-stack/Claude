@@ -1,6 +1,6 @@
 import { ApiError } from "./api";
 import { mayKeep, ON_SHOW } from "./npcs/filters";
-import { ABILITY_TYPES, type AbilityKind } from "./ability-text";
+import { slotName } from "./ability-text";
 import { tierInfo } from "./boosters/perks";
 import { pickStats, type StatBlock } from "./attributes";
 import { busyWith, toAbilitySpecs } from "./fighters";
@@ -15,7 +15,8 @@ import { notify, queueChanged } from "./notify";
 import { isMod, type Viewer } from "./roles";
 import { RULES } from "./rules";
 import type { characterSchema } from "./schemas";
-import { abilityLimits, attributeCeiling, calculateTotal, getNextRank, getRank, maxEnergy, maxHp, type Rank } from "./stats";
+import { abilityLimits, attributeCeiling, calculateTotal, getNextRank, getRank, isMove, maxEnergy, maxHp, slotOf, type Rank, type Slot } from "./stats";
+import { supportFields } from "./support";
 import { byPlace, MOST_TEAMS, moveTeam, type TeamMove } from "./teams";
 import type { z } from "zod";
 import { ATTRIBUTE_KEYS, ATTRIBUTES } from "./attributes";
@@ -143,8 +144,9 @@ function checkStats(stats: StatBlock, cap: number, previous?: StatBlock) {
 /** Higher ranks have room for more. An immunity takes the place of one passive. */
 export function checkAbilities(input: CharacterData, rank: Rank, immune = false) {
   const room = abilityLimits(rank.order);
-  for (const [type, { plural }] of Object.entries(ABILITY_TYPES) as [AbilityKind, (typeof ABILITY_TYPES)[AbilityKind]][]) {
-    const count = input.abilities.filter((a) => a.type === type).length;
+  for (const type of Object.keys(room) as Slot[]) {
+    const plural = slotName(type, input.abilities);
+    const count = input.abilities.filter((a) => slotOf(a.type) === type).length;
     const most = room[type] - (immune && type === "PASSIVE" ? 1 : 0);
     if (count <= most) continue;
     const why = immune && type === "PASSIVE" ? "Their immunity takes up one of them." : "";
@@ -155,12 +157,14 @@ export function checkAbilities(input: CharacterData, rank: Rank, immune = false)
 export const abilityRows = (input: CharacterData) =>
   input.abilities.map((a) => ({
     ...a,
-    ...(a.type !== "ACTIVE" && { damageType: null, extra: null, origin: "innate", sources: [] }),
-    ...(a.type === "ACTIVE" && { sources: a.sources.filter((s, i) => a.sources.findIndex((x) => nameKey(x) === nameKey(s)) === i) }),
+    ...(!isMove(a) && { damageType: null, extra: null, origin: "innate", sources: [] }),
+    ...supportFields(a),
+    ...(a.type === "SUPPORT" && { damageType: null }),
+    ...(isMove(a) && { sources: a.sources.filter((s, i) => a.sources.findIndex((x) => nameKey(x) === nameKey(s)) === i) }),
     attribute: a.attribute.toUpperCase() as Attribute,
-    // Only active abilities are paid for and wait on a cooldown.
-    cost: a.type === "ACTIVE" ? a.cost : 0,
-    cooldown: a.type === "ACTIVE" ? a.cooldown : 0,
+    // Only attacks and support moves are paid for and wait on a cooldown.
+    cost: isMove(a) ? a.cost : 0,
+    cooldown: isMove(a) ? a.cooldown : 0,
   }));
 
 /** The free resistance from the sheet, next to whatever was bought. One raised to major stays major when its type changes. */

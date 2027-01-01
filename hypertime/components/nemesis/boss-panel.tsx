@@ -1,12 +1,11 @@
 "use client";
 import { Check, Eye, EyeOff, Pause, Play, UserPlus, X } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useState, type ReactNode } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 import Link from "@/components/link";
 import { ATTRIBUTES } from "@/lib/attributes";
 import { api, useRequest } from "@/lib/client";
-import { STATUS } from "@/lib/powers";
 import { yetToMove, type Hero } from "@/lib/nemesis/engine";
 import { BOSS, bossHp, WAYS } from "@/lib/nemesis/file";
 import { PAY } from "@/lib/nemesis/pay";
@@ -14,8 +13,7 @@ import type { BossFightView } from "@/lib/nemesis/read";
 import { countOf, endWords, listOf } from "@/lib/nemesis/words";
 import { cn } from "@/lib/utils";
 import { Portrait } from "../avatar";
-import { useCard } from "../cards/cards-context";
-import { BigCard } from "../cards/post-card";
+import { Chip, Face, HavenSign, Statuses, TimeLeft, Vital } from "../combat/parts";
 import { FormError } from "../field";
 import { Picker, type Choice } from "../timeline/picker";
 import { Button } from "../ui/button";
@@ -48,23 +46,6 @@ export function BossPanel({ fight, locked, callable }: Props) {
     <section id="fight" aria-label={`Boss fight against ${fight.nemesis.name}`} className="scroll-mt-20 overflow-hidden rounded-md bg-card" data-stage={fight.stage}>
       {fight.stage === "LOBBY" ? <Lobby fight={fight} locked={locked} callable={callable} /> : fight.stage === "LIVE" ? <Live fight={fight} locked={locked} callable={callable} /> : <Over fight={fight} />}
     </section>
-  );
-}
-
-/** How long is left, in the reader's own time. */
-export function TimeLeft({ until, className }: { until: string; className?: string }) {
-  const end = new Date(until).getTime();
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 30_000);
-    return () => clearInterval(timer);
-  }, []);
-  const minutes = Math.max(0, Math.round((end - now) / 60_000));
-  const text = minutes === 0 ? "Time is up" : minutes < 60 ? `${minutes} min left` : minutes < 48 * 60 ? `${Math.floor(minutes / 60)} h ${minutes % 60} min left` : `${Math.floor(minutes / 1440)} days left`;
-  return (
-    <time dateTime={until} className={cn("num", minutes < 180 && "font-bold text-crimson-ink", className)} suppressHydrationWarning>
-      {text}
-    </time>
   );
 }
 
@@ -327,31 +308,7 @@ function Foot({ fight, post, pending }: { fight: BossFightView; post: ReturnType
 
 // ---- While it lasts
 
-/** Their portrait. Pressing it opens the whole card. */
-function Face({ id, portraitUrl, name, className, sizes = "200px" }: { id: string; portraitUrl: string | null; name: string; className?: string; sizes?: string }) {
-  const { view, live } = useCard(id);
-  const picture = <Portrait src={portraitUrl} name={name} className="w-full" sizes={sizes} />;
-  return <span className={cn("block shrink-0 [&>button]:block [&>button]:w-full", className)}>{view ? <BigCard view={view} live={live}>{picture}</BigCard> : picture}</span>;
-}
-
-const Chip = ({ children, tone }: { children: ReactNode; tone?: "good" | "bad" | "gold" }) => (
-  <span className={cn("inline-flex h-5.5 items-center rounded-sm px-1.5 text-xs font-bold whitespace-nowrap", tone === "good" ? "bg-good/30 text-foreground" : tone === "bad" ? "bg-crimson text-white" : tone === "gold" ? "bg-[#ffc629] text-[#0b1437]" : "bg-foreground/15")}>{children}</span>
-);
-const Statuses = ({ of }: { of: Pick<Hero, "statuses" | "defending"> }) => (
-  <>
-    {of.defending && <Chip>Guarding</Chip>}
-    {of.statuses.map((s) => (
-      <Chip key={s.key} tone="bad">
-        {STATUS[s.key].label}
-        {(s.stacks ?? 1) > 1 && ` × ${s.stacks}`}
-      </Chip>
-    ))}
-  </>
-);
-
 function HeroTile({ hero, face, player, round, turn, all }: { hero: Hero; face: string | null; player: string; round: number; turn: boolean; all: Hero[] }) {
-  const covering = all.find((h) => h.characterId === hero.covering)?.name;
-  const cover = all.find((h) => h.state === "IN" && h.covering === hero.characterId)?.name;
   const next = turn && hero.state === "IN" && hero.moved < round;
   return (
     <li className={cn("flex min-w-0 gap-3 rounded-md bg-well p-3", next && "outline-3 -outline-offset-3 outline-gold", hero.state === "OUT" && "opacity-55")} data-state={hero.state} data-testid="hero-tile">
@@ -364,36 +321,11 @@ function HeroTile({ hero, face, player, round, turn, all }: { hero: Hero; face: 
           <span className="shrink-0 text-sm font-semibold text-muted-foreground">{hero.state === "OUT" ? "Left" : hero.state === "DOWN" ? "Down" : next ? "To move" : turn ? "Has moved" : ""}</span>
         </p>
         <p className="truncate text-sm text-muted-foreground">{player}</p>
-        {hero.state !== "OUT" && (
-          <>
-            <Thin label="HP" value={hero.hp} max={hero.maxHp} className={hero.hp / hero.maxHp < 0.25 ? "bg-crimson" : "bg-good"} />
-            <Thin label="Energy" value={hero.energy} max={hero.maxEnergy} className="bg-link" />
-          </>
-        )}
-        {(hero.statuses.length > 0 || hero.defending || covering || cover) && (
-          <p className="mt-1.5 flex flex-wrap gap-1">
-            {covering && <Chip tone="good">Covering {covering}</Chip>}
-            {cover && <Chip tone="good">Covered by {cover}</Chip>}
-            <Statuses of={hero} />
-          </p>
-        )}
+        <Vital of={hero} all={all} />
       </div>
     </li>
   );
 }
-const Thin = ({ label, value, max, className }: { label: string; value: number; max: number; className: string }) => (
-  <div className="mt-1.5">
-    <p className="flex justify-between text-xs">
-      <span className="text-muted-foreground">{label}</span>
-      <span className="num font-bold">
-        {value} / {max}
-      </span>
-    </p>
-    <div className="mt-0.5 h-1.5 overflow-hidden bg-foreground/15">
-      <div className={cn("h-full origin-left transition-transform duration-500", className)} style={{ transform: `scaleX(${value / max})` }} />
-    </div>
-  </div>
-);
 
 /** Every way this can end well for the heroes, with how far along they are. */
 function WaysOut({ fight, clues }: { fight: BossFightView; clues: string[] }) {
@@ -553,6 +485,7 @@ function Live({ fight, locked, callable }: Props) {
       <div className="grid grid-cols-1 gap-x-8 gap-y-6 border-t p-5 md:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
         <div>
           <h3 className="mb-3 text-xl">Heroes</h3>
+          {s.haven && <HavenSign haven={s.haven} className="mb-2" />}
           <ul className="grid grid-cols-1 gap-2">
             {heroes.map((h) => (
               <HeroTile key={h.characterId} hero={h} face={seat(h.characterId)?.portraitUrl ?? null} player={seat(h.characterId)?.player ?? ""} round={s.round} turn={s.side === "HEROES"} all={heroes} />

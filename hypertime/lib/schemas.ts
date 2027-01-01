@@ -1,10 +1,13 @@
 import { z } from "zod";
 import { HOURS, JOINS } from "./nemesis/schemas";
+import { openFields, twoNames } from "./skirmish/schemas";
 import { ATTRIBUTE_KEYS } from "./attributes";
-import { clash, DAMAGE_KEYS, DRAWBACK_KEYS, drawbackOf, EXTRA_KEYS, extraOf, isDamageType, ORIGIN_KEYS, weaknessKey } from "./powers";
+import { slotName } from "./ability-text";
+import { clash, DAMAGE, DAMAGE_KEYS, DRAWBACK_KEYS, drawbackOf, EXTRA_KEYS, extraOf, extraSuits, isDamageType, ORIGIN_KEYS, weaknessKey } from "./powers";
 import { nameKey } from "./names";
 import { RULES } from "./rules";
-import { energyCost, MOST_ABILITIES } from "./stats";
+import { energyCost, isMove, MOST_ABILITIES } from "./stats";
+import { kindOf, lengthsOf, REACH_KEYS, readSupport, SUPPORT_KINDS, TWIST_KEYS, twistOf } from "./support";
 import { MOST_TEAMS } from "./teams";
 import { tidySong, youtubeVideo } from "./youtube";
 
@@ -103,6 +106,23 @@ export const bossThreadSchema = z.object({
   invites: z.array(z.uuid()).max(10, "Ten invitations are enough to begin with.").default([]),
 });
 
+/** A skirmish opens in a thread that is there already, or begins one of its own. */
+export const skirmishSchema = z
+  .object({
+    ...openFields,
+    place: z.union([
+      z.object({ threadId: z.uuid() }),
+      z.object({
+        /** Without one, it is called after the two sides. */
+        title: z.union([z.literal(""), trimmed(4, 120, "The title")]),
+        category: z.string("Choose a board.").min(1, "Choose a board.").max(80),
+        content: postContent,
+        themeSongUrl: optionalAudio,
+      }),
+    ]),
+  })
+  .refine(twoNames.check, twoNames.say);
+
 // ---- The Time Stream
 
 /** Where an event goes: beside another one, or at the end of the era. */
@@ -164,7 +184,7 @@ const sourceName = trimmed(2, 30, "The name").refine((v) => nameKey(v).length > 
 export const abilitySchema = z.object({
   name: trimmed(2, 60, "The ability name"),
   description: trimmed(10, 600, "The description"),
-  type: z.enum(["ACTIVE", "PASSIVE", "TRAVEL"]),
+  type: z.enum(["ACTIVE", "SUPPORT", "PASSIVE", "TRAVEL"]),
   attribute: z.enum(ATTRIBUTE_KEYS),
   cost: z.number("Enter a number.").int().min(0).max(RULES.maxCost, `Cost can be at most ${RULES.maxCost}.`),
   cooldown: z.number("Enter a number.").int().min(0).max(RULES.maxCooldown, `Cooldown can be at most ${RULES.maxCooldown}.`),
@@ -172,7 +192,30 @@ export const abilitySchema = z.object({
   extra: z.enum(EXTRA_KEYS).nullish().transform((v) => v ?? null),
   origin: z.enum(ORIGIN_KEYS).default("innate"),
   sources: z.array(sourceName).max(2, "Name at most two things.").default([]),
+  // Only on support moves: what it does, who it reaches, for how long, and the one twist it may have.
+  support: z.enum(SUPPORT_KINDS).nullish().transform((v) => v ?? null),
+  reach: z.enum(REACH_KEYS).nullish().transform((v) => v ?? null),
+  lasts: z.number().int().nullish().transform((v) => v ?? null),
+  twist: z.enum(TWIST_KEYS).nullish().transform((v) => v ?? null),
 });
+type AbilityData = z.output<typeof abilitySchema>;
+
+/** What is wrong with a support move, field by field. */
+function supportProblems(a: AbilityData): [field: string, message: string][] {
+  if (!a.support) return [["support", "Choose what it does."]];
+  const kind = kindOf(a.support);
+  const lengths = lengthsOf(a.support);
+  const wait = (n: number) => `${n} ${n === 1 ? "turn" : "turns"}`;
+  return [
+    ...(!a.reach || !kind.reach.includes(a.reach) ? [["reach", "Choose who it is for."] as [string, string]] : []),
+    ...(lengths.length > 0 && !lengths.includes(a.lasts ?? 0) ? [["lasts", `It can last ${lengths[0]} to ${lengths.at(-1)} turns.`] as [string, string]] : []),
+    ...(a.twist && !twistOf(a.twist)!.for.includes(a.support) ? [["twist", `That does not go with ${kind.label.toLowerCase()}.`] as [string, string]] : []),
+    ...(a.twist && a.extra ? [["twist", "Choose one extra."] as [string, string]] : []),
+    ...(a.extra && a.extra !== "ultimate" ? [["extra", "Only attacks can do that."] as [string, string]] : []),
+    ...(a.cost < kind.minCost ? [["cost", `${kind.label} costs at least ${kind.minCost}.`] as [string, string]] : []),
+    ...(a.cooldown < kind.minCooldown ? [["cooldown", `${kind.label} needs a cooldown of at least ${wait(kind.minCooldown)}.`] as [string, string]] : []),
+  ];
+}
 
 const why = (needed: boolean) => (needed ? trimmed(10, 300, "The reason") : z.string().trim().max(300, "The reason can be at most 300 characters.").default(""));
 export const weaknessSchema = z.discriminatedUnion("kind", [
@@ -210,29 +253,30 @@ export const characterSchema = z
       if (count(type) > max) ctx.addIssue({ code: "custom", path: ["abilities"], message: `A character can have at most ${max} ${label}.` });
     };
     // Rank decides the exact number, and only the server knows the ranks: see checkAbilities in lib/characters.ts.
-    limit("ACTIVE", MOST_ABILITIES.ACTIVE, "active abilities");
+    if (value.abilities.filter(isMove).length > MOST_ABILITIES.ACTIVE) ctx.addIssue({ code: "custom", path: ["abilities"], message: `A character can have at most ${MOST_ABILITIES.ACTIVE} ${slotName("ACTIVE", value.abilities)}.` });
     limit("PASSIVE", MOST_ABILITIES.PASSIVE, "passive abilities");
     limit("TRAVEL", MOST_ABILITIES.TRAVEL, "travel ability");
     value.abilities.forEach((a, i) => {
-      if (a.type !== "ACTIVE") return;
+      if (!isMove(a)) return;
       const issue = (field: string, message: string) => ctx.addIssue({ code: "custom", path: ["abilities", i, field], message });
-      if (!a.damageType) issue("damageType", "Choose what kind of damage it does.");
+      if (a.type === "SUPPORT") for (const [field, message] of supportProblems(a)) issue(field, message);
+      else if (!a.damageType) issue("damageType", "Choose what kind of damage it does.");
       const extra = extraOf(a.extra);
-      if (extra?.only && extra.only !== a.damageType) issue("extra", `Only ${extra.only} attacks can do that.`);
+      if (a.type === "ACTIVE" && extra?.only && !extraSuits(a.extra, a.damageType)) issue("extra", `Only ${extra.only.map((t) => DAMAGE[t].label.toLowerCase()).join(" and ")} attacks can do that.`);
       if (extra?.minCooldown && a.cooldown < extra.minCooldown) issue("cooldown", `${extra.label} needs a cooldown of at least ${extra.minCooldown}.`);
       if (extra?.minCost && a.cost < extra.minCost) issue("cost", `${extra.label} costs at least ${extra.minCost}.`);
-      const cost = energyCost(a, value.weaknesses);
+      const cost = energyCost({ ...a, support: a.type === "SUPPORT" ? readSupport(a) : null }, value.weaknesses);
       if (cost > value.stats.energy) issue("cost", `Costs ${cost} energy ${cost > a.cost ? "with everything added, and" : "and"} the character has ${value.stats.energy}.`);
     });
 
     const { weaknesses } = value;
-    const attacks = value.abilities.filter((a) => a.type === "ACTIVE");
+    const attacks = value.abilities.filter(isMove);
     const issue = (path: (string | number)[], message: string) => ctx.addIssue({ code: "custom", path, message });
     if (weaknesses.length > 0 && !weaknesses.some((w) => w.kind === "broad")) issue(["weaknesses"], "One weakness has to be a damage type.");
     if (weaknesses.some((w, i) => weaknesses.slice(0, i).some((x) => weaknessKey([x]) === weaknessKey([w])) || (w.kind === "drawback" && weaknesses.findIndex((x) => x.kind === "drawback") !== i))) issue(["weaknesses"], "Choose two different weaknesses.");
     if (weaknesses.some((w) => w.kind === "suppress") && value.resistance?.origin !== "gear" && !attacks.some((a) => a.origin === "gear"))
       issue(["weaknesses", weaknesses.findIndex((w) => w.kind === "suppress"), "kind"], "They have nothing to shut down. Mark an ability or their resistance as gear first.");
-    if (drawbackOf(weaknesses) && attacks.length === 0) issue(["weaknesses", weaknesses.findIndex((w) => w.kind === "drawback"), "kind"], "They need an active ability for this to limit.");
+    if (drawbackOf(weaknesses) && attacks.length === 0) issue(["weaknesses", weaknesses.findIndex((w) => w.kind === "drawback"), "kind"], "They need an attack or a support move for this to limit.");
     const against = value.resistance && clash(weaknesses, value.resistance.type);
     if (against) issue(["resistance"], against);
   });

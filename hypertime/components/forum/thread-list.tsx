@@ -22,6 +22,8 @@ export async function ThreadList({ threads, showBoard }: { threads: ThreadListIt
                 {t.locked && <Lock className="size-4 text-muted-foreground" aria-label="Locked" />}
                 {t.encounters[0]?.kind === "BOSS" ? (
                   <span className="rounded-sm bg-crimson px-1.5 py-0.5 text-xs font-bold text-white">{t.encounters[0].status === "ACTIVE" ? "Boss fight" : "Heroes needed"}</span>
+                ) : t.encounters[0]?.kind === "SKIRMISH" ? (
+                  <span className="rounded-sm bg-[#ffc629] px-1.5 py-0.5 text-xs font-bold text-[#10153a]">{t.encounters[0].status === "ACTIVE" ? "Skirmish" : "Skirmish, not begun"}</span>
                 ) : (
                   t.encounters.length > 0 && <Swords className="size-4 text-crimson-ink" aria-label="Fight in progress" />
                 )}

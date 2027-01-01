@@ -10,6 +10,7 @@ import { PAY } from "../nemesis/pay";
 import { NPC } from "../npcs/limits";
 import { REFUNDS } from "../refunds";
 import { RULES } from "../rules";
+import { SKIRMISH } from "../skirmish/rules";
 import { siteUrl } from "../site-url";
 import { MOST_TEAMS } from "../teams";
 import { button, COLOR, embed, link, row, type Card } from "./cards";
@@ -105,6 +106,7 @@ Staff can make NPCs for the whole forum too. Anybody can write and fight as thos
 - **Shut down by something?** It gets past anything that comes from gear, like yellow does to a Lantern's ring, and switches the gear off for a turn.
 - **Resistance** works the other way. One is free on every sheet, and the shop sells more.
 - **Each attack can have one extra**, such as burning, stunning or piercing.
+- **Support moves** heal, shield or protect instead of hurting. They take the same places on a sheet as attacks.
 - **Telepathy and magic** are kept out by Intelligence. Everything else is kept out by Durability.
 - **Immunity** is rare, never for sale, and two moderators have to agree. \`/immunity list\` shows who has one.
 
@@ -180,12 +182,14 @@ What happens on a phone is part of the story, and the rules hold there too. Mode
 - Take your turn with \`/combat show\`. There are no dice: every button says exactly what it will do.
 - You win when the other side runs out of HP, or yields.
 
+**Team against team?** That is a skirmish, with up to ${SKIRMISH.most} on each side. Anybody on your side can take the next move, so nobody waits for one person, and support moves keep the others standing. ${page("/skirmishes", "Pick a side")} or open one yourself. \`/combat skirmishes\` shows who still needs people. Everybody who wins gets ${SKIRMISH.coins} coins for each player who took part.
+
 **Coins** come from playing: ${REWARDS.characterApproved} for an approved character, ${REWARDS.postApproved} for each post plus ${WRITING_PAY.coins} for every ${WRITING_PAY.every} characters in it, and ${REWARDS.threadMilestone} when a thread you started reaches ${MILESTONE_REPLIES} replies. Everybody who joins this server with your \`/invite link\` brings you ${REWARDS.invited} more. A reply of 1,500 characters earns ${coinsForPost(1500)}.
 
 Spend them in \`/shop\`: rank your character up, train them, or make them look good. Each rank costs more than the last. Changed your mind? Your profile on the website lists what you bought, and for ${REFUNDS.fullDays} days you get everything back.
 
 Coins stay with the writing. Delete a post, and what it earned goes back too.`,
-    links: [["/rules#fights", "How the numbers work"], ["/shop", "Open the shop"]],
+    links: [["/rules#fights", "How the numbers work"], ["/skirmishes", "Skirmishes"], ["/shop", "Open the shop"]],
   },
   bosses: {
     label: "Boss fights",

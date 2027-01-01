@@ -1,6 +1,6 @@
 import type { Loadout } from "@/components/cosmetics";
 import type { StatBlock } from "../attributes";
-import type { StatusKey } from "../powers";
+import type { Status } from "../powers";
 import { DEFAULT_DESIGN, type Design } from "./design";
 
 /** Everything a card shows, worked out on the server. Nothing in here can change a character or a fight. */
@@ -32,10 +32,12 @@ export type CardView = {
   cast: "npc" | "forum" | null;
   /** The one enemy their player leads into boss fights. */
   nemesis: boolean;
+  /** Skirmishes won and lost. */
+  record: { wins: number; losses: number };
 };
 
 /** How somebody in a fight is doing right now. */
-export type CardLive = { hp: number; maxHp: number; energy: number; maxEnergy: number; defending: boolean; statuses: { key: StatusKey; turns: number; tick?: number; stacks?: number }[] };
+export type CardLive = { hp: number; maxHp: number; energy: number; maxEnergy: number; defending: boolean; statuses: Status[] };
 
 export const calledBy = (c: { name: string; alias: string | null }) => c.alias || c.name;
 /** The name on the plate, and the smaller one under it. */
@@ -48,5 +50,5 @@ export function namesOn(view: Pick<CardView, "name" | "alias">, shows: Design["n
 /** Shows off decorations to somebody who has no character yet. */
 export const STAND_IN: CardView = {
   id: "stand-in", name: "Your character", alias: null, player: "you", handle: "you", team: null, rank: { name: "Rookie", order: 0 }, total: 99, immune: null,
-  stats: { strength: 17, speed: 17, durability: 17, energy: 16, combat: 16, intelligence: 16 }, portraitUrl: "/art/portraits/hawkgirl.webp", loadout: {}, pictures: [], design: DEFAULT_DESIGN, look: null, booster: 0, cast: null, nemesis: false,
+  stats: { strength: 17, speed: 17, durability: 17, energy: 16, combat: 16, intelligence: 16 }, portraitUrl: "/art/portraits/hawkgirl.webp", loadout: {}, pictures: [], design: DEFAULT_DESIGN, look: null, booster: 0, cast: null, nemesis: false, record: { wins: 0, losses: 0 },
 };

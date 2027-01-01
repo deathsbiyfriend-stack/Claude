@@ -1,0 +1,66 @@
+/*
+ * Skirmishes. Two sides on one cover, torn apart along a bolt of lightning: blue on the left, red on the right, the same in
+ * both editions. It carries the `dark` class, so everything on it takes the night colours.
+ */
+.sk-cover {
+  --sk-a: #1f58e0;
+  --sk-b: #d11f3c;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background: #ffc629;
+  color: #fff;
+  --muted-foreground: #cfd3ee;
+  --border: rgb(220 226 255 / 0.22);
+  --input: rgb(220 226 255 / 0.4);
+  --accent: rgb(220 226 255 / 0.14);
+}
+.sk-cover::before, .sk-cover::after { content: ""; position: absolute; inset: 0; z-index: -1; transition: filter 0.6s ease; }
+/* Printer's dots, thickest at the outer edges. */
+.sk-cover::before {
+  background: radial-gradient(circle, rgb(255 255 255 / 0.13) 1.6px, transparent 2px) 0 0 / 11px 11px, linear-gradient(100deg, #2a66f2 0%, #143a9c 38%, #0b1c52 100%);
+  clip-path: polygon(0 0, calc(50% + 2.1rem) 0, calc(50% - 0.9rem) 47%, calc(50% + 0.9rem) 53%, calc(50% - 2.1rem) 100%, 0 100%);
+}
+.sk-cover::after {
+  background: radial-gradient(circle, rgb(255 255 255 / 0.12) 1.6px, transparent 2px) 0 0 / 11px 11px, linear-gradient(-100deg, #dd2743 0%, #84122a 40%, #430815 100%);
+  clip-path: polygon(100% 0, calc(50% + 2.1rem + 5px) 0, calc(50% - 0.9rem + 5px) 47%, calc(50% + 0.9rem + 5px) 53%, calc(50% - 2.1rem + 5px) 100%, 100% 100%);
+}
+/* Whoever lost goes grey. */
+.sk-cover[data-won="A"]::after, .sk-cover[data-won="B"]::before { filter: grayscale(0.9) brightness(0.6); }
+.sk-cover[data-won="A"] > .sk-sides > [data-side="B"], .sk-cover[data-won="B"] > .sk-sides > [data-side="A"] { opacity: 0.72; }
+
+.sk-sides { display: grid; grid-template-columns: minmax(0, 1fr) 3.25rem minmax(0, 1fr); align-items: center; column-gap: 0.25rem; }
+.sk-sides > [data-side] { container-type: inline-size; }
+.sk-name { font-size: min(var(--most), calc(100cqw / (var(--longest) * 0.5))); overflow-wrap: anywhere; }
+.sk-sides > [data-side="B"] { text-align: right; }
+.sk-sides > [data-side="B"] :is(ul, .sk-row) { justify-content: flex-end; }
+
+/* The burst in the middle of it. */
+.sk-vs {
+  display: grid;
+  width: 4.1rem;
+  height: 4.1rem;
+  margin-inline: -0.42rem;
+  place-items: center;
+  background: #ffc629;
+  color: #10153a;
+  clip-path: polygon(50% 0, 59% 20%, 79% 7%, 76% 30%, 99% 32%, 83% 49%, 100% 66%, 77% 68%, 79% 92%, 60% 79%, 49% 100%, 40% 79%, 20% 92%, 23% 69%, 0 67%, 17% 50%, 1% 33%, 24% 31%, 21% 8%, 41% 20%);
+}
+
+/* What a whole side has left. The left one empties to the left, the right one to the right, as in an arcade. */
+.sk-bar { position: relative; height: 0.95rem; overflow: hidden; background: rgb(0 0 0 / 0.42); clip-path: polygon(0 0, 100% 0, calc(100% - 0.55rem) 100%, 0 100%); }
+.sk-bar > i { position: absolute; inset: 0; transform: scaleX(var(--at)); transform-origin: left; }
+.sk-bar > [data-ghost] { background: #fff; transition: transform 0.9s ease 0.45s; }
+.sk-bar > [data-now] { background: linear-gradient(180deg, #ffe48a, #ffb300); transition: transform 0.35s ease; }
+.sk-bar[data-low] > [data-now] { background: linear-gradient(180deg, #ff9a7a, #f0431f); }
+[data-side="B"] > .sk-bar { clip-path: polygon(0 0, 100% 0, 100% 100%, 0.55rem 100%); }
+[data-side="B"] > .sk-bar > i { transform-origin: right; }
+
+/* The colour of a side, on the paper below the cover. */
+[data-team="A"] { --team: #2f6bff; }
+[data-team="B"] { --team: #d9284a; }
+
+/* On the page of somebody who is in one right now. */
+.sk-now { display: inline-flex; align-items: center; gap: 0.45rem; padding: 0.2rem 0.85rem 0.2rem 0.7rem; background: linear-gradient(100deg, #1f58e0 0 1.9rem, #ffc629 1.9rem 2.1rem, #b81835 2.1rem); color: #fff; font-weight: 800; clip-path: polygon(0.3rem 0, 100% 0, calc(100% - 0.3rem) 100%, 0 100%); }
+.sk-now > svg { width: 1.05rem; height: 1.05rem; margin-right: 0.55rem; }
+.sk-now:hover { text-decoration: underline; }

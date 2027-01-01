@@ -3,7 +3,8 @@ import { readDesign, withoutBorrowed } from "../cards/design";
 import { pictureFiles } from "../cards/pictures";
 import { db } from "../db";
 import { getRanks } from "../economy";
-import { leaveBossFights } from "../nemesis/fights";
+import { busyWith } from "../fighters";
+import { leaveFights } from "../leave-fights";
 import { notify, queueChanged } from "../notify";
 import { lockPlayer } from "../boosters/purse";
 import type { Viewer } from "../roles";
@@ -15,7 +16,6 @@ import type { Prisma } from "../../generated/prisma/client";
 
 /** What only admins do: hand an NPC to somebody else, find the ones without a player, and erase one for good. */
 
-const OPEN = { encounter: { status: { in: ["ACTIVE" as const, "CHALLENGED" as const] } } };
 const DAY = 86_400_000;
 /** A card with nothing on it that somebody has to own. */
 const FREE = readDesign({});
@@ -30,7 +30,7 @@ export async function moveNpc(viewer: Viewer, id: string, to: string | null) {
   const done = await db.$transaction(async (tx) => {
     const npc = await tx.character.findUnique({
       where: { id },
-      include: { user: { select: { id: true, username: true, bans: { where: { liftedAt: null, until: null }, take: 1, select: { id: true } } } }, stats: true, looks: true, combatants: { where: OPEN, take: 1, select: { id: true } } },
+      include: { user: { select: { id: true, username: true, bans: { where: { liftedAt: null, until: null }, take: 1, select: { id: true } } } }, stats: true, looks: true, combatants: { where: busyWith(id), take: 1, select: { id: true } } },
     });
     if (!npc?.isNpc || !npc.stats) throw new ApiError(404, "That NPC does not exist.");
     if (npc.droppedAt) throw new ApiError(409, `${npc.name} has been deleted. Bring them back first.`);
@@ -62,7 +62,7 @@ export async function moveNpc(viewer: Viewer, id: string, to: string | null) {
   });
   const { npc, next } = done;
   // Whatever they were for one player, they are not for the next. The threat file goes with them.
-  await leaveBossFights([id]);
+  await leaveFights([id]);
   await db.threatFile.updateMany({ where: { characterId: id }, data: { ownerId: next.id } });
   const href = `/characters/${id}`;
   if (!npc.isSystemNpc && npc.userId !== viewer.id) await notify(npc.userId, { type: "MODERATION", title: `${npc.name} is now ${forForum ? "one of the forum’s NPCs" : `one of ${next.username}’s NPCs`}`, body: "An admin moved them. Everything they did in your threads stays as it was.", href });

@@ -4,7 +4,7 @@ import { ApiError } from "./api";
 import { returnToken } from "./characters";
 import { endFight } from "./combat";
 import { busyWith } from "./fighters";
-import { leaveBossFights } from "./nemesis/fights";
+import { leaveFights } from "./leave-fights";
 import { lockPlayer } from "./boosters/purse";
 import { db, type Tx } from "./db";
 import { coinsChanged } from "./economy";
@@ -70,7 +70,7 @@ export async function dropCharacter(viewer: Viewer, id: string) {
     return returnWelcome(tx, character);
   });
   if (lost > 0) coinsChanged(viewer.id);
-  if (!unused) await leaveBossFights([id]);
+  if (!unused) await leaveFights([id]);
   await settlePhone(id);
   await Promise.all(files.map(removeImage));
   queueChanged();
@@ -97,7 +97,7 @@ export async function rejectCharacter(viewer: Viewer, id: string, reason: string
   });
   await settlePhone(id);
   for (const fight of character.combatants) await endFight(viewer, fight.encounterId).catch((error) => void (error instanceof ApiError || console.error(error)));
-  await leaveBossFights([id]);
+  await leaveFights([id]);
   await audit(viewer.id, { targetType: "CHARACTER", targetId: id, action: "REJECT", comment: reason });
   if (character.userId !== viewer.id) await notify(character.userId, { type: "MODERATION", title: `${character.name} was rejected`, body: reason, href: `/characters/${id}` });
   queueChanged();

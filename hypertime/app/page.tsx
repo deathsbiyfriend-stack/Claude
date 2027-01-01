@@ -9,6 +9,7 @@ import Link from "@/components/link";
 import { OnlineCount } from "@/components/online-count";
 import { RankBadge } from "@/components/rank-badge";
 import { StatusTag } from "@/components/page-header";
+import { SkirmishRows } from "@/components/skirmish/rows";
 import { Story } from "@/components/story";
 import { PhoneLink } from "@/components/shell/phone-button";
 import { Star } from "@/components/timeline/star";
@@ -21,13 +22,14 @@ import { boardOverview, deskFor, latestNews, latestPosts } from "@/lib/home";
 import { latestPosts as latestOnPulse } from "@/lib/phone/pulse";
 import type { Viewer } from "@/lib/roles";
 import { fightsNow } from "@/lib/nemesis/read";
+import { skirmishesNow } from "@/lib/skirmish/read";
 import { latestEvents } from "@/lib/timeline/read";
 import { years } from "@/lib/timeline/stream";
 import { getViewer } from "@/lib/viewer";
 
 export default async function HomePage() {
   const viewer = await getViewer();
-  const [boards, announcements, dropped, posts, history, top, pulse, bosses, comics] = await Promise.all([
+  const [boards, announcements, dropped, posts, history, top, pulse, bosses, skirmishes, comics] = await Promise.all([
     boardOverview(viewer),
     latestNews(),
     freeToClaim(),
@@ -36,6 +38,7 @@ export default async function HomePage() {
     listRoster({ ranked: true, take: 5 }),
     viewer ? latestOnPulse(3) : [],
     fightsNow(viewer, 3),
+    skirmishesNow(viewer, 3),
     comicsForHome(viewer),
   ]);
 
@@ -68,6 +71,16 @@ export default async function HomePage() {
                   </li>
                 ))}
               </ul>
+            </section>
+          )}
+          {skirmishes.length > 0 && (
+            <section data-testid="home-skirmishes">
+              <h2 className="mb-3 text-2xl">
+                <Link href="/skirmishes" className="hover:underline">
+                  Skirmishes
+                </Link>
+              </h2>
+              <SkirmishRows fights={skirmishes} />
             </section>
           )}
           <HomeCorner comics={comics} />

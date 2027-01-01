@@ -143,6 +143,25 @@ Players can make supporting cast for their stories. An NPC is a row in `characte
 - **The forum's NPCs** (`isSystemNpc`) are made by staff, have no limits, and can be written and fought as by everybody. `playedById` on a fighter says who makes their moves. Somebody who brings an NPC of their own, or one of the forum's, plays both sides.
 - **Nobody's NPCs.** If a player is banned for good, theirs disappear from public lists (`ADRIFT` in `filters.ts`) until an admin hands them to somebody at `/admin?tab=npcs`.
 
+## Support moves
+
+Besides attacks, a sheet can hold moves that heal, shield or protect (`type: "SUPPORT"`). They share the places for attacks. `lib/support.ts` lists the nine kinds, who each can reach and the one extra it can have, and `lib/mending.ts` works out what one does:
+
+- **Nobody writes a number.** What a move gives comes from an attribute, its cost and its cooldown, like an attack, and then from a share that belongs to its kind. The more people it reaches, the smaller the share. The sheet shows the result while somebody builds it.
+- **One order for all healing**, health packs and draining attacks included: cursed stops it, necrotic halves it, blessed adds a quarter, and nobody goes above their full HP. A shield takes damage before HP does.
+- **Duels, skirmishes and boss fights use the same functions.** In a duel every support move is for its owner. In a boss fight what a hero healed counts for their share of the coins. A Nemesis only attacks.
+- **A move that would do nothing is refused**, before it costs anything.
+
+## Skirmishes
+
+Team against team, with one to four on each side. `/skirmishes` shows who needs people, what is going on and how it went. The rules are in `lib/skirmish`, and every number is in `rules.ts`:
+
+- **The fight is an `Encounter` with `kind: "SKIRMISH"`**, in a new thread or in one that is there already, and a row in `skirmishes` holds the rest. `skirmish_seats` is who was asked, who is in and what they earned. `engine.ts` is the whole game as plain functions, and hits come from the same place as in a duel.
+- **Turns.** The sides take turns, one move at a time, and anybody on a side who has not moved this round may take it. The side with the fastest person opens every round. When the clock runs out, everybody that side still had guards, and somebody who misses three in a row is down.
+- **People.** Everybody brings one character they play and NPCs of their own, all on one side. The forum's NPCs stay out. Whoever opened it begins it, or it begins by itself once everybody is ready.
+- **Endings.** Nobody left standing, out of rounds (the side with more of its HP wins), both sides silent, or called off by staff.
+- **Pay** (`rewards.ts`) is once per winning player, for each player who took part. NPCs do not count, a short fight pays less, and beating only people you were paid for in the last seven days pays nothing. Wins and losses are counted apart from duels.
+
 ## Boss fights
 
 Every player can have one Nemesis: an enemy they play themselves, against two to five heroes of other players. `/nemesis` shows who needs heroes, who is out there and how it went. The rules are in `lib/nemesis`, and every number is in `file.ts` and `pay.ts`:
@@ -197,6 +216,7 @@ Skeets runs inside the website, so there is nothing extra to host. He stays off 
 - **Setting a server up.** `/setup everything` posts the welcome, the rules, a guide with a button for each topic, and the role menus, each in its own channel. Using it again updates those messages where they are. `/setup rules` and `/welcome edit` change the words, and `/setup channels` says where he posts. Anyone can read `/rules` and `/guide` in private. The words he comes with are in `lib/skeets/guide.ts`.
 - **The immunity registry.** `/immunity list` shows it, and requests join the review queue. In a channel called `immunity-registry`, if there is one, he keeps a message for each.
 - **Boss fights.** He calls for heroes in the fight channel, once, and turns that into a scoreboard when it starts. `/nemesis fights`, `look` and `mine` read them, and threat files join the review queue.
+- **Skirmishes.** An open one gets a call in the fight channel, which closes when it begins. Then there is a scoreboard, and a line when it is over. `/combat skirmishes` lists them.
 - **The Time Stream.** `/timeline now`, `add` and `era`. Events join the review queue, and new Fixed Points go to the news channel.
 - **Pulse.** `/pulse profile` and `/pulse recent` read it. New messages on a phone reach people through `/alerts`, once until they have looked.
 - **The wanted list.** `/wanted add` puts a character on it. In a channel called `wanted`, if there is one, he keeps a message for each.

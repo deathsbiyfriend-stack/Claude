@@ -1,40 +1,22 @@
 import { defendRestores } from "@/lib/combat-engine";
 import { ATTRIBUTES } from "@/lib/attributes";
 import { nothingHeals } from "@/lib/nemesis/arena";
-import { hitOn, legendaryOf, poolOf, standing, stepsFor, telegraphOf, whyNotHere, type Battle, type Hero } from "@/lib/nemesis/engine";
+import { hitOn, legendaryOf, poolOf, standing, stepsFor, takes, telegraphOf, whyNotHere, type Battle, type Hero } from "@/lib/nemesis/engine";
 import { BOSS, pointsFor } from "@/lib/nemesis/file";
 import type { ActInput } from "@/lib/nemesis/schemas";
 import { nameKey } from "@/lib/names";
 import { DAMAGE, extraOf } from "@/lib/powers";
-import { abilityPower, energyCost, type AbilitySpec, type AttackLog } from "@/lib/stats";
+import { abilityPower, energyCost, isSupport, type AbilitySpec, type AttackLog } from "@/lib/stats";
+import { said, supportMove, type Group, type Move, type Pack, type Target } from "../combat/move-picker";
 
 /** Every move somebody can make in a boss fight, with the exact number it will do. The same rules run on the server. */
 export type HeroInput = Extract<ActInput, { as: "hero" }>["action"];
 export type BossInput = Extract<ActInput, { as: "nemesis" }>["action"];
 export type AnswerInput = Extract<ActInput, { as: "legendary" }>["action"];
-export type Target = { id: string; result: string; disabled: string | null };
-export type Move<A> = {
-  key: string;
-  label: string;
-  detail: string;
-  /** What it does, or null when that depends on who it is for. */
-  result: string | null;
-  disabled: string | null;
-  /** Who it can be for. */
-  on?: Target[];
-  /** It needs words: the answer to the riddle. */
-  words?: boolean;
-  act: (on: string, words: string) => A;
-};
-export type Group<A> = { title: string; moves: Move<A>[] };
-const gives = (f: Parameters<typeof defendRestores>[0]) => (defendRestores(f) > 0 ? `+${defendRestores(f)} energy` : null);
-
-const said = (...parts: (string | null | undefined | false)[]) => parts.filter(Boolean).join(", ");
+const rest = (f: Parameters<typeof defendRestores>[0]) => (defendRestores(f) > 0 ? `+${defendRestores(f)} energy` : null);
 const twists = (log: AttackLog) => log.changes!.map((c) => c.label).join(", ");
 const about = (a: AbilitySpec, price: string, log?: AttackLog) => said(a.damageType && DAMAGE[a.damageType].label, price, `power ${abilityPower(a)}`, extraOf(a.extra)?.label, log && twists(log));
 const many = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
-
-export type Pack = { id: string; name: string; heal: number; quantity: number };
 
 export function heroMoves(b: Battle, hero: Hero, packs: Pack[]): Group<HeroInput>[] {
   const strike = hitOn(b, hero, b.boss, null);
@@ -62,6 +44,7 @@ export function heroMoves(b: Battle, hero: Hero, packs: Pack[]): Group<HeroInput
           }),
       ],
     },
+    { title: "Help your side", moves: hero.abilities.filter(isSupport).map((a) => supportMove<HeroInput>(hero, a, b.heroes, whyNotHere(b, hero, a), (on) => ({ type: "ability", abilityId: a.id, on }))) },
     {
       title: "Stop them another way",
       moves: [
@@ -79,7 +62,7 @@ export function heroMoves(b: Battle, hero: Hero, packs: Pack[]): Group<HeroInput
           result: null,
           disabled: up.length === 0 ? "Nobody else is standing" : null,
           on: up.map((h) => ({ id: h.characterId, result: `${h.hp} HP`, disabled: h.covering === hero.characterId ? "Covering you" : b.heroes.some((x) => x !== hero && x.covering === h.characterId) ? "Covered already" : null })),
-          act: (on) => ({ type: "cover", on }),
+          act: ([on]) => ({ type: "cover", on }),
         })),
         ...some(down.length > 0, () => ({
           key: "help",
@@ -88,17 +71,17 @@ export function heroMoves(b: Battle, hero: Hero, packs: Pack[]): Group<HeroInput
           result: null,
           disabled: down.every((h) => h.helped) ? "Everybody who is down was helped up once" : null,
           on: down.map((h) => ({ id: h.characterId, result: `${Math.ceil(h.maxHp * BOSS.helpUp)} HP`, disabled: h.helped ? "Helped up once" : null })),
-          act: (on) => ({ type: "help", on }),
+          act: ([on]) => ({ type: "help", on }),
         })),
       ],
     },
     {
       title: "Hold on",
       moves: [
-        { key: "defend", label: "Defend", detail: "Doubles your guard until your next turn", result: gives(hero), disabled: null, act: () => ({ type: "defend" }) },
+        { key: "defend", label: "Defend", detail: "Doubles your guard until your next turn", result: rest(hero), disabled: null, act: () => ({ type: "defend" }) },
         ...packs.map((p): Move<HeroInput> => {
           const on = [hero, ...up];
-          return { key: p.id, label: p.name, detail: `${p.quantity} left`, result: null, disabled: heals ?? (on.every((h) => h.hp >= h.maxHp) ? "Everybody is at full HP" : null), on: on.map((h) => ({ id: h.characterId, result: `+${Math.min(p.heal, h.maxHp - h.hp)} HP`, disabled: h.hp >= h.maxHp ? "At full HP" : null })), act: (on) => ({ type: "item", itemId: p.id, on }) };
+          return { key: p.id, label: p.name, detail: `${p.quantity} left`, result: null, disabled: heals ?? (on.every((h) => h.hp >= h.maxHp) ? "Everybody is at full HP" : null), on: on.map((h) => ({ id: h.characterId, result: `+${Math.min(p.heal, h.maxHp - h.hp)} HP`, disabled: h.hp >= h.maxHp ? "At full HP" : null })), act: ([on]) => ({ type: "item", itemId: p.id, on }) };
         }),
       ],
     },
@@ -109,9 +92,9 @@ export function heroMoves(b: Battle, hero: Hero, packs: Pack[]): Group<HeroInput
 /** Everybody it can hit, with what each of them would take. Whoever is covered passes it on. */
 function targets(b: Battle, ability: AbilitySpec | null): Target[] {
   return standing(b).map((h) => {
-    const cover = standing(b).find((x) => x.covering === h.characterId);
-    const { damage } = hitOn(b, b.boss, cover ?? h, ability);
-    return { id: h.characterId, result: cover ? `${damage} to ${cover.name}` : `${damage}`, disabled: null };
+    const { to, less } = takes(b, h.characterId, ability);
+    const damage = Math.max(1, hitOn(b, b.boss, to, ability).damage - less);
+    return { id: h.characterId, result: to === h ? `${damage} damage` : `${damage} damage to ${to.name}`, disabled: null, friend: false };
   });
 }
 
@@ -135,11 +118,11 @@ export function bossMoves(b: Battle): Group<BossInput>[] {
     {
       title: s.telegraph ? `Do something else, and let ${s.telegraph.ability} go to waste` : "Attack",
       moves: [
-        { key: "strike", label: "Strike", detail: "Free", result: null, disabled: null, on: targets(b, null), act: (on: string) => ({ type: "strike" as const, on }) },
-        ...poolOf(b).map((a) => ({ key: a.id, label: a.name, detail: about(a, `${energyCost(a, boss.weaknesses)} energy`), result: null, disabled: whyNotHere(b, boss, a), on: targets(b, a), act: (on: string) => ({ type: "ability" as const, abilityId: a.id, on }) })),
+        { key: "strike", label: "Strike", detail: "Free", result: null, disabled: null, on: targets(b, null), act: ([on]: string[]) => ({ type: "strike" as const, on }) },
+        ...poolOf(b).map((a) => ({ key: a.id, label: a.name, detail: about(a, `${energyCost(a, boss.weaknesses)} energy`), result: null, disabled: whyNotHere(b, boss, a), on: targets(b, a), act: ([on]: string[]) => ({ type: "ability" as const, abilityId: a.id, on }) })),
       ],
     },
-    { title: "Hold on", moves: [{ key: "defend", label: "Defend", detail: "Doubles your guard until your next turn", result: gives(boss), disabled: null, act: () => ({ type: "defend" as const }) }] },
+    { title: "Hold on", moves: [{ key: "defend", label: "Defend", detail: "Doubles your guard until your next turn", result: rest(boss), disabled: null, act: () => ({ type: "defend" as const }) }] },
   ];
 }
 
@@ -149,7 +132,7 @@ export function answerMoves(b: Battle): Move<AnswerInput>[] {
   const one = (a: AbilitySpec | null): Move<AnswerInput> => {
     const points = pointsFor(a);
     const no = s.used.includes(a ? nameKey(a.name) : "strike") ? "Used this round" : points > s.points ? "Not enough points" : a && whyNotHere(b, boss, a, true);
-    return { key: a?.id ?? "strike", label: a?.name ?? "Strike", detail: said(a?.damageType && DAMAGE[a.damageType].label, many(points, "point"), extraOf(a?.extra ?? null)?.label), result: null, disabled: no, on: targets(b, a), act: (on) => (a ? { type: "ability", abilityId: a.id, on } : { type: "strike", on }) };
+    return { key: a?.id ?? "strike", label: a?.name ?? "Strike", detail: said(a?.damageType && DAMAGE[a.damageType].label, many(points, "point"), extraOf(a?.extra ?? null)?.label), result: null, disabled: no, on: targets(b, a), act: ([on]) => (a ? { type: "ability", abilityId: a.id, on } : { type: "strike", on }) };
   };
   return [...legendaryOf(b).map(one), one(null)];
 }

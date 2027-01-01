@@ -17,9 +17,12 @@ import { DRAFT_DAYS } from "@/lib/draft-sync";
 import { FONTS, PAID_FONTS } from "@/lib/fonts";
 import { BOSS, TIERS } from "@/lib/nemesis/file";
 import { PAY } from "@/lib/nemesis/pay";
+import { listOf } from "@/lib/nemesis/words";
 import { NPC } from "@/lib/npcs/limits";
 import { GROUP, LIMITS } from "@/lib/phone/words";
 import { RULES } from "@/lib/rules";
+import { SKIRMISH, winPay } from "@/lib/skirmish/rules";
+import { REACH, REACH_KEYS, SUPPORT, SUPPORT_KINDS, TWIST_KEYS, TWISTS } from "@/lib/support";
 import { unlocksAt } from "@/lib/unlocks";
 import { attributeCeiling } from "@/lib/stats";
 import { MOST_TEAMS } from "@/lib/teams";
@@ -41,7 +44,9 @@ const CONTENTS = [
   ["ranks", "Ranks"],
   ["abilities", "Abilities"],
   ["powers", "Damage types and weaknesses"],
+  ["support", "Support moves"],
   ["fights", "Fights"],
+  ["skirmishes", "Skirmishes"],
   ["boss-fights", "Boss fights"],
   ["posting", "Posting"],
   ["timeline", "The Time Stream"],
@@ -214,13 +219,16 @@ export default async function RulesPage() {
 
           <Section id="abilities" title="Abilities">
             <p>
-              Up to {RULES.maxActive} active, {RULES.maxPassive} passive and {RULES.maxTravel} travel. Climbing the <a href="#ranks" className="inline-link">ranks</a> makes room for one more active, and later one more passive.
+              Up to {RULES.maxActive} attacks or support moves, {RULES.maxPassive} passive and {RULES.maxTravel} travel. Climbing the <a href="#ranks" className="inline-link">ranks</a> makes room for one more attack or support move, and later one more passive.
             </p>
             <p>
-              An <strong>active</strong> ability hits with one attribute plus its power. Power is its energy cost plus {RULES.powerPerCooldown} for each turn of cooldown, so the big ones have to be paid for.
+              An <strong>attack</strong> hits with one attribute plus its power. Power is its energy cost plus {RULES.powerPerCooldown} for each turn of cooldown, so the big ones have to be paid for.
             </p>
             <p>
               Each one also has a kind of damage, and can have <a href="#powers" className="inline-link">one extra</a>, such as setting somebody on fire.
+            </p>
+            <p>
+              A <strong>support move</strong> <a href="#support" className="inline-link">heals, shields or steps in</a> instead of hitting. It takes one of the same places, so a healer hits with fewer things than a fighter.
             </p>
             <p>
               A <strong>passive</strong> ability adds {RULES.passiveBonus} to one attribute for the whole fight. A <strong>travel</strong> ability is for your writing and changes no numbers.
@@ -264,7 +272,7 @@ export default async function RulesPage() {
               Powers and resistances are either innate or from gear. Being shut down by something, as a Green Lantern is by yellow, turns off the ones from gear and leaves the rest alone.
             </p>
             <h3 className="pt-2 text-2xl">One extra for each attack</h3>
-            <p>An active ability can do one more thing besides damage. Most cost some energy on top, which adds nothing to the hit itself.</p>
+            <p>An attack can do one more thing besides damage. Most cost some energy on top, which adds nothing to the hit itself.</p>
             <dl className="grid grid-cols-1 gap-x-8 gap-y-2 rounded-md bg-card p-5 text-base sm:grid-cols-2">
               {EXTRA_KEYS.map((k) => {
                 const e = extraOf(k)!;
@@ -272,7 +280,7 @@ export default async function RulesPage() {
                   <div key={k}>
                     <dt className="font-bold">{e.label}</dt>
                     <dd className="text-muted-foreground">
-                      {e.does} {e.only && `${DAMAGE[e.only].label} attacks only. `}
+                      {e.does} {e.only && `${listOf(e.only.map((t, i) => (i === 0 ? DAMAGE[t].label : DAMAGE[t].label.toLowerCase())))} attacks only. `}
                       {e.price(0) > 0 ? `${e.price(0)} more energy` : e.price(100) > 0 ? `${e.price(100)}% more energy` : "No extra energy"}
                       {e.minCooldown && `, and a cooldown of at least ${e.minCooldown}`}.
                     </dd>
@@ -291,6 +299,42 @@ export default async function RulesPage() {
             </p>
           </Section>
 
+          <Section id="support" title="Support moves">
+            <p>
+              A support move is an ability that keeps people standing. How strong it is comes from the sheet, as with an attack: one attribute plus its power, and then the share that goes with what it does. Nobody writes a number of their own, and the sheet shows you the result while you build it.
+            </p>
+            <dl className="grid grid-cols-1 gap-x-8 gap-y-3 rounded-md bg-card p-5 text-base sm:grid-cols-2">
+              {SUPPORT_KINDS.map((k) => (
+                <div key={k}>
+                  <dt className="font-bold">{SUPPORT[k].label}</dt>
+                  <dd className="text-muted-foreground">{SUPPORT[k].does}</dd>
+                </div>
+              ))}
+            </dl>
+            <p>
+              <strong>Who it is for.</strong> You choose that on the sheet: {new Intl.ListFormat("en-GB", { type: "disjunction" }).format(REACH_KEYS.map((k) => REACH[k].for))}. The more people it reaches, the less each of them gets. In a fight of one against one, every support move is for yourself, and the ones that need somebody else cannot be used.
+            </p>
+            <p>A support move can also have one extra, for some more energy.</p>
+            <dl className="grid grid-cols-1 gap-x-8 gap-y-3 rounded-md bg-card p-5 text-base sm:grid-cols-2">
+              {TWIST_KEYS.map((k) => (
+                <div key={k}>
+                  <dt className="font-bold">{TWISTS[k].label}</dt>
+                  <dd className="text-muted-foreground">
+                    {TWISTS[k].does} {TWISTS[k].price} more energy, for {listOf(TWISTS[k].for.map((kind) => SUPPORT[kind].label.toLowerCase()))}.
+                  </dd>
+                </div>
+              ))}
+            </dl>
+            <ul className="list-disc space-y-1.5 pl-6">
+              <li>A shield takes damage before HP does. A new one only replaces an old one when it is stronger, so shields do not pile up.</li>
+              <li>
+                <strong>Blessed</strong> makes all healing a quarter stronger. <strong>Necrotic</strong> cuts it in half, and <strong>Cursed</strong> stops it. The last two are extras on attacks, and a cleanse takes them away.
+              </li>
+              <li>Nobody gets more HP than they started with, and a health pack follows the same rules as any other healing.</li>
+              <li>A move that would do nothing cannot be used, so you never lose your energy to one.</li>
+            </ul>
+          </Section>
+
           <Section id="fights" title="Fights">
             <p>Challenge someone from a thread you both have a character in. Nothing happens until they accept, and either side can yield.</p>
             <p>The faster character goes first. On your turn you write what happens and pick one of these:</p>
@@ -299,7 +343,7 @@ export default async function RulesPage() {
                 <strong>Strike</strong> with Strength or Combat, whichever is higher.
               </li>
               <li>
-                <strong>Use an active ability</strong>, if you have the energy and it is off cooldown.
+                <strong>Use an attack or a support move</strong> from your sheet, if you have the energy and it is off cooldown.
               </li>
               <li>
                 <strong>Defend</strong>, which multiplies your guard by {RULES.defendMultiplier} until your next turn and restores {RULES.defendRestore * 100}% of your energy.
@@ -333,6 +377,39 @@ export default async function RulesPage() {
             <p>There are no dice. Every turn’s working is printed in the thread for both sides to check. A fight that is still going after {RULES.maxRounds} rounds goes to whoever has more of their HP left.</p>
           </Section>
 
+          <Section id="skirmishes" title="Skirmishes">
+            <p>
+              A{" "}
+              <Link className="inline-link" href="/skirmishes">
+                skirmish
+              </Link>{" "}
+              is team against team, with up to {SKIRMISH.most} on each side. It happens in a thread, new or one you are already writing in, and every move can carry a piece of the story. The numbers are the same as in any other fight.
+            </p>
+            <p>
+              <strong>Getting people together.</strong> Whoever opens it names the sides, and decides whether anybody can join or only the people they ask. You bring one character you play, and NPCs of yours to fill places. Everybody you bring stands on the same side. It begins when the one who opened it says so, or by itself once everybody has said they are ready.
+            </p>
+            <div className="rounded-md bg-card p-5 text-base">
+              <p className="text-xl font-bold">How a round goes</p>
+              <ol className="mt-3 list-decimal space-y-2 pl-5">
+                <li>The side with the fastest person on it opens every round.</li>
+                <li>
+                  <strong>The sides take turns, one move at a time.</strong> Anybody on your side who has not moved this round can take it, so whoever is online goes first and nobody waits for one person.
+                </li>
+                <li>The round is over when everybody has moved. What burns, bleeds or heals counts at the start of each person’s own move.</li>
+              </ol>
+              <p className="mt-3 text-muted-foreground">If there is a clock, each move has a set time. When it runs out, everybody on that side who still had to move guards. Somebody who misses {SKIRMISH.misses} in a row is down.</p>
+            </div>
+            <p>
+              Besides everything from an ordinary fight, anybody can <strong>cover</strong> somebody on their side and take the next hit for them, and hand a health pack to somebody else. With friendly fire on, you can hit your own side too. Whoever is down can be brought back by a revive, once. Whoever gives up is out.
+            </p>
+            <p>
+              <strong>Winning.</strong> A side wins when nobody on the other one is left standing. When the rounds run out first, it goes to whoever has more of their HP left. If both sides go quiet, nobody wins.
+            </p>
+            <p>
+              <strong>What it pays.</strong> Everybody on the winning side gets {SKIRMISH.coins} coins for every player who took part, so {winPay(4, 10)} coins after two against two, and {winPay(8, 10)} after four against four. NPCs fight, but they do not add to it. A fight that is over before round {SKIRMISH.fullFrom} pays less, and beating the same people pays once in {SKIRMISH.days} days. Losing costs nothing. Wins and losses in skirmishes are counted on their own, on the character and on your profile.
+            </p>
+          </Section>
+
           <Section id="boss-fights" title="Boss fights">
             <p>
               In a boss fight, two to five characters stand against one enemy, and another player plays that enemy. Everybody can have one <strong>Nemesis</strong>: a character you play, or one of your NPCs. Choose yours on the{" "}
@@ -351,7 +428,7 @@ export default async function RulesPage() {
               <p className="text-xl font-bold">How a round goes</p>
               <ol className="mt-3 list-decimal space-y-2 pl-5">
                 <li>
-                  <strong>The heroes move</strong>, in whatever order they like. Besides everything from an ordinary fight, you can cover somebody, help somebody up, work on an objective, or answer a riddle.
+                  <strong>The heroes move</strong>, in whatever order they like. Besides everything from an ordinary fight, you can cover somebody, help somebody up, work on an objective, or answer a riddle. Support moves work here too, and healing counts for more than damage does when the coins are shared.
                 </li>
                 <li>
                   <strong>The Nemesis may answer</strong> after each of you, with a legendary attack. Those cost points, and there are only a few each round.

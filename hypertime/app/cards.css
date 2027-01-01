@@ -216,6 +216,8 @@
 .hc-team > span { flex: none; width: 0.6em; height: 0.6em; border-radius: 50%; box-shadow: 0 0 0 1px var(--c-ink); }
 .hc-immune { flex-wrap: nowrap; color: var(--c-accent-ink); }
 .hc-immune > svg { flex: none; width: 1.2em; height: 1.2em; }
+.hc-record { gap: 0.4em; font-weight: 700; }
+.hc-record > svg { flex: none; width: 1.15em; height: 1.15em; color: var(--c-accent-ink); }
 .hc-status { font-size: max(0.9em, 11px); overflow-wrap: anywhere; }
 .hc-quote { padding-inline-start: 0.7em; border-inline-start: 0.16em solid var(--c-accent); font-family: var(--font-prose); font-size: max(0.92em, 12px); font-style: italic; line-height: 1.4; overflow-wrap: anywhere; }
 .hc[data-align="center"] .hc-quote { padding: 0; border: 0; }
@@ -293,6 +295,7 @@
 .hc-vital::before, .hc-vital > i { content: ""; position: absolute; inset: auto 0 0; height: 0.45em; border-radius: 1em; background: color-mix(in oklab, var(--c-ink) 20%, transparent); }
 .hc-vital > i { transform-origin: left; transition: transform 500ms cubic-bezier(0.2, 0.7, 0.2, 1); background: #2fbf71; }
 .hc-vital[data-kind="energy"] > i { background: #3b9bff; }
+.hc-vital[data-kind="shield"] > i { background: linear-gradient(90deg, #9fd0ff, #e8f4ff); box-shadow: 0 0 0.5em #74b4ff; }
 .hc[data-low] .hc-vital[data-kind="hp"] > i { background: #ff4438; }
 .hc-chips { display: flex; flex-wrap: wrap; gap: 0.3em; }
 .hc-chips > li { padding: 0.12em 0.55em; border-radius: 1em; background: #ffb020; color: #1b1200; font-size: max(0.76em, 10.5px); font-weight: 700; animation: hc-breathe 1.6s ease-in-out infinite alternate; }
@@ -300,6 +303,9 @@
 .hc-chips > :is([data-status="burning"], [data-status="bleeding"]) { background: #ff6a4d; color: #220400; }
 .hc-chips > [data-status="poisoned"] { background: #a6e34c; }
 .hc-chips > [data-status="frozen"] { background: #a9e6ff; color: #04212e; }
+.hc-chips > :is([data-status="regenerating"], [data-status="blessed"], [data-status="absorbing"]) { background: #5fe09a; color: #04250f; }
+.hc-chips > [data-status="shielded"] { background: #bcdcff; color: #0c2140; }
+.hc-chips > :is([data-status="necrotic"], [data-status="cursed"]) { background: #4a1f63; color: #f3e2ff; }
 
 /* ---- Auras. `aura` is behind the picture, `over` is inside the frame on top of it, `air` is in front of everything. */
 .hc-aura, .hc-over, .hc-air { position: absolute; pointer-events: none; --lvl: 0.75; opacity: var(--lvl); }

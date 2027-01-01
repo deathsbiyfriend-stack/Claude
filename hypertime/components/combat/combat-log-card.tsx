@@ -5,9 +5,11 @@ import { useCallback, useEffect, useRef, type ReactNode } from "react";
 import type { CombatLog, TurnEvent } from "@/lib/combat-engine";
 import { DAMAGE, STATUS } from "@/lib/powers";
 import type { AttackLog, Change } from "@/lib/stats";
+import { mendingEvent, supportHeadline } from "@/lib/support-words";
 import { cn } from "@/lib/utils";
 import { useCalm } from "../providers/motion-provider";
 import { Button } from "../ui/button";
+import { Softened, SupportWorking } from "./support-log";
 
 const seen = new Set<string>();
 
@@ -76,7 +78,11 @@ export function eventLine(e: TurnEvent): string {
     case "status":
       return e.shrugged ? `${e.who} only just lost a turn, so nothing more happens.` : `${e.who} is ${STATUS[e.status].label.toLowerCase()}. ${STATUS[e.status].does}`;
     case "tick":
-      return `${STATUS[e.status].label} takes ${e.damage} HP from ${e.who}.`;
+      if (e.shielded && e.damage === 0) return `${STATUS[e.status].label} takes ${e.shielded} off ${e.who}’s shield.`;
+      return `${STATUS[e.status].label} takes ${e.damage} HP from ${e.who}${e.shielded ? `, and ${e.shielded} off their shield` : ""}.`;
+    case "regrow":
+    case "unfocused":
+      return mendingEvent(e);
     case "drain":
       return `${e.who} burns through ${e.energy} energy.`;
     case "lost":
@@ -126,6 +132,9 @@ export function CombatLogCard({ id, log, fresh }: { id: string; log: CombatLog; 
       tl.fromTo($("[data-flash]"), { opacity: 0.85 }, { opacity: 0, duration: 0.7, ease: "power2.out" });
       tl.fromTo(el, { x: -7 }, { x: 0, duration: 0.45, ease: "elastic.out(1.4, 0.25)" }, "<");
     }
+    reveal("[data-mend]", { opacity: 0, scale: 1.7, duration: 0.35, ease: "power4.out", stagger: 0.12 });
+    if ($("[data-mend],[data-grow]").length > 0) tl.fromTo($("[data-flash]"), { opacity: 0.35, background: "var(--good)" }, { opacity: 0, duration: 0.8, ease: "power2.out" }, "<");
+    reveal("[data-grow]", { scaleX: 0, duration: 0.6, ease: "power2.inOut" }, "<");
     reveal("[data-hp-bar]", { scaleX: (target.hpBefore || 1) / Math.max(1, target.hp), duration: 0.6, ease: "power2.inOut" }, "<");
     count("[data-hp]", target.hp, "<");
     reveal("[data-event]", { opacity: 0, x: -12, stagger: 0.18, duration: 0.3 });
@@ -167,9 +176,8 @@ export function CombatLogCard({ id, log, fresh }: { id: string; log: CombatLog; 
             {attack?.type && `, ${DAMAGE[attack.type].label.toLowerCase()} damage`}
           </p>
 
-          {attack && (
-            <Working attack={attack} name={target.name} className="mt-4" />
-          )}
+          {attack && <Working attack={attack} name={target.name} className="mt-4" />}
+          {log.support && <SupportWorking s={log.support} className="mt-4" />}
           {log.events && log.events.length > 0 && (
             <ul className="mt-4 space-y-1 border-t pt-3 font-semibold">
               {log.events.map((e, i) => (
@@ -181,7 +189,7 @@ export function CombatLogCard({ id, log, fresh }: { id: string; log: CombatLog; 
           )}
         </div>
 
-        <div className="flex w-full flex-col justify-between gap-3 sm:w-52">
+        <div className={cn("flex w-full flex-col justify-between gap-3 sm:w-52", log.support && "hidden")}>
           {(log.damage > 0 || attack) && (
             <p className="flex items-start justify-between gap-3">
               <span className="block origin-left">
@@ -189,6 +197,7 @@ export function CombatLogCard({ id, log, fresh }: { id: string; log: CombatLog; 
                   {log.damage}
                 </span>
                 <span className="text-sm text-muted-foreground">damage{attack && log.damage === 1 && (attack.force ?? attack.attack) - (attack.guard - attack.opening) < 1 ? ", the least a hit can do" : ""}</span>
+                <Softened hit={log} />
               </span>
               {!calm && (
                 <Button type="button" variant="ghost" size="icon-xs" onClick={play} aria-label="Replay this turn">
@@ -233,7 +242,7 @@ function headline(log: CombatLog): string {
     case "strike":
       return `${actor.name} strikes ${target.name}`;
     case "ability":
-      return `${actor.name} uses ${move} on ${target.name}`;
+      return log.support ? supportHeadline(actor.name, move, log.support) : `${actor.name} uses ${move} on ${target.name}`;
     case "defend":
       return `${actor.name} takes a guard`;
     case "item":

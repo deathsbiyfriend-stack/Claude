@@ -1,18 +1,22 @@
 import { readDesign } from "../cards/design";
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, type MessageActionRowComponentBuilder } from "discord.js";
 import type { CharacterSheet } from "../characters";
-import { abilityEffect } from "../ability-text";
+import { abilityEffect, type AbilityKind } from "../ability-text";
 import { toAttributeKey } from "../attributes";
 import type { CombatLog, TurnEvent } from "../combat-engine";
 import { tierName } from "../boosters/perks";
 import { immunityName } from "../immunity";
-import { DAMAGE, extraOf, immunityLine, powersOf, readMake, readStatuses, resistanceLine, STATUS, weaknessLine } from "../powers";
+import { DAMAGE, extraOf, immunityLine, powersOf, readStatuses, resistanceLine, STATUS, statusName, weaknessLine } from "../powers";
 import type { Queue } from "../moderation-queue";
+import { isMove } from "../stats";
+import { readMove, twistOf, type SupportFields } from "../support";
+import { mendingEvent, supportLine } from "../support-words";
 import { rangeWords } from "../npcs/limits";
 import { siteUrl } from "../site-url";
 import { teamLine } from "../teams";
 import { FIXED_POINT_WORDS, fixedPointWarning, years, type StreamEra } from "../timeline/stream";
 import type { Wanted } from "../wanted";
+import { recordWords } from "../skirmish/words";
 import { bar, clip, count, excerpt, plain, statBars, toDiscord } from "./text";
 
 export const COLOR = { gold: 0xffc629, blue: 0x2f8bff, green: 0x26c268, red: 0xe0263f, quiet: 0x7d8bb8 } as const;
@@ -31,10 +35,10 @@ export const withPicture = (e: EmbedBuilder, url: string | null | undefined) => 
 export const calledBy = (c: { name: string; alias: string | null }) => c.alias || c.name;
 export const hex = (color: string | null | undefined, fallback: number = COLOR.gold) => (color && /^#[0-9a-f]{6}$/i.test(color) ? parseInt(color.slice(1), 16) : fallback);
 
-type Ability = { name: string; description: string; type: "ACTIVE" | "PASSIVE" | "TRAVEL"; attribute: string; cost: number; cooldown: number; damageType: string | null; extra: string | null; origin: string; sources: string[] };
+type Ability = { name: string; description: string; type: AbilityKind; attribute: string; cost: number; cooldown: number; damageType: string | null; extra: string | null; origin: string; sources: string[] } & SupportFields;
 const abilityLine = (a: Ability) => {
-  const make = readMake(a);
-  const more = a.type === "ACTIVE" ? [extraOf(make.extra)?.label, make.sources.length > 0 && `made of ${make.sources.map(plain).join(" and ")}`, make.origin === "gear" && "from gear"].filter(Boolean) : [];
+  const make = readMove(a);
+  const more = isMove(a) ? [(extraOf(make.extra) ?? twistOf(make.twist))?.label, make.sources.length > 0 && `made of ${make.sources.map(plain).join(" and ")}`, make.origin === "gear" && "from gear"].filter(Boolean) : [];
   return `**${plain(a.name)}**. ${abilityEffect({ ...a, ...make, attribute: toAttributeKey(a.attribute) })}${more.length ? `. ${more.join(", ")}` : ""}`;
 };
 /** A field may hold 1,024 characters. The numbers go in first, and the descriptions share what is left, if it is worth having. */
@@ -60,7 +64,7 @@ export function sheetCard(c: CharacterSheet) {
     .addFields(
       { name: "Rank", value: `${c.rank.rankName}\n${count(c.stats.total, "point")}${c.place ? `, #${c.place}` : c.approved && c.unranked && !c.isNpc ? "\nBeyond the ranking" : ""}`, inline: true },
       { name: "In a fight", value: `${c.hp} HP\n${c.energyPool} energy`, inline: true },
-      { name: "Record", value: `${count(c.record.wins, "win")}\n${count(c.record.losses, "loss", "losses")}`, inline: true },
+      { name: "Record", value: `${count(c.record.wins, "win")}\n${count(c.record.losses, "loss", "losses")}${c.skirmishWins + c.skirmishLosses > 0 ? `\nSkirmishes: ${recordWords(c.skirmishWins, c.skirmishLosses)}` : ""}`, inline: true },
     );
   if (c.abilities.length) e.addFields({ name: "Abilities", value: clip(abilityList(c.abilities), 1024) });
   const powers = powerLines(c.powers);
@@ -185,16 +189,17 @@ export function wantedCard(w: Wanted): Card {
 export type Corner = { characterId: string; name: string; hp: number; maxHp: number; energy: number; maxEnergy: number; defending?: boolean; statuses?: unknown };
 export const cornerField = (f: Corner, mark = "") => ({
   name: `${mark}${clip(f.name, 80)}`,
-  value: `${bar(f.hp, f.maxHp)} ${f.hp}/${f.maxHp} HP\n${bar(f.energy, f.maxEnergy)} ${f.energy}/${f.maxEnergy} energy${f.defending ? "\nOn guard" : ""}${readStatuses(f.statuses).map((s) => `\n${STATUS[s.key].label}, ${count(s.turns, "turn")}`).join("")}`,
+  value: `${bar(f.hp, f.maxHp)} ${f.hp}/${f.maxHp} HP\n${bar(f.energy, f.maxEnergy)} ${f.energy}/${f.maxEnergy} energy${f.defending ? "\nOn guard" : ""}${readStatuses(f.statuses).map((s) => `\n${statusName(s)}, ${count(s.turns, "turn")}`).join("")}`,
   inline: true,
 });
 
 /** What else happened on a turn, in a few words. */
 export function aside(e: TurnEvent): string | null {
   if (e.type === "time") return "Time ran out.";
+  if (e.type === "regrow" || e.type === "unfocused") return plain(mendingEvent(e));
   const who = plain(e.who);
   if (e.type === "status") return e.shrugged ? null : `${who} is ${STATUS[e.status].label.toLowerCase()}.`;
-  if (e.type === "tick") return `${STATUS[e.status].label} took ${e.damage} more from ${who}.`;
+  if (e.type === "tick") return e.damage > 0 ? `${STATUS[e.status].label} took ${e.damage} more from ${who}.` : null;
   return e.type === "lost" ? `${who} lost a turn.` : null;
 }
 
@@ -207,7 +212,8 @@ function whatHappened(log: CombatLog) {
   if (log.action === "yield") return `${actor} yielded.`;
   if (log.action === "defend") return `${actor} took a guard${log.energyRestored ? ` and got ${log.energyRestored} energy back` : ""}.`;
   if (log.action === "item") return `${actor} used ${plain(log.move)} and healed ${log.healed} HP.`;
+  if (log.support) return plain(supportLine(log.actor.name, log.move, log.support)).replace(plain(log.actor.name), actor);
   const type = log.attack?.type ? ` ${DAMAGE[log.attack.type].label.toLowerCase()}` : "";
   const twists = (log.attack?.changes ?? []).map((c) => (c.kind === "suppressed" ? `⚠️ **SUPPRESSED** by ${plain(c.label.replace(/^Suppressed by /, ""))}` : plain(c.label)));
-  return `${actor} used ${plain(log.move)} for **${log.damage}**${type} damage${twists.length ? ` (${twists.join(", ")})` : ""}.${log.healed > 0 ? ` It healed them for ${log.healed}.` : ""}`;
+  return `${actor} used ${plain(log.move)} for **${log.damage}**${type} damage${twists.length ? ` (${twists.join(", ")})` : ""}.${log.shielded ? ` A shield took ${log.shielded} of it.` : ""}${log.returned ? ` ${plain(log.target.name)} got ${log.returned} HP back out of it.` : ""}${log.healed > 0 ? ` It healed them for ${log.healed}.` : ""}`;
 }

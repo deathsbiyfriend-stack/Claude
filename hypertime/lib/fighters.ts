@@ -5,21 +5,22 @@ import type { Tx } from "./db";
 import { calledBy } from "./cards/view";
 import { powersOf, readMake, readStatuses } from "./powers";
 import { getRank, type AbilitySpec, type Rank } from "./stats";
+import { readSupport } from "./support";
 import type { Prisma } from "../generated/prisma/client";
 
-/** Between the database and the fight rules, for duels and boss fights alike. */
+/** Between the database and the fight rules, for every kind of fight. */
 export const fighterInclude = { character: { include: { stats: true, abilities: true, immunities: { where: { status: "ACTIVE" } }, user: { select: { id: true, username: true } } } } } satisfies Prisma.CombatantInclude;
 /**
  * A fight that keeps this character busy, so that nobody changes their sheet or gives them up in the middle of it. Whoever
- * has left a boss fight is free again, even while the others go on.
+ * has left a boss fight or given up in a skirmish is free again, even while the others go on.
  */
 export const busyWith = (characterId: string, status: ("ACTIVE" | "CHALLENGED")[] = ["ACTIVE", "CHALLENGED"]) =>
-  ({ encounter: { status: { in: status }, NOT: { boss: { roster: { some: { characterId, status: "OUT" } } } } } }) satisfies Prisma.CombatantWhereInput;
+  ({ encounter: { status: { in: status }, NOT: { OR: [{ boss: { roster: { some: { characterId, status: "OUT" } } } }, { skirmish: { seats: { some: { characterId, status: "OUT" } } } }] } } }) satisfies Prisma.CombatantWhereInput;
 export type CombatantRow = Prisma.CombatantGetPayload<{ include: typeof fighterInclude }>;
 
-type AbilityRow = { id: string; name: string; type: AbilitySpec["type"]; attribute: string; cost: number; cooldown: number; damageType: string | null; extra: string | null; origin: string; sources: string[] };
+type AbilityRow = { id: string; name: string; type: AbilitySpec["type"]; attribute: string; cost: number; cooldown: number; damageType: string | null; extra: string | null; origin: string; sources: string[]; support?: string | null; reach?: string | null; lasts?: number | null; twist?: string | null };
 export const toAbilitySpecs = (abilities: AbilityRow[]): AbilitySpec[] =>
-  abilities.map((a) => ({ id: a.id, name: a.name, type: a.type, attribute: toAttributeKey(a.attribute), cost: a.cost, cooldown: a.cooldown, ...readMake(a) }));
+  abilities.map((a) => ({ id: a.id, name: a.name, type: a.type, attribute: toAttributeKey(a.attribute), cost: a.cost, cooldown: a.cooldown, ...readMake(a), support: a.type === "SUPPORT" ? readSupport(a) : null }));
 
 export function toFighter(row: CombatantRow, ranks: Rank[]): Fighter {
   const { character } = row;

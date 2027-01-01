@@ -15,7 +15,7 @@ export const seatSchema = z.discriminatedUnion("action", [z.object({ action: z.l
 const on = z.uuid();
 const heroAction = z.discriminatedUnion("type", [
   z.object({ type: z.literal("strike") }),
-  z.object({ type: z.literal("ability"), abilityId: z.uuid() }),
+  z.object({ type: z.literal("ability"), abilityId: z.uuid(), on: z.array(on).max(2).optional() }),
   z.object({ type: z.literal("defend") }),
   z.object({ type: z.literal("item"), itemId: z.uuid(), on: on.nullish() }),
   z.object({ type: z.literal("work"), goal: z.number().int().min(0).max(5) }),

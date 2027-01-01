@@ -1,9 +1,10 @@
 import { ATTRIBUTE_KEYS, type AttributeKey, type StatBlock } from "../attributes";
-import { begin, defendRestores, finish, IllegalMove, SPENT, whyNot, type Fighter, type FighterSnapshot, type TurnEvent } from "../combat-engine";
+import { begin, chosen, defendRestores, finish, IllegalMove, spend, whyNot, type Fighter, type FighterSnapshot, type TurnEvent } from "../combat-engine";
+import { castSupport, give, shelter, unfocus, whyNoSupport, wound, type Haven, type Moving, type SupportLog, type Watch } from "../mending";
 import { nameKey } from "../names";
-import { afflict, costsTurn, drawbackOf, extraOf, type StatusKey } from "../powers";
+import { afflict, costsTurn, extraOf, has, type StatusKey } from "../powers";
 import { RULES } from "../rules";
-import { effective, energyCost, liveSpeed, resolveAttack, shutDownBy, type AbilitySpec, type AttackLog, type Change } from "../stats";
+import { effective, energyCost, isMove, isSupport, liveSpeed, resolveAttack, shutDownBy, type AbilitySpec, type AttackLog, type Change } from "../stats";
 import { banned, arenaField, bannedHere, nothingHeals, type Arena } from "./arena";
 import { attackNamed, attacksOf, BOSS, isAnswer, pointsFor, TIERS, type OpenFile, type ThreatFile, type WeakPoint } from "./file";
 
@@ -13,8 +14,8 @@ import { attackNamed, attacksOf, BOSS, isAnswer, pointsFor, TIERS, type OpenFile
  * no dice here either. Pure, so the browser can show what a move will do before anybody makes it.
  */
 export type Side = "HEROES" | "NEMESIS";
-export type Tally = { damage: number; work: number; spots: number; covered: number; helped: number; solved: number; moves: number };
-export const NO_TALLY: Tally = { damage: 0, work: 0, spots: 0, covered: 0, helped: 0, solved: 0, moves: 0 };
+export type Tally = { damage: number; work: number; spots: number; covered: number; helped: number; solved: number; moves: number; /** HP given back to anybody, and damage that a shield of theirs took. Not there in fights from before support moves. */ healed?: number };
+export const NO_TALLY: Tally = { damage: 0, work: 0, spots: 0, covered: 0, helped: 0, solved: 0, moves: 0, healed: 0 };
 export type Hero = Fighter & {
   state: "IN" | "DOWN" | "OUT";
   /** The last round they moved in. */
@@ -24,6 +25,10 @@ export type Hero = Fighter & {
   /** Has been helped up once, which is as often as it goes. */
   helped: boolean;
   covering: string | null;
+  /** Waiting to take the next hit that is meant for somebody else. */
+  watch?: Watch | null;
+  /** Brought back once by a support move, which is a different thing from being helped up. */
+  revived?: boolean;
   tally: Tally;
 };
 export type How = "beaten" | "goals" | "holdout" | "spot" | "riddle" | "downed" | "abandoned" | "outlasted" | "retreat" | "silence" | "called";
@@ -53,6 +58,8 @@ export type BossState = {
   misses: number;
   raging: boolean;
   outcome: Outcome | null;
+  /** A sanctuary the heroes have open. */
+  haven?: Haven | null;
 };
 type FightFile = Omit<ThreatFile, "ways"> & { ways: (ThreatFile["ways"][number] | OpenFile["ways"][number])[] };
 export type Battle = { file: FightFile; arena: Arena | null; /** As they are on their sheet. */ sheet: StatBlock; boss: Fighter; heroes: Hero[]; /** Heroes who come in with the next round. */ arriving: Hero[]; s: BossState };
@@ -73,11 +80,12 @@ export type BossEvent =
   | { type: "joined"; who: string }
   | { type: "rage" }
   | { type: "arena"; text: string }
-  | { type: "clue"; text: string };
+  | { type: "clue"; text: string }
+  | { type: "haven"; name: string; healed: { name: string; healed: number }[]; over: boolean };
 
 export type HeroAction =
   | { type: "strike" }
-  | { type: "ability"; abilityId: string }
+  | { type: "ability"; abilityId: string; /** Whoever a support move is for. */ on?: string[] }
   | { type: "defend" }
   | { type: "item"; name: string; heal: number; on?: string | null }
   | { type: "work"; goal: number }
@@ -88,7 +96,7 @@ export type HeroAction =
 export type BossAction = { type: "strike"; on: string } | { type: "ability"; abilityId: string; on: string } | { type: "defend" } | { type: "telegraph" } | { type: "release" };
 export type BossAnswer = { type: "strike"; on: string } | { type: "ability"; abilityId: string; on: string };
 
-export type Hit = { target: FighterSnapshot; attack: AttackLog; damage: number; /** The weak point it found. */ spot: string | null; /** Whoever it was meant for, when somebody stepped in. */ meantFor: string | null };
+export type Hit = { target: FighterSnapshot; attack: AttackLog; damage: number; /** The weak point it found. */ spot: string | null; /** Whoever it was meant for, when somebody stepped in. */ meantFor: string | null; /** What a shield took of it, and what came back to them. */ shielded?: number; returned?: number; /** What a bodyguard took off it. */ less?: number };
 export type BossLog = {
   version: 2;
   encounterId: string;
@@ -116,6 +124,7 @@ export type BossLog = {
   outcome: Outcome | null;
   /** On the first post: who they are up against. */
   against?: string[];
+  support?: SupportLog;
 };
 
 const copy = <T>(value: T): T => structuredClone(value);
@@ -159,10 +168,11 @@ export function hitOn(b: Battle, from: Fighter, to: Fighter, ability: AbilitySpe
   return { ...resolveAttack(from, to, ability ?? undefined, RULES, { more, also, guard, noOpenings: field.noOpenings }), spot };
 }
 
-/** Why an attack cannot be used here now, or null. `free` is for legendary moves, which cost points instead of energy. */
-export function whyNotHere(b: Pick<Battle, "arena">, f: Fighter, ability: AbilitySpec, free = false): string | null {
+/** Why a move cannot be used here now, or null. `free` is for legendary moves, which cost points instead of energy. */
+export function whyNotHere(b: Pick<Battle, "arena"> & Partial<Pick<Battle, "heroes" | "s">>, f: Fighter, ability: AbilitySpec, free = false): string | null {
   if (bannedHere(b.arena, ability.extra)) return banned(ability.extra!);
-  return whyNot(free ? { ...f, energy: Infinity } : f, ability);
+  const no = whyNot(free ? { ...f, energy: Infinity } : f, ability);
+  return no ?? (isSupport(ability) ? whyNoSupport(f, ability, b.heroes ?? [f], { haven: b.s?.haven, barren: nothingHeals(b.arena) ? b.arena!.name : null }) : null);
 }
 
 const shot = (f: Fighter, before: number): FighterSnapshot => ({ characterId: f.characterId, name: f.name, hp: f.hp, maxHp: f.maxHp, energy: f.energy, maxEnergy: f.maxEnergy, hpBefore: before });
@@ -182,12 +192,18 @@ class Run {
   }
 
   /** One attack on one target, with everything it sets off. */
-  land(from: Fighter, to: Fighter, ability: AbilitySpec | null, { wide = false, meantFor = null as string | null } = {}): Hit {
+  land(from: Fighter, to: Fighter, ability: AbilitySpec | null, { wide = false, meantFor = null as string | null, /** What a bodyguard takes off it. */ less = 0 } = {}): Hit {
     const { b, events } = this;
-    const { damage, log, spot } = hitOn(b, from, to, ability, wide);
+    const { damage: full, log, spot } = hitOn(b, from, to, ability, wide);
+    const damage = full > 0 ? Math.max(1, full - less) : 0;
     const before = to.hp;
-    to.hp = Math.max(0, to.hp - damage);
+    const { lost, shielded, shieldBy, returned } = wound(to, damage);
     const atBoss = to === b.boss;
+    if (!atBoss) {
+      if (less > 0) (to as Hero).watch = null;
+      this.credit(shieldBy, shielded);
+      if (to.hp > 0) this.shaken(to as Hero, lost);
+    }
     if (damage > 0) {
       if (ability && shutDownBy(to, ability.sources)) to.statuses = afflict(to.statuses, "suppressed", damage);
       const key = extraOf(ability?.extra)?.leaves;
@@ -204,7 +220,28 @@ class Run {
       if (!atBoss && ability && !b.s.landed.includes(nameKey(ability.name))) b.s.landed.push(nameKey(ability.name));
     }
     if (!atBoss && to.hp === 0) this.drop(to as Hero);
-    return { target: shot(to, before), attack: log, damage, spot: spot?.name ?? null, meantFor };
+    return { target: shot(to, before), attack: log, damage, spot: spot?.name ?? null, meantFor, ...(shielded > 0 && { shielded }), ...(returned > 0 && { returned }), ...(less > 0 && full > 0 && { less: full - damage }) };
+  }
+  /** Healing and shields count for whoever they came from. */
+  credit(id: string | undefined, hp: number) {
+    const from = this.b.heroes.find((h) => h.characterId === id);
+    if (from) from.tally.healed = (from.tally.healed ?? 0) + hp;
+  }
+  /** A heavy hit ends whatever they had to concentrate on. */
+  shaken(hero: Hero, lost: number) {
+    const { s, heroes } = this.b;
+    const open = s.haven?.focused && s.haven.who === hero.characterId && lost >= hero.maxHp * RULES.breaksFocus;
+    if (open) s.haven = null;
+    if (unfocus(hero, lost, heroes) || open) this.events.push({ type: "unfocused", who: hero.name });
+  }
+  /** Statuses and wounds at the start of somebody's turn, with the thanks going to whoever helped. */
+  wake(f: Fighter) {
+    const from = this.events.length;
+    begin(f, this.events as TurnEvent[]);
+    for (const e of this.events.slice(from)) {
+      if (e.type === "regrow") this.credit(e.by, e.healed);
+      if (e.type === "tick") this.credit(e.shieldBy, e.shielded ?? 0);
+    }
   }
   /** A Nemesis can be stopped once in each phase, however many heroes take turns at it. */
   leave(to: Fighter, key: StatusKey, damage: number) {
@@ -226,21 +263,15 @@ class Run {
     s.telegraph = null;
   }
   drop(hero: Hero) {
-    Object.assign(hero, { hp: 0, state: "DOWN", statuses: [], defending: false, covering: null });
-    for (const h of this.b.heroes) if (h.covering === hero.characterId) h.covering = null;
+    Object.assign(hero, { hp: 0, state: "DOWN", statuses: [], defending: false, covering: null, watch: null });
+    for (const h of this.b.heroes) {
+      if (h.covering === hero.characterId) h.covering = null;
+      if (h.watch?.on === hero.characterId) h.watch = null;
+    }
     this.events.push({ type: "down", who: hero.name });
   }
   heal(f: Fighter, amount: number) {
-    if (nothingHeals(this.b.arena)) return 0;
-    const healed = Math.min(f.maxHp - f.hp, Math.max(0, Math.floor(amount)));
-    f.hp += healed;
-    return healed;
-  }
-  /** The price of an attack that has just been made. The turn's own bookkeeping comes first, as in a duel. */
-  spend(f: Fighter, ability: AbilitySpec) {
-    if (ability.extra === "ultimate") f.cooldowns[ability.id] = SPENT;
-    else if (ability.cooldown > 0) f.cooldowns[ability.id] = ability.cooldown;
-    if (drawbackOf(f.weaknesses) === "recharge") for (const a of attacksOf(f.abilities)) f.cooldowns[a.id] = Math.max(1, f.cooldowns[a.id] ?? 0);
+    return nothingHeals(this.b.arena) ? 0 : give(f, Math.max(0, amount)).healed;
   }
 
   // ---- What follows from it
@@ -286,14 +317,22 @@ class Run {
     const { b, events } = this;
     const { s, boss } = b;
     if (s.side === "NEMESIS") {
-      begin(boss, events as TurnEvent[]);
+      this.wake(boss);
       this.settle();
       if (s.outcome || !this.lost(boss)) return;
       this.rest();
       return this.pass();
     }
+    for (const h of standing(b)) if (h.watch) h.watch = h.watch.turns > 1 ? { ...h.watch, turns: h.watch.turns - 1 } : null;
+    if (s.haven) {
+      const { name, who } = s.haven;
+      const { healed, left } = shelter(s.haven, b.heroes);
+      this.credit(who, healed.reduce((n, x) => n + x.healed, 0));
+      events.push({ type: "haven", name, healed: healed.filter((x) => x.healed > 0), over: !left });
+      s.haven = left;
+    }
     for (const h of standing(b)) {
-      begin(h, events as TurnEvent[]);
+      this.wake(h);
       if (h.hp === 0) this.drop(h);
       else if (this.lost(h)) h.moved = s.round;
     }
@@ -411,7 +450,7 @@ export function heroMove(encounterId: string, from: Battle, heroId: string, acti
 
   if (action.type === "leave") {
     const wasTurn = s.side === "HEROES";
-    Object.assign(hero, { state: "OUT", covering: null, defending: false, statuses: [] });
+    Object.assign(hero, { state: "OUT", covering: null, watch: null, defending: false, statuses: [] });
     run.events.push({ type: "left", who: hero.name });
     run.settle();
     if (!s.outcome && wasTurn && yetToMove(b).length === 0) run.pass();
@@ -425,6 +464,7 @@ export function heroMove(encounterId: string, from: Battle, heroId: string, acti
   hero.defending = false;
   hero.covering = null;
   let used: AbilitySpec | null = null;
+  let helping: { ability: Moving; on: Hero[] } | null = null;
   const attack = () => {
     const hit = run.land(hero, boss, used);
     hero.tally.damage += hit.target.hpBefore - hit.target.hp;
@@ -437,13 +477,17 @@ export function heroMove(encounterId: string, from: Battle, heroId: string, acti
       attack();
       break;
     case "ability": {
-      const ability = hero.abilities.find((a) => a.id === action.abilityId && a.type === "ACTIVE");
+      const ability = hero.abilities.find((a) => a.id === action.abilityId && isMove(a));
       if (!ability) throw new IllegalMove(`${hero.name} does not have that ability.`);
       const problem = whyNotHere(b, hero, ability);
       if (problem) throw new IllegalMove(`${hero.name} cannot use ${ability.name} now. ${problem}.`);
       [used, move] = [ability, ability.name];
       part.energySpent = energyCost(ability, hero.weaknesses);
       hero.energy -= part.energySpent;
+      if (isSupport(ability)) {
+        helping = { ability, on: chosen(hero, ability, b.heroes, action.on ?? []) };
+        break;
+      }
       const { damage } = attack();
       if (ability.extra === "draining") part.healed = run.heal(hero, damage * RULES.drainHeals);
       break;
@@ -459,6 +503,7 @@ export function heroMove(encounterId: string, from: Battle, heroId: string, acti
       if (!on || on.state !== "IN") throw new IllegalMove("Choose somebody who is still standing.");
       if (nothingHeals(b.arena)) throw new IllegalMove(`Nothing heals in ${b.arena!.name}.`);
       if (on.hp >= on.maxHp) throw new IllegalMove(`${on.name} is already at full HP.`);
+      if (has(on.statuses, "cursed")) throw new IllegalMove(`${on.name} is cursed, so nothing heals them now.`);
       move = action.name;
       const was = on.hp;
       part.healed = run.heal(on, action.heal);
@@ -516,9 +561,22 @@ export function heroMove(encounterId: string, from: Battle, heroId: string, acti
     }
   }
   finish(hero);
-  if (used) run.spend(hero, used);
+  if (used) spend(hero, used);
   hero.moved = s.round;
   hero.missed = 0;
+  // Once their own turn is over, so that what it leaves with them lasts as long as it says.
+  if (helping) {
+    const { ability, on } = helping as { ability: Moving; on: Hero[] };
+    const { log, haven, watch } = castSupport({ caster: hero, a: ability, side: b.heroes, on, late: (m) => ((m as Hero).moved < s.round ? 1 : 0) });
+    part.support = log;
+    part.healed = log.on.reduce((n, m) => n + m.healed, 0);
+    if (log.kind === "revive") {
+      for (const h of on) h.moved = s.round;
+      hero.tally.helped += 1;
+    } else run.credit(heroId, part.healed);
+    if (haven) s.haven = haven;
+    if (watch) hero.watch = watch;
+  }
   hero.tally.moves += 1;
   s.open = true;
   run.settle();
@@ -527,12 +585,14 @@ export function heroMove(encounterId: string, from: Battle, heroId: string, acti
   return { battle: b, log: run.log(encounterId, round, { side: "HEROES", action: action.type, move, actor, ...part, outcome: s.outcome }) };
 }
 
-/** Whoever a hit really lands on: the hero it was meant for, or the one covering them. */
-function takes(b: Battle, id: string) {
+/** Whoever a hit really lands on: the hero it was meant for, somebody covering them, or their bodyguard. Nobody steps in front of something that drains. */
+export function takes(b: Pick<Battle, "heroes">, id: string, ability: AbilitySpec | null = null) {
   const meant = b.heroes.find((h) => h.characterId === id && h.state === "IN");
   if (!meant) throw new IllegalMove("Choose a hero who is still standing.");
   const cover = standing(b).find((h) => h.covering === id);
-  return cover ? { to: cover, meantFor: meant.name } : { to: meant, meantFor: null };
+  if (cover) return { to: cover, meantFor: meant.name, less: 0 };
+  const guard = ability?.extra === "draining" ? undefined : standing(b).find((h) => h.watch?.on === id);
+  return guard ? { to: guard, meantFor: meant.name, less: guard.watch!.less } : { to: meant, meantFor: null, less: 0 };
 }
 /** The attacks they can use on their own turn in this phase. The telegraphed one has to be announced. */
 export function poolOf(b: Pick<Battle, "file" | "s" | "boss">): AbilitySpec[] {
@@ -567,8 +627,8 @@ export function bossMove(encounterId: string, from: Battle, action: BossAction):
   }
   switch (action.type) {
     case "strike": {
-      const { to, meantFor } = takes(b, action.on);
-      part.hits = [run.land(boss, to, null, { meantFor })];
+      const { to, meantFor, less } = takes(b, action.on);
+      part.hits = [run.land(boss, to, null, { meantFor, less })];
       if (meantFor) to.tally.covered += 1;
       break;
     }
@@ -578,9 +638,9 @@ export function bossMove(encounterId: string, from: Battle, action: BossAction):
         const known = attacksOf(boss.abilities).find((a) => a.id === action.abilityId);
         throw new IllegalMove(known && known === telegraphOf(b) ? `${known.name} has to be telegraphed first.` : known ? `${known.name} is not in use in this phase.` : `${boss.name} does not have that ability.`);
       }
-      const { to, meantFor } = takes(b, action.on);
+      const { to, meantFor, less } = takes(b, action.on, ability);
       pay(ability);
-      const hit = run.land(boss, to, ability, { meantFor });
+      const hit = run.land(boss, to, ability, { meantFor, less });
       if (meantFor) to.tally.covered += 1;
       part.hits = [hit];
       if (ability.extra === "draining") part.healed = run.heal(boss, hit.damage * RULES.drainHeals);
@@ -623,7 +683,7 @@ export function bossMove(encounterId: string, from: Battle, action: BossAction):
     }
   }
   finish(boss);
-  if (used) run.spend(boss, used);
+  if (used) spend(boss, used);
   s.misses = 0;
   run.rest();
   run.settle();
@@ -655,11 +715,11 @@ export function bossAnswer(encounterId: string, from: Battle, action: BossAnswer
   const problem = ability && whyNotHere(b, boss, ability, true);
   if (problem) throw new IllegalMove(`${boss.name} cannot use ${ability.name} now. ${problem}.`);
   const before = boss.hp;
-  const { to, meantFor } = takes(b, action.on);
-  const hit = run.land(boss, to, ability, { meantFor });
+  const { to, meantFor, less } = takes(b, action.on, ability);
+  const hit = run.land(boss, to, ability, { meantFor, less });
   if (meantFor) to.tally.covered += 1;
   const healed = ability?.extra === "draining" ? run.heal(boss, hit.damage * RULES.drainHeals) : 0;
-  if (ability) run.spend(boss, ability);
+  if (ability) spend(boss, ability);
   s.points -= points;
   s.used.push(key);
   const round = s.round;
@@ -734,6 +794,6 @@ export const plainLog = (encounterId: string, b: Battle, action: "start" | "retr
 /** What everybody brought to it, as one number each. Every kind of help counts. */
 export function scoreOf(b: Pick<Battle, "boss" | "s">, t: Tally): number {
   const need = b.s.need.reduce((sum, n) => sum + n, 0);
-  return Math.round((100 * t.damage) / Math.max(1, b.boss.maxHp) + (need > 0 ? (60 * t.work) / need : 0) + 3 * t.spots + 4 * t.covered + 5 * t.helped + 25 * t.solved + t.moves);
+  return Math.round((100 * t.damage) / Math.max(1, b.boss.maxHp) + (need > 0 ? (60 * t.work) / need : 0) + 3 * t.spots + 4 * t.covered + 5 * t.helped + 25 * t.solved + t.moves + (150 * (t.healed ?? 0)) / Math.max(1, b.boss.maxHp));
 }
 export const speedOf = (f: Fighter) => effective(f.stats, "speed", f.abilities);

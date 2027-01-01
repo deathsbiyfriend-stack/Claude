@@ -64,6 +64,24 @@ export const RULES = {
   drainPerTurn: 0.1,
   fuelCost: 4,
   drainHeals: 1 / 3,
+  /** What everything that heals somebody is multiplied by while they are blessed, or necrotic. */
+  blessedHeal: 1.25,
+  necroticHeal: 0.5,
+  /** What a sacrifice takes from whoever makes it, and how much of their full HP they need to have left for it. */
+  sacrificeShare: 0.25,
+  sacrificeFloor: 0.1,
+  /** How much of what was given up arrives. */
+  sacrificeArrives: 0.8,
+  /** A revive brings somebody back with this much of their full HP at least, and at most. */
+  reviveLeast: 0.1,
+  reviveMost: 0.5,
+  /** What concentrating on it adds to healing that goes on, and the share of somebody's full HP a hit has to take to end that. */
+  focusedHeal: 4 / 3,
+  breaksFocus: 1 / 8,
+  /** What too much healing turns into, as a shield. */
+  overflowShield: 0.5,
+  /** An attack that hits a whole side does this much of itself to each of them. */
+  sweepHit: 0.6,
   ultimatePower: 12,
   ultimateCost: 20,
   /** A fight that is still going after this many rounds goes to whoever has more of their HP left. */

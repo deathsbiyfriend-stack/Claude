@@ -2,6 +2,7 @@ import { ATTRIBUTES, ATTRIBUTE_KEYS, type AttributeKey, type StatBlock } from ".
 import { nameKey } from "./names";
 import { DAMAGE, extraOf, guardedBy, has, resists, type DamageType, type ExtraKey, type Immunity, type Origin, type Resistance, type Status, type Weakness } from "./powers";
 import { RULES, type GuardRules } from "./rules";
+import { twistOf, type Support } from "./support";
 
 export type Rank = {
   rankName: string;
@@ -15,7 +16,7 @@ export type Rank = {
 export type AbilitySpec = {
   id: string;
   name: string;
-  type: "ACTIVE" | "PASSIVE" | "TRAVEL";
+  type: "ACTIVE" | "SUPPORT" | "PASSIVE" | "TRAVEL";
   attribute: AttributeKey;
   cost: number;
   cooldown: number;
@@ -25,7 +26,12 @@ export type AbilitySpec = {
   origin: Origin;
   /** What it is made of, such as Kryptonite. Finds the weaknesses that name it. */
   sources: string[];
+  /** What a support move does and for whom. Attacks have none. */
+  support?: Support | null;
 };
+/** Attacks and support moves: everything that takes a turn and energy. They share the same places on a sheet. */
+export const isMove = (a: Pick<AbilitySpec, "type">) => a.type === "ACTIVE" || a.type === "SUPPORT";
+export const isSupport = (a: AbilitySpec): a is AbilitySpec & { support: Support } => a.type === "SUPPORT" && Boolean(a.support);
 
 export const DEFAULT_RANKS: Rank[] = [
   { rankName: "Epic", minTotal: 0, maxTotal: 99, hpBonus: 80, attackBonus: 8, order: 1 },
@@ -74,7 +80,10 @@ export function trainingProblem(name: string, total: number, points: number, thr
   return `${name} has gone as far as training takes them as ${getRank(total, thresholds).rankName}. Ranking up to ${next.rankName} makes room for more`;
 }
 
-export type AbilityLimits = Record<AbilitySpec["type"], number>;
+export type Slot = "ACTIVE" | "PASSIVE" | "TRAVEL";
+/** Whose place on the sheet an ability takes. A support move takes one that an attack could have had. */
+export const slotOf = (type: AbilitySpec["type"]): Slot => (type === "SUPPORT" ? "ACTIVE" : type);
+export type AbilityLimits = Record<Slot, number>;
 /** How many abilities of each kind a character of this rank has room for. */
 export const abilityLimits = (rankOrder: number): AbilityLimits => ({
   ACTIVE: RULES.maxActive + (rankOrder >= RULES.extraActiveRank ? 1 : 0),
@@ -121,9 +130,9 @@ export function abilityPower(ability: Pick<AbilitySpec, "cost" | "cooldown"> & {
 }
 
 /** What using it takes out of the pool: its own cost, the price of its extra, and more for somebody who runs on fuel. */
-export function energyCost(ability: Pick<AbilitySpec, "cost"> & { extra?: ExtraKey | null }, weaknesses: Weakness[] = []): number {
+export function energyCost(ability: Pick<AbilitySpec, "cost"> & { extra?: ExtraKey | null; support?: Support | null }, weaknesses: Weakness[] = []): number {
   const fuel = weaknesses.some((w) => w.kind === "drawback" && w.drawback === "fuel") ? RULES.fuelCost : 0;
-  return ability.cost + (extraOf(ability.extra)?.price(ability.cost) ?? 0) + fuel;
+  return ability.cost + (extraOf(ability.extra)?.price(ability.cost) ?? 0) + (twistOf(ability.support?.twist)?.price ?? 0) + fuel;
 }
 
 /** Something that made a hit do more or less than the attack alone. */

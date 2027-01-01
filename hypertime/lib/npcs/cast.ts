@@ -8,7 +8,8 @@ import { finishDraft } from "../drafts";
 import { getRanks } from "../economy";
 import { assertFonts } from "../font-shop";
 import { nameKey } from "../names";
-import { leaveBossFights } from "../nemesis/fights";
+import { busyWith } from "../fighters";
+import { leaveFights } from "../leave-fights";
 import { notify, queueChanged } from "../notify";
 import { readResistances } from "../powers";
 import { takeToken } from "../rate-limit";
@@ -21,7 +22,6 @@ type NpcData = z.output<typeof npcSchema>;
 
 const display = (c: { name: string; alias: string | null }) => c.alias || c.name;
 const gone = () => new ApiError(404, "That NPC does not exist.");
-const OPEN = { encounter: { status: { in: ["ACTIVE" as const, "CHALLENGED" as const] } } };
 
 /** The strongest character this player has in play. How strong their NPCs can be follows from it. */
 export async function strongest(tx: Tx | typeof db, userId: string) {
@@ -127,7 +127,7 @@ export async function createNpc(viewer: Viewer, input: NpcData) {
 
 /** Whoever may change this NPC: its player, and any member of staff if it is one of the forum's. */
 async function keep(tx: Tx, viewer: Viewer, id: string) {
-  const npc = await tx.character.findUnique({ where: { id }, include: { stats: true, combatants: { where: OPEN, take: 1, select: { id: true } } } });
+  const npc = await tx.character.findUnique({ where: { id }, include: { stats: true, combatants: { where: busyWith(id), take: 1, select: { id: true } } } });
   if (!npc?.stats || !npc.isNpc) throw gone();
   if (npc.userId !== viewer.id && !(npc.isSystemNpc && isMod(viewer))) throw npc.moderationStatus === "APPROVED" || isMod(viewer) ? new ApiError(403, npc.isSystemNpc ? "Only staff look after the forum’s NPCs." : `${npc.name} is somebody else’s NPC.`) : gone();
   return { ...npc, stats: npc.stats };
@@ -198,7 +198,7 @@ export async function deleteNpc(viewer: Viewer, id: string, reason: string | nul
     if (npc.userId !== viewer.id) await tx.moderationAction.create({ data: { moderatorId: viewer.id, targetType: "CHARACTER", targetId: id, action: "NPC_DELETE", comment: reason } });
     return npc;
   });
-  await leaveBossFights([id]);
+  await leaveFights([id]);
   if (npc.userId !== viewer.id) await notify(npc.userId, { type: "MODERATION", title: `${npc.name} was deleted`, body: [reason, `They can be brought back within ${NPC.restoreDays} days.`].filter(Boolean).join("\n\n"), href: `/characters/${id}` });
   queueChanged();
   return { days: NPC.restoreDays };

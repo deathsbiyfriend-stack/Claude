@@ -1,10 +1,11 @@
 "use client";
-import { ShieldCheck } from "lucide-react";
+import { ShieldCheck, Swords } from "lucide-react";
 import { useEffect, useRef, type CSSProperties, type ReactNode } from "react";
 import { ATTRIBUTE_LIST, type StatBlock } from "@/lib/attributes";
 import { cardVars, type Design } from "@/lib/cards/design";
 import { namesOn, type CardLive, type CardView } from "@/lib/cards/view";
-import { STATUS } from "@/lib/powers";
+import { statusName } from "@/lib/powers";
+import { recordWords } from "@/lib/skirmish/words";
 import { cn } from "@/lib/utils";
 import { AnimatedNumber } from "../animated-number";
 import { BoosterMark } from "../boosters/mark";
@@ -135,6 +136,11 @@ export function Card({ view, design = view.design, variant = "full", live = null
                 {mark}
                 {!small && team}
               </p>
+              {variant === "full" && view.record.wins + view.record.losses > 0 && (
+                <p className="hc-line hc-record" title={`Skirmishes: ${view.record.wins} won, ${view.record.losses} lost`}>
+                  <Swords aria-hidden /> <span className="num">{recordWords(view.record.wins, view.record.losses)}</span>
+                </p>
+              )}
               {!small && view.immune && (
                 <p className="hc-line hc-immune">
                   <ShieldCheck aria-hidden /> {view.immune}
@@ -205,7 +211,7 @@ function Stats({ stats, look }: { stats: StatBlock; look: Design["stats"] }) {
   );
 }
 
-function Vital({ label, value, max, kind }: { label: string; value: number; max: number; kind: "hp" | "energy" }) {
+function Vital({ label, value, max, kind }: { label: string; value: number; max: number; kind: "hp" | "energy" | "shield" }) {
   return (
     <div className="hc-vital" data-kind={kind} role="meter" aria-label={label} aria-valuenow={value} aria-valuemin={0} aria-valuemax={max}>
       <span>{label}</span>
@@ -220,8 +226,10 @@ function Vital({ label, value, max, kind }: { label: string; value: number; max:
 const more = (turns: number) => `${turns} more ${turns === 1 ? "turn" : "turns"}`;
 /** HP, energy, and whatever they are suffering from, while they fight. `detailed` spells out what each thing costs them. */
 export function Vitals({ live, detailed }: { live: CardLive; detailed?: boolean }) {
+  const shield = live.statuses.find((s) => s.key === "shielded");
   return (
     <div className="hc-vitals">
+      {shield && <Vital label="Shield" value={shield.hp ?? 0} max={shield.full ?? shield.hp ?? 0} kind="shield" />}
       <Vital label="HP" value={live.hp} max={live.maxHp} kind="hp" />
       <Vital label="Energy" value={live.energy} max={live.maxEnergy} kind="energy" />
       {(live.defending || live.statuses.length > 0) && (
@@ -229,11 +237,8 @@ export function Vitals({ live, detailed }: { live: CardLive; detailed?: boolean 
           {live.defending && <li data-status="guarding">Guarding</li>}
           {live.statuses.map((s) => (
             <li key={s.key} data-status={s.key}>
-              <strong>
-                {STATUS[s.key].label}
-                {(s.stacks ?? 1) > 1 && ` × ${s.stacks}`}
-              </strong>
-              {detailed ? <span> {s.tick ? `${s.tick} damage a turn, ${more(s.turns)}` : more(s.turns)}</span> : ` ${s.turns}`}
+              <strong>{statusName(s)}</strong>
+              {detailed ? <span>, {s.tick ? `${s.tick} damage a turn, ${more(s.turns)}` : more(s.turns)}</span> : ` (${s.turns})`}
             </li>
           ))}
         </ul>

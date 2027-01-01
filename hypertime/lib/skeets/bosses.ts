@@ -45,7 +45,7 @@ export type BossRow = Prisma.BossFightGetPayload<{ select: typeof bossSelect }>;
 /** Everything going on, and whatever ended since then. */
 export const bossesSince = (since: Date) => db.bossFight.findMany({ where: { OR: [{ outcome: null }, { endedAt: { gt: since } }], encounter: { thread: visibleThreads(null) } }, orderBy: { createdAt: "asc" }, take: 50, select: bossSelect });
 
-const PLAIN: TurnEvent["type"][] = ["status", "tick", "drain", "lost", "time"];
+const PLAIN: TurnEvent["type"][] = ["status", "tick", "drain", "lost", "time", "regrow", "unfocused"];
 const said = (e: BossEvent, nemesis: string) => ((PLAIN as string[]).includes(e.type) ? aside(e as TurnEvent) : plain(bossEvent(e as Exclude<BossEvent, TurnEvent>, nemesis) ?? "") || null);
 
 /** One move, in a line or two. */

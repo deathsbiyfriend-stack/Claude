@@ -4,10 +4,12 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { api, useRequest } from "@/lib/client";
 import type { OpenEncounter } from "@/lib/combat";
-import { defendRestores, whyNot } from "@/lib/combat-engine";
+import { defendRestores, whyNotAlone } from "@/lib/combat-engine";
+import { foresee, gives } from "@/lib/mending";
 import { DAMAGE, extraOf, immunityLine, resistanceLine, weaknessLine } from "@/lib/powers";
 import { isMod } from "@/lib/roles";
-import { abilityPower, energyCost, resolveAttack, type AttackLog } from "@/lib/stats";
+import { abilityPower, energyCost, isSupport, resolveAttack, type AttackLog } from "@/lib/stats";
+import { kindOf, twistOf } from "@/lib/support";
 import { cn } from "@/lib/utils";
 import { Card, Vitals } from "../cards/card";
 import { useCard } from "../cards/cards-context";
@@ -152,17 +154,28 @@ function listMoves(me: Fighter, them: Fighter, items: FightItem[]): Move[] {
           label: a.name,
           detail: said(a.damageType && DAMAGE[a.damageType].label, `${energyCost(a, me.weaknesses)} energy`, `power ${abilityPower(a)}`, extraOf(a.extra)?.label, twists(log)),
           result: `${damage} damage`,
-          disabled: whyNot(me, a),
+          disabled: whyNotAlone(me, a),
           action: { type: "ability", abilityId: a.id },
         };
       }),
+    ...me.abilities.filter(isSupport).map((a): Move => {
+      const log = foresee(me, a, [me]);
+      return {
+        key: a.id,
+        label: a.name,
+        detail: said(kindOf(a.support.kind).label, `${energyCost(a, me.weaknesses)} energy`, twistOf(a.support.twist)?.label, log.stopped && `shut down by ${log.stopped}`),
+        result: log.stopped ? "Nothing" : gives(log, me.characterId).replace(" a round each", " a turn"),
+        disabled: whyNotAlone(me, a),
+        action: { type: "ability", abilityId: a.id },
+      };
+    }),
     { key: "defend", label: "Defend", detail: "Doubles your guard until your next turn", result: `+${defendRestores(me)} energy`, disabled: null, action: { type: "defend" } },
     ...items.map((i): Move => ({
       key: i.id,
       label: i.name,
       detail: `${i.quantity} left`,
       result: `+${Math.min(i.value, me.maxHp - me.hp)} HP`,
-      disabled: me.hp >= me.maxHp ? "Already at full HP" : null,
+      disabled: me.hp >= me.maxHp ? "Already at full HP" : me.statuses.some((s) => s.key === "cursed") ? "Cursed, so nothing heals you" : null,
       action: { type: "item", itemId: i.id },
     })),
   ];
@@ -213,7 +226,7 @@ function TurnForm({ encounter, me, them, items, myTurn, both }: { encounter: Ope
                     <span className="block text-lg leading-tight font-bold [font-stretch:84%]">{m.label}</span>
                     <span className="block text-sm text-muted-foreground">{m.disabled ?? m.detail}</span>
                   </span>
-                  <span className="num font-extrabold whitespace-nowrap">{m.result}</span>
+                  <span className="num max-w-[45%] text-right font-extrabold">{m.disabled ? "" : m.result}</span>
                 </label>
               ))}
             </div>

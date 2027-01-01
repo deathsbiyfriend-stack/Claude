@@ -1,4 +1,4 @@
-import { ABILITY_TYPES, type AbilityKind } from "./ability-text";
+import { slotName } from "./ability-text";
 import { ApiError } from "./api";
 import { ATTRIBUTE_KEYS, ATTRIBUTES, pickStats } from "./attributes";
 import { lockPlayer } from "./boosters/purse";
@@ -11,7 +11,7 @@ import { coinsChanged, getRanks, saveStats } from "./economy";
 import { fontOf } from "./fonts";
 import { DAMAGE, readResistances } from "./powers";
 import { coinsBack, limitSince, whyLess, type Undo } from "./refunds";
-import { abilityLimits, calculateTotal, getRank, type Rank } from "./stats";
+import { abilityLimits, calculateTotal, getRank, slotOf, type Rank, type Slot } from "./stats";
 import type { Prisma } from "../generated/prisma/client";
 
 /** What somebody bought, and giving it back. The page and the refund itself ask `standing` the same question, so they cannot disagree. */
@@ -102,8 +102,8 @@ function undoing(p: Row, f: Facts): string | null {
   if (undo.kind === "major") return readResistances(c.resistances)[0]?.tier === "major" ? null : `${name} does not have this any more.`;
   if (!same(pickStats(c.stats), undo.after)) return `${name}’s points have changed since. If you bought something for them after this, return that first.`;
   const room = abilityLimits(getRank(calculateTotal(undo.before), f.ranks).order);
-  const over = (Object.keys(ABILITY_TYPES) as AbilityKind[]).find((type) => c.abilities.filter((a) => a.type === type).length > room[type] - (type === "PASSIVE" ? c.immunities.length : 0));
-  return over ? `${name} uses an ability that came with this rank. Take one of the ${ABILITY_TYPES[over].plural} off their sheet first.` : null;
+  const over = (Object.keys(room) as Slot[]).find((type) => c.abilities.filter((a) => slotOf(a.type) === type).length > room[type] - (type === "PASSIVE" ? c.immunities.length : 0));
+  return over ? `${name} uses an ability that came with this rank. Take one of the ${slotName(over, c.abilities)} off their sheet first.` : null;
 }
 
 const everything = (tx: Tx | typeof db, userId: string) => tx.purchase.findMany({ where: { userId }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], include });
