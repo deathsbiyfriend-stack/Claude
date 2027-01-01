@@ -15,6 +15,7 @@ import { newCoverSchema, newRunSchema, splashSchema, issueSchema, type NewRun } 
 import { db } from "../lib/db";
 import { createPost, createThread } from "../lib/forum";
 import type { Viewer } from "../lib/roles";
+import { linkNext, lockThread } from "../lib/threads/closing";
 
 type Cast = Record<"bruce" | "clark" | "diana" | "arthur" | "wally" | "hal", { viewer: Viewer; characterId: string }>;
 const DAY = 86_400_000;
@@ -69,11 +70,13 @@ export async function demoComics({ bruce, clark, diana, arthur, wally, hal }: Ca
     [bruce, "He was right behind the man when he said it.\n\n\"Put the brush down.\"\n\nThe painting was still wet. It showed an alley, a lamp, and two people in it. In the painting neither of them was standing up.\n\n*Four minutes from now,* he thought. *He is four minutes ahead of us.*"],
     [diana, "\"Then we have four minutes,\" said Diana, and broke the easel over her knee."],
   ]);
+  await lockThread(bruce.viewer, lamp, { ending: "CONTINUED", closing: "Four minutes is not very long." });
   const wet = await story("Wet paint", "gotham", [
     [bruce, "–The cave. Later.–\n\nThere were eleven paintings on the table now, and every one of them was of a place that did not exist yet.\n\n\"This one is the harbour,\" he said. \"There is no crane like that in the harbour.\"\n\n[BEEP] [BEEP]\n\nThe computer had found the crane. It was arriving on Thursday."],
     [arthur, "\"Your harbour is full of paint,\" said Arthur, who was standing in the pool and dripping on something expensive. \"I followed it. You will not like where it comes from.\"\n\n(It comes from upstream. It comes from *Arkham*.)"],
     [bruce, "He looked at the last painting for a long time. It was of this room, and there were three people in it.\n\n\"Diana,\" he said. \"How many of us are there?\"\n\n!!GET OUT!!"],
   ]);
+  await linkNext(bruce.viewer, { id: lamp, title: "A light with nobody under it", authorId: bruce.viewer.id }, { id: wet, title: "Wet paint" });
   const signal = await make(bruce, { title: "The Bat-Signal Is Wrong", subtitle: "A mystery in the Narrows", series: "Gotham After Dark", type: "ONGOING_SERIES", faction: "gotham-knights", genres: ["Mystery", "Noir"], preset: "CLASSIC_70S", template: "SILVER", threads: [threads.rain, lamp, wet], blurb: "Somebody has replaced the one light in Gotham that everybody trusts. Whoever did it can paint what happens next, and they are never more than four minutes wrong.\n\nA detective story with rain in it." }, 34);
   const [s1, s2, s3] = await issues(signal.id);
   const batArt = await art(bruce.viewer, "portraits/batman.webp", "COVER", "Batman on a rooftop in the rain");
@@ -100,6 +103,7 @@ export async function demoComics({ bruce, clark, diana, arthur, wally, hal }: Ca
     [hal, "\"No,\" said Hal, and did it anyway.\n\nA green chequered flag unrolled across the whole width of the bridge. Somebody on a tram applauded."],
     [wally, "!!CHEATER!!\n\nHe was laughing so hard that he nearly missed the turn at Fifth, and that is why he saw it: a second set of footprints, still smoking, in front of his own."],
   ]);
+  await lockThread(wally.viewer, second, { ending: "THE_END", closing: "Hal paid for lunch. He still says that it was a tie." });
   const lunch = await make(wally, { title: "First One to Keystone", subtitle: "Buys lunch", type: "LIMITED_SERIES", codeRating: "ALL_AGES", genres: ["Comedy", "Action"], preset: "NEW_52", template: "MODERN", threads: [threads.race, second], blurb: "One lap. Both bridges. No constructs, and no shortcuts through orbit. It was supposed to take four minutes, and then there was a third set of footprints." }, 20);
   await cover(wally.viewer, lunch.id, "run", lunch.id, "MODERN", "First One to Keystone", await art(wally.viewer, "portraits/flash.webp", "COVER", "The Flash, running"));
   await lunch.out("COMPLETED");

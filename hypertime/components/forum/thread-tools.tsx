@@ -1,5 +1,5 @@
 "use client";
-import { Lock, LockOpen, Music2, Pin, PinOff } from "lucide-react";
+import { Music2, Pin, PinOff } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { api, useRequest } from "@/lib/client";
@@ -19,7 +19,7 @@ export function PlayTheme() {
   );
 }
 
-export function ThreadTools({ thread, canModerate, canEditTheme }: { thread: { id: string; locked: boolean; pinned: boolean; themeSongUrl: string | null }; canModerate: boolean; canEditTheme: boolean }) {
+export function ThreadTools({ thread, canModerate, canEditTheme }: { thread: { id: string; pinned: boolean; themeSongUrl: string | null }; canModerate: boolean; canEditTheme: boolean }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [url, setUrl] = useState(thread.themeSongUrl ?? "");
@@ -61,14 +61,9 @@ export function ThreadTools({ thread, canModerate, canEditTheme }: { thread: { i
         </Dialog>
       )}
       {canModerate && (
-        <>
-          <Button variant="outline" disabled={pending} onClick={() => patch({ pinned: !thread.pinned })}>
-            {thread.pinned ? <PinOff /> : <Pin />} {thread.pinned ? "Unpin" : "Pin"}
-          </Button>
-          <Button variant="outline" disabled={pending} onClick={() => patch({ locked: !thread.locked })}>
-            {thread.locked ? <LockOpen /> : <Lock />} {thread.locked ? "Unlock" : "Lock"}
-          </Button>
-        </>
+        <Button variant="outline" disabled={pending} onClick={() => patch({ pinned: !thread.pinned })}>
+          {thread.pinned ? <PinOff /> : <Pin />} {thread.pinned ? "Unpin" : "Pin"}
+        </Button>
       )}
       {!open && error && <FormError>{error}</FormError>}
     </>

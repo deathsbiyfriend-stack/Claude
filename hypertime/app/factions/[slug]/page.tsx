@@ -108,7 +108,7 @@ export default async function FactionPage({ params }: PageProps<"/factions/[slug
                 </Button>
               )}
             </div>
-            {threads.length === 0 ? <p className="text-lg text-muted-foreground">No threads for this faction yet.</p> : <ThreadList threads={threads} showBoard />}
+            {threads.length === 0 ? <p className="text-lg text-muted-foreground">No threads for this faction yet.</p> : <ThreadList threads={threads} showBoard viewerId={viewer?.id} />}
           </section>
         </div>
         {mine.length > 0 && (

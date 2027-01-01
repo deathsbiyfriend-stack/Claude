@@ -1,6 +1,6 @@
 import { ApiError, readBody, route, uuidOr404 } from "@/lib/api";
 import { db } from "@/lib/db";
-import { setThreadFlags } from "@/lib/moderation";
+import { pinThread } from "@/lib/moderation";
 import { threadPatchSchema } from "@/lib/schemas";
 import { checkSong } from "@/lib/song-check";
 import { getThread } from "@/lib/thread-view";
@@ -17,7 +17,7 @@ export const GET = route<Ctx>(async (_req, { params }) => {
 export const PATCH = route<Ctx>(async (req, { params }) => {
   const viewer = await requireMember();
   const id = uuidOr404((await params).id);
-  const { themeSongUrl, ...flags } = await readBody(req, threadPatchSchema);
+  const { themeSongUrl, pinned } = await readBody(req, threadPatchSchema);
   const thread = await db.thread.findUnique({ where: { id }, select: { authorId: true } });
   if (!thread) throw new ApiError(404, "That thread does not exist.");
 
@@ -26,8 +26,8 @@ export const PATCH = route<Ctx>(async (req, { params }) => {
     await checkSong(themeSongUrl);
     await db.thread.update({ where: { id }, data: { themeSongUrl: themeSongUrl || null } });
   }
-  if (flags.locked !== undefined || flags.pinned !== undefined) {
-    if (!isMod(viewer)) throw new ApiError(403, "Only moderators can lock or pin threads.");
-    return setThreadFlags(viewer, id, flags);
+  if (pinned !== undefined) {
+    if (!isMod(viewer)) throw new ApiError(403, "Only moderators can pin threads.");
+    return pinThread(viewer, id, pinned);
   }
 });

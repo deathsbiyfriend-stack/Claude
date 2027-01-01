@@ -10,6 +10,7 @@ import { effortSchema, restraintField, scaleField } from "./scale/schemas";
 import { energyCost, isMove, MOST_ABILITIES } from "./stats";
 import { kindOf, lengthsOf, REACH_KEYS, readSupport, SUPPORT_KINDS, TWIST_KEYS, twistOf } from "./support";
 import { MOST_TEAMS } from "./teams";
+import { CLOSING_LIMIT, ENDINGS } from "./threads/turns";
 import { tidySong, youtubeVideo } from "./youtube";
 
 const trimmed = (min: number, max: number, label: string) =>
@@ -92,6 +93,7 @@ export const threadSchema = z.object({
   characterId: z.uuid().nullish(),
   factionId: z.uuid().nullish(),
   themeSongUrl: optionalAudio,
+  continues: z.uuid().nullish(),
   timeline: z.lazy(() => threadPlaceSchema).nullish(),
 });
 
@@ -159,8 +161,13 @@ export const reportSchema = z.object({ reason: trimmed(5, 500, "The reason") });
 /** From the form for a new thread: where on the Time Stream it takes place. */
 export const threadPlaceSchema = z.object({ eraId: z.uuid(), reference: reference.default("end"), direction: direction.default("after"), summary: z.string().trim().max(1000, "Keep this under 1,000 characters.").default("") });
 
+/** How a story ends, and the last words of whoever closes it. */
+export const closeSchema = z.object({ ending: z.enum(ENDINGS).nullish(), closing: z.string().trim().max(CLOSING_LIMIT, `Keep this under ${CLOSING_LIMIT} characters.`).nullish() });
+/** Which of their characters somebody means. */
+export const partSchema = z.object({ characterId: z.uuid() });
+export const stepOutSchema = partSchema.extend({ out: z.boolean().default(true) });
+
 export const threadPatchSchema = z.object({
-  locked: z.boolean().optional(),
   pinned: z.boolean().optional(),
   themeSongUrl: z.union([z.literal(""), audioUrl]).optional(),
 });

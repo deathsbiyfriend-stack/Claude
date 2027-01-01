@@ -1,5 +1,5 @@
 "use client";
-import { Archive, LogOut, Menu, Music2, Plus, Settings, Shield, UserRound, Users, Wrench } from "lucide-react";
+import { Archive, LogOut, Menu, MessagesSquare, Music2, Plus, Settings, Shield, UserRound, Users, Wrench } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import Link from "@/components/link";
@@ -62,6 +62,11 @@ export function UserMenu({ pending }: { pending: number }) {
         <DropdownMenuItem asChild>
           <Link href={`/u/${viewer.username}`}>
             <UserRound /> Profile and characters
+          </Link>
+        </DropdownMenuItem>
+        <DropdownMenuItem asChild>
+          <Link href="/threads/tracker">
+            <MessagesSquare /> Your threads
           </Link>
         </DropdownMenuItem>
         <DropdownMenuItem asChild>

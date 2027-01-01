@@ -255,7 +255,7 @@ async function immunities() {
 // ---- Threads
 
 const feedSelect = {
-  id: true, title: true, category: true, locked: true,
+  id: true, title: true, category: true, locked: true, ending: true,
   author: { select: { username: true } },
   faction: { select: { color: true } },
   posts: { where: { isOpening: true }, take: 1, select: { content: true, character: { select: { name: true, alias: true, portraitUrl: true } } } },
@@ -267,7 +267,7 @@ async function feedThread(t: Prisma.ThreadGetPayload<{ select: typeof feedSelect
   const board = (await listBoards()).find((b) => b.slug === t.category)?.name ?? t.category;
   const [opening] = t.posts;
   return {
-    id: t.id, title: t.title, locked: t.locked, board, author: t.author.username, content: opening.content,
+    id: t.id, title: t.title, locked: t.locked, ending: t.ending, board, author: t.author.username, content: opening.content,
     speaker: opening.character && calledBy(opening.character), portrait: opening.character?.portraitUrl ?? null, color: t.faction?.color ?? null,
     replies: t._count.posts, latest: latest && (latest.character ? calledBy(latest.character) : latest.author.username),
   };
@@ -314,7 +314,7 @@ export async function bump(threadId: string, by: { id: string; username: string 
   if (!channel) return problem;
   const t = await db.thread.findFirst({ where: { id: threadId, posts: { some: { isOpening: true, moderationStatus: "APPROVED" } } }, select: { ...feedSelect, lastPostAt: true } });
   if (!t) return "My databanks have no thread by that name.";
-  if (t.locked) return "That thread is locked. A moderator can reopen it.";
+  if (t.locked) return "That thread is locked, so there is nothing left to answer.";
   if (Date.now() - t.lastPostAt.getTime() < DAY) return "Somebody posted there in the last day. It does not need reviving yet.";
   const post = (await rowsFor([`thread:${t.id}`])).get(`thread:${t.id}`);
   const last = Number((post?.state as State | undefined)?.bumped ?? 0);
@@ -610,7 +610,7 @@ async function overdue() {
 // ---- The staff log
 
 const DID: Record<string, string> = {
-  APPROVE: "approved", DENY: "sent back", PUT_BACK: "put back up", RELEASE_COMMENT: "showed the comment on", HIDE_COMMENT: "hid the comment on", LOCK: "locked", UNLOCK: "unlocked", PIN: "pinned", UNPIN: "unpinned",
+  APPROVE: "approved", DENY: "sent back", PUT_BACK: "put back up", RELEASE_COMMENT: "showed the comment on", HIDE_COMMENT: "hid the comment on", LOCK: "locked", UNLOCK: "unlocked", THREAD_SELF_LOCK: "closed their own thread", THREAD_MOD_LOCK: "locked", THREAD_UNLOCK: "unlocked", PIN: "pinned", UNPIN: "unpinned",
   END_FIGHT: "called off the fight in", BAN: "banned", UNBAN: "lifted the ban on", RESET_LINK: "made a password link for", SET_STATS: "set the attributes of", UNRANK: "moved out of the ranking:", RANK: "put back in the ranking:", REMOVE_BANNER: "removed the banner of", REMOVE_POST: "removed a post in", REMOVE_THREAD: "removed the thread", REJECT: "took back the approval of", REMOVE_WANTED: "took a wish off the wanted list for",
   TIMELINE_EVENT_CREATE: "added to the Time Stream", TIMELINE_EVENT_APPROVE: "approved the event", TIMELINE_EVENT_DENY: "sent back the event", TIMELINE_EVENT_DELETE: "took this off the Time Stream:", TIMELINE_FIXED_POINT_CREATE: "made a Fixed Point of", TIMELINE_FIXED_POINT_EDIT: "changed the Fixed Point", TIMELINE_ERA_EDIT: "changed the era", TIMELINE_FLASHPOINT_CREATE: "added the Flashpoint", TIMELINE_BRANCH_CREATE: "opened the branch", TIMELINE_BRANCH_ARCHIVE: "archived the branch",
   PULSE_UP: "let onto Pulse", PULSE_DOWN: "took off Pulse", PULSE_BACK: "put back on Pulse", PHONE_VERIFY: "gave the tick on Pulse to", PHONE_UNVERIFY: "took the tick on Pulse from", PHONE_RESERVE: "kept back a handle:", PHONE_RELEASE: "freed up a handle:", PHONE_DESK: "added a news desk:", PHONE_DESK_EDIT: "changed the news desk", PHONE_DESK_CLOSE: "closed the news desk",

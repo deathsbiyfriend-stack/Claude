@@ -9,6 +9,8 @@ import { notify, queueChanged, threadChanged } from "./notify";
 import { newStory } from "./phone/newsroom";
 import { readSettings } from "./settings";
 import { isMod, type Viewer } from "./roles";
+import { linkNext, mayContinue } from "./threads/closing";
+import { tellWhoseTurn } from "./threads/turn-notices";
 import type { Prisma } from "../generated/prisma/client";
 
 export const PAGE_SIZE = 20;
@@ -63,7 +65,7 @@ export async function assertSpeaker(authorId: string, characterId: string | null
 
 export async function createThread(
   viewer: Viewer,
-  input: { title: string; category: string; content: string; characterId?: string | null; factionId?: string | null; themeSongUrl?: string | null; /** Which unfinished writing this was. */ draft?: string },
+  input: { title: string; category: string; content: string; characterId?: string | null; factionId?: string | null; themeSongUrl?: string | null; /** The thread this one goes on from. */ continues?: string | null; /** Which unfinished writing this was. */ draft?: string },
 ) {
   const board = await getBoard(input.category);
   if (!board) throw new ApiError(422, "Choose a board.");
@@ -73,6 +75,7 @@ export async function createThread(
   const member = speaker && (!speaker.isSystemNpc || isMod(viewer)) && speaker.memberships.some((m) => m.factionId === input.factionId);
   if (input.factionId && !member) throw new ApiError(403, "Only members of that faction can start a faction thread.");
   await assertFonts(viewer.id, input.content);
+  const before = input.continues ? await mayContinue(viewer, input.continues) : null;
 
   const thread = await db.thread.create({
     data: {
@@ -87,6 +90,7 @@ export async function createThread(
   });
   await finishDraft(viewer.id, input.draft ?? "new-thread");
   await newStory(thread.id);
+  if (before) await linkNext(viewer, before, thread);
   return { id: thread.id, coins: await onPosted(thread.posts[0].id) };
 }
 
@@ -119,7 +123,7 @@ export const findMentions = (text: string) => [...new Set([...text.matchAll(MENT
 export async function onPosted(postId: string) {
   const post = await db.post.findUnique({
     where: { id: postId },
-    include: { author: { select: { id: true, username: true } }, thread: { select: { id: true, title: true, authorId: true } }, parent: { select: { authorId: true } }, character: { select: { name: true } } },
+    include: { author: { select: { id: true, username: true } }, thread: { select: { id: true, title: true, authorId: true } }, parent: { select: { authorId: true } }, character: { select: { name: true, alias: true } } },
   });
   // Its author deleted it in the same moment.
   if (!post) return 0;
@@ -137,7 +141,7 @@ export async function onPosted(postId: string) {
 
   const told = new Set([post.authorId]);
   const href = `/threads/${thread.id}#post-${post.id}`;
-  const who = post.character?.name ?? post.author.username;
+  const who = post.character?.alias || post.character?.name || post.author.username;
 
   const mentions = findMentions(post.content);
   if (mentions.length > 0) {
@@ -154,6 +158,7 @@ export async function onPosted(postId: string) {
       told.add(id);
       await notify(id, { type: "REPLY", title: `${who} replied`, body: thread.title, href });
     }
+    if (post.characterId) await tellWhoseTurn(post, who, told);
   }
   await threadTurned(thread.id);
   threadChanged(thread.id);
@@ -207,7 +212,7 @@ async function removal(tx: Tx, viewer: Viewer, post: { id: string; authorId: str
   if (!post.isOpening) return { ids: [post.id], whole: false };
   // The first post takes the thread with it, so nobody else's writing may be in there.
   const all = await tx.post.findMany({ where: { threadId: post.threadId }, select: { id: true, authorId: true, kind: true } });
-  if (all.some((p) => p.authorId !== post.authorId)) throw new ApiError(409, `This starts the thread, and other people have written in it. ${mine ? "Deleting it would take their posts too. You can edit it, or ask a moderator to lock the thread." : "Removing it would take their posts too. Remove theirs first, or lock the thread."}`);
+  if (all.some((p) => p.authorId !== post.authorId)) throw new ApiError(409, `This starts the thread, and other people have written in it. ${mine ? "Deleting it would take their posts too. You can edit it, or lock the thread." : "Removing it would take their posts too. Remove theirs first, or lock the thread."}`);
   if (all.some((p) => p.kind === "COMBAT") || (await tx.encounter.count({ where: { threadId: post.threadId, status: { in: ["ACTIVE", "ENDED"] } } })) > 0) throw new ApiError(409, "There was a fight in this thread, so it stays. You can still edit this post.");
   return { ids: all.map((p) => p.id), whole: true };
 }

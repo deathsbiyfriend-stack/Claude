@@ -12,6 +12,7 @@ import { RankBadge } from "@/components/rank-badge";
 import { StatusTag } from "@/components/page-header";
 import { SkirmishRows } from "@/components/skirmish/rows";
 import { Story } from "@/components/story";
+import { TurnMark } from "@/components/threads/turn-mark";
 import { PhoneLink } from "@/components/shell/phone-button";
 import { Star } from "@/components/timeline/star";
 import { TimeAgo } from "@/components/time-ago";
@@ -24,6 +25,7 @@ import { latestPosts as latestOnPulse } from "@/lib/phone/pulse";
 import type { Viewer } from "@/lib/roles";
 import { fightsNow } from "@/lib/nemesis/read";
 import { skirmishesNow } from "@/lib/skirmish/read";
+import { count } from "@/lib/threads/turns";
 import { latestEvents } from "@/lib/timeline/read";
 import { years } from "@/lib/timeline/stream";
 import { getViewer } from "@/lib/viewer";
@@ -279,13 +281,14 @@ function Hero() {
 
 /** What a signed-in player sees first: anything that is waiting on them, and their characters. */
 async function Desk({ viewer }: { viewer: Viewer }) {
-  const { tasks, characters, npcs, waiting } = await deskFor(viewer);
+  const { tasks, scenes, turns, characters, npcs, waiting } = await deskFor(viewer);
+  const busy = tasks.length + scenes.length > 0;
   return (
     <section className="bg-well">
       <div className="page grid grid-cols-1 gap-x-12 gap-y-8 py-9 lg:grid-cols-2">
         <div>
-          <h1 className="display text-4xl sm:text-5xl">{tasks.length > 0 ? "Waiting on you" : `Nothing waiting, ${viewer.username}`}</h1>
-          {tasks.length > 0 ? (
+          <h1 className="display text-4xl sm:text-5xl">{busy ? "Waiting on you" : `Nothing waiting, ${viewer.username}`}</h1>
+          {busy ? (
             <ul className="mt-5 space-y-1.5">
               {tasks.map((t) => (
                 <li key={t.key}>
@@ -299,14 +302,33 @@ async function Desk({ viewer }: { viewer: Viewer }) {
                   </Link>
                 </li>
               ))}
+              {scenes.map((s) => (
+                <li key={s.threadId} data-testid="home-turn">
+                  <Link href={`/threads/${s.threadId}#post-${s.firstNew}`} className="group flex items-center gap-4 rounded-md bg-card px-4 py-3 hover:bg-accent">
+                    <TurnMark turn="needs_response" className="mb-1" />
+                    <span className="min-w-0 flex-1">
+                      <span className="block font-bold [overflow-wrap:anywhere]">{s.title}</span>
+                      <span className="line-clamp-2 block text-sm text-muted-foreground">
+                        {count(s.newPosts, "new post")} for {s.cast.find((c) => c.characterId === s.characterId)?.name}. {s.last.name} wrote <TimeAgo date={s.last.at} />
+                      </span>
+                    </span>
+                    <ArrowRight className="size-4.5 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-1" aria-hidden />
+                  </Link>
+                </li>
+              ))}
             </ul>
           ) : (
-            <p className="mt-3 max-w-md text-lg text-muted-foreground">No fights on your turn and nothing sent back. A good moment to start something.</p>
+            <p className="mt-3 max-w-md text-lg text-muted-foreground">Nobody is waiting for you to write or to fight, and nothing was sent back. A good moment to start something.</p>
           )}
           <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-3">
             <Button asChild>
               <Link href="/threads/new">Start a thread</Link>
             </Button>
+            {characters.length + npcs > 0 && (
+              <Link href="/threads/tracker" className="inline-link font-semibold" data-testid="home-tracker">
+                {turns > scenes.length ? `All ${turns} threads that wait for you` : "All your threads"}
+              </Link>
+            )}
             {waiting > 0 && (
               <p className="text-muted-foreground">
                 {waiting} {waiting === 1 ? "character is" : "characters are"} with the moderators.

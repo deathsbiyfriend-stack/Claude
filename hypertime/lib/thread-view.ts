@@ -51,7 +51,7 @@ export type ThreadPost = NonNullable<ReturnType<typeof present>>;
 export async function getThread(id: string, viewer: Viewer | null) {
   const thread = await db.thread.findFirst({
     where: { AND: [{ id }, visibleThreads(viewer)] },
-    include: { author: { select: { id: true, username: true } }, faction: { select: { slug: true, name: true, color: true } }, posts: { orderBy: { createdAt: "asc" }, include: postInclude } },
+    include: { author: { select: { id: true, username: true } }, lockedBy: { select: { username: true } }, faction: { select: { slug: true, name: true, color: true } }, posts: { orderBy: { createdAt: "asc" }, include: postInclude } },
   });
   if (!thread) return null;
   const { posts: rows, ...rest } = thread;

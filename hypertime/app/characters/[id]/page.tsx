@@ -26,7 +26,7 @@ import { ScaleSection } from "@/components/scale/section";
 import { PhoneLink } from "@/components/shell/phone-button";
 import { StatPanels } from "@/components/stat-panels";
 import { Story } from "@/components/story";
-import { TimeAgo } from "@/components/time-ago";
+import { CharacterThreads } from "@/components/threads/character-threads";
 import { Button } from "@/components/ui/button";
 import { abilityEffect, abilityNotes } from "@/lib/ability-text";
 import { ATTRIBUTE_KEYS, pickStats, toAttributeKey } from "@/lib/attributes";
@@ -34,6 +34,7 @@ import { showcase } from "@/lib/cards/cards";
 import { getCharacter } from "@/lib/characters";
 import { forStrength, fromBoost } from "@/lib/boosters/purse";
 import { db } from "@/lib/db";
+import { scenesOf } from "@/lib/threads/tracker";
 import { firstAppearance } from "@/lib/comics/read";
 import { nemesisPart } from "@/lib/nemesis/read";
 import { inSkirmish } from "@/lib/skirmish/read";
@@ -61,15 +62,9 @@ export default async function CharacterPage({ params }: PageProps<"/characters/[
   const loadout = toLoadout(c.cosmetics);
   const teams = c.memberships.map((m) => m.faction);
 
-  const [looks, posts, inventory, factions, rankItem, power, welcome, appearances, phone, nemesis, first, skirmish] = await Promise.all([
+  const [looks, scenes, inventory, factions, rankItem, power, welcome, appearances, phone, nemesis, first, skirmish] = await Promise.all([
     showcase(c.id),
-    db.post.findMany({
-      where: { characterId: c.id, moderationStatus: "APPROVED" },
-      orderBy: { createdAt: "desc" },
-      distinct: ["threadId"],
-      take: 5,
-      select: { id: true, createdAt: true, thread: { select: { id: true, title: true } } },
-    }),
+    scenesOf(viewer, c.id, c.mine && !c.droppedAt),
     c.keeps ? db.inventory.findMany({ where: { userId: viewer!.id }, include: { item: true }, orderBy: { createdAt: "asc" } }) : [],
     c.keeps && c.approved ? db.faction.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true, color: true } }) : [],
     c.mine && c.approved && !c.isNpc ? db.shopItem.findFirst({ where: { type: "RANK_UP" }, select: { id: true, cost: true, available: true } }) : null,
@@ -349,21 +344,7 @@ export default async function CharacterPage({ params }: PageProps<"/characters/[
             </section>
           )}
 
-          {posts.length > 0 && (
-            <section>
-              <h2 className="mb-3 text-3xl">Seen in</h2>
-              <ul className="space-y-3">
-                {posts.map((p) => (
-                  <li key={p.id}>
-                    <Link href={`/threads/${p.thread.id}#post-${p.id}`} className="font-semibold text-link hover:underline">
-                      {p.thread.title}
-                    </Link>
-                    <TimeAgo date={p.createdAt} className="block text-sm text-muted-foreground" />
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
+          {scenes.total > 0 && <CharacterThreads characterId={c.id} scenes={scenes} mine={c.mine && !dropped} />}
           {c.isNpc && !dropped && (c.keeps || viewer?.role === "ADMIN") && <DeleteNpc npc={{ id: c.id, name: display }} />}
           {c.mine && !c.isNpc && !dropped && <DropButton characterId={c.id} name={display} original={c.kind === "ORIGINAL"} tokenSpent={c.tokenSpent} claimed={c.claimedAs !== null} played={c.played} welcome={welcome} />}
         </aside>

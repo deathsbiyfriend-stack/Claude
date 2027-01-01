@@ -39,14 +39,14 @@ function kindFor(blank: Opening, boards: Board[], speakers: SpeakerWithTeams[], 
   };
 }
 
-export function ThreadForm({ speakers, boards, initialBoard, initialFaction }: { speakers: SpeakerWithTeams[]; boards: Board[]; initialBoard: string; initialFaction: string | null }) {
+export function ThreadForm({ before, speakers, boards, initialBoard, initialFaction }: { /** The thread this one goes on from, and a name for it. */ before: { id: string; title: string; next: string } | null; speakers: SpeakerWithTeams[]; boards: Board[]; initialBoard: string; initialFaction: string | null }) {
   const router = useRouter();
   const { run, pending, error, fields } = useRequest();
   const startWith = speakers.find((s) => !s.isSystemNpc && s.teams.some((t) => t.id === initialFaction)) ?? firstSpeaker(speakers);
   const getBoard = (slug: string) => boards.find((b) => b.slug === slug);
   const [kind] = useState(() => {
     const first = startWith?.id ?? null;
-    return kindFor({ title: "", board: initialBoard, text: "", theme: "", speaker: (getBoard(initialBoard)?.inCharacter ?? true) ? first : null, faction: initialFaction, place: null }, boards, speakers, first);
+    return kindFor({ title: before?.next ?? "", board: initialBoard, text: "", theme: "", speaker: (getBoard(initialBoard)?.inCharacter ?? true) ? first : null, faction: initialFaction, place: null }, boards, speakers, first);
   });
   const draft = useDraft("new-thread", kind);
   const { keeper, back } = draft;
@@ -86,7 +86,7 @@ export function ThreadForm({ speakers, boards, initialBoard, initialFaction }: {
         void run(async () => {
           const made = await keeper.send(() =>
             api<{ id: string; coins: number; event?: { status: string } | { problem: string } | null }>("/api/threads", {
-              json: { title, category: board, content: text, characterId: speaker, factionId: listed, themeSongUrl: theme, timeline: inCharacter ? placeToSend(place, firstEvents) : undefined },
+              json: { title, category: board, content: text, characterId: speaker, factionId: listed, themeSongUrl: theme, continues: before?.id, timeline: inCharacter ? placeToSend(place, firstEvents) : undefined },
             }),
           );
           const event = made.event && "status" in made.event ? (made.event.status === "PENDING" ? " Its event is with the moderators." : " Its event is on the Time Stream.") : "";
@@ -103,6 +103,18 @@ export function ThreadForm({ speakers, boards, initialBoard, initialFaction }: {
         });
       }}
     >
+      {before && (
+        <p className="rounded-md bg-card px-5 py-4 [overflow-wrap:anywhere]" data-testid="continues">
+          This goes on from{" "}
+          <Link href={`/threads/${before.id}`} className="inline-link font-bold">
+            {before.title}
+          </Link>
+          . The two are linked, and everybody who was in it is told.{" "}
+          <Link href="/threads/new" className="inline-link">
+            Start something new instead
+          </Link>
+        </p>
+      )}
       {back && (
         <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-3 rounded-md bg-card px-5 py-4" role="status">
           <p className="min-w-0 flex-1 basis-60">Your unfinished thread{getBoard(board) && <> for {getBoard(board)!.name}</>} is back, just as you left it.</p>

@@ -1,0 +1,36 @@
+/*
+ * Whose turn it is, said in speech balloons. Yours is full and points at the story. Theirs has the three dots of somebody
+ * who is still writing. When nobody has to say anything the balloon has no tail.
+ */
+.tn { --tn: var(--secondary); --tn-ink: var(--muted-foreground); position: relative; display: inline-flex; width: fit-content; height: 1.5rem; flex-shrink: 0; align-items: center; gap: 0.4em; border-radius: 0.3rem; padding-inline: 0.55rem; background: var(--tn); color: var(--tn-ink); font-size: 0.8125rem; font-weight: 800; font-stretch: 82%; line-height: 1; white-space: nowrap; }
+.tn[data-turn="needs_response"] { --tn: #0b6e39; --tn-ink: #fff; }
+.tn[data-turn="waiting_on"] { --tn: color-mix(in srgb, var(--shield) 17%, var(--card)); --tn-ink: #0d4a9c; }
+.dark .tn[data-turn="needs_response"] { --tn: #58dc93; --tn-ink: #04200f; }
+.dark .tn[data-turn="waiting_on"] { --tn: #1d3b7c; --tn-ink: #b5d5ff; }
+.tn[data-turn="locked"] { --tn: #0a1130; --tn-ink: #eef2ff; box-shadow: inset 0 0 0 1px rgb(150 176 255 / 0.28); }
+.tn:is([data-turn="needs_response"], [data-turn="waiting_on"])::after { content: ""; position: absolute; top: calc(100% - 0.5px); left: 0.65rem; width: 0.6rem; height: 0.4rem; background: var(--tn); clip-path: polygon(0 0, 100% 0, 12% 100%); }
+.tn-dots { display: inline-flex; gap: 0.18em; }
+.tn-dots > i { width: 0.3em; height: 0.3em; border-radius: 50%; background: currentcolor; animation: tn-dot 1.5s ease-in-out infinite; }
+.tn-dots > i:nth-child(2) { animation-delay: 0.18s; }
+.tn-dots > i:nth-child(3) { animation-delay: 0.36s; }
+@keyframes tn-dot { 0%, 60%, 100% { opacity: 0.35; translate: 0 0; } 30% { opacity: 1; translate: 0 -0.14em; } }
+
+/* The last panel of a story. A caption on the falling diagonal of the covers, and who closed it next to it. */
+.ending { --cap: #0a1130; --cap-ink: #eef2ff; --cap-dot: rgb(150 176 255 / 0.16); display: grid; overflow: hidden; border-radius: var(--radius-md, 3px); background: var(--card); }
+.ending[data-ending="THE_END"] { --cap: #ffc629; --cap-ink: #0b1437; --cap-dot: rgb(11 20 55 / 0.15); }
+.ending[data-ending="CONTINUED"] { --cap: #b3152d; --cap-ink: #fff; --cap-dot: rgb(255 255 255 / 0.15); }
+.ending-cap { position: relative; isolation: isolate; display: flex; align-items: center; padding: 1.4rem 1.5rem; color: var(--cap-ink); }
+.ending-cap::before { content: ""; position: absolute; inset: 0; z-index: -1; background: radial-gradient(circle, var(--cap-dot) 32%, transparent 36%) 0 0 / 11px 11px, radial-gradient(circle, var(--cap-dot) 32%, transparent 36%) 5.5px 5.5px / 11px 11px, var(--cap); }
+.ending-words { font-size: 2.6rem; }
+@media (min-width: 40rem) {
+  .ending { grid-template-columns: auto minmax(0, 1fr); }
+  .ending-cap { min-width: 13rem; padding: 1.75rem 4rem 1.75rem 1.75rem; }
+  .ending-cap::before { clip-path: polygon(0 0, 100% 0, calc(100% - 2.4rem) 100%, 0 100%); }
+  /* The arrow that closes every other issue. */
+  .ending[data-ending="CONTINUED"] .ending-cap::before { clip-path: polygon(0 0, calc(100% - 2.2rem) 0, 100% 50%, calc(100% - 2.2rem) 100%, 0 100%); }
+  .ending-words { max-width: 11rem; }
+}
+.ending-small { .ending-cap { min-width: 0; padding: 0.9rem 2.6rem 0.9rem 1rem; } .ending-words { font-size: 1.5rem; } }
+/* It lands once, when the page opens on it. */
+.ending-lands .ending-words { animation: ending-land 0.45s cubic-bezier(0.2, 1.4, 0.4, 1) backwards; }
+@keyframes ending-land { from { opacity: 0; scale: 1.5; rotate: -3deg; } }

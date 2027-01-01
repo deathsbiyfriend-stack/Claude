@@ -18,7 +18,8 @@ export default async function BoardPage({ params, searchParams }: PageProps<"/bo
   const board = await getBoard((await params).slug);
   if (!board) notFound();
   const page = Math.max(1, Math.trunc(Number((await searchParams).page)) || 1);
-  const { threads, pages, total } = await listThreads(await getViewer(), { category: board.slug, page });
+  const viewer = await getViewer();
+  const { threads, pages, total } = await listThreads(viewer, { category: board.slug, page });
   const start = (
     <Button asChild variant="gold">
       <Link href={`/threads/new?board=${board.slug}`}>Start a thread</Link>
@@ -47,7 +48,7 @@ export default async function BoardPage({ params, searchParams }: PageProps<"/bo
         ) : threads.length === 0 ? (
           <EmptyState title="There is nothing on this page" action={<Link className="inline-link" href={`/boards/${board.slug}`}>Back to the first page</Link>} />
         ) : (
-          <ThreadList threads={threads} />
+          <ThreadList threads={threads} viewerId={viewer?.id} />
         )}
         <Pager page={page} pages={pages} href={(p) => `/boards/${board.slug}?page=${p}`} />
       </div>

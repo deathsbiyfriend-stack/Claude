@@ -46,6 +46,7 @@ export function SettingsForm({ settings }: { settings: Settings }) {
         <Toggle label="Play thread themes" hint="When a thread has a theme song, start it as you open the thread." checked={current.musicAutoplay} onChange={(musicAutoplay) => save({ musicAutoplay })} />
         <Toggle label="Review results" hint="Pop up as soon as a moderator approves or returns your work. They always reach your notifications." checked={current.notifications.modApproval} onChange={(modApproval) => save({ notifications: { ...current.notifications, modApproval } })} />
         <Toggle label="Mentions" hint="Tell me when someone writes @ and my name." checked={current.notifications.mentions} onChange={(mentions) => save({ notifications: { ...current.notifications, mentions } })} />
+        <Toggle label="Your turn" hint="Tell me once when somebody writes in a scene and it becomes the turn of one of my characters." checked={current.notifications.turns} onChange={(turns) => save({ notifications: { ...current.notifications, turns } })} />
       </div>
     </div>
   );

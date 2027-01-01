@@ -1,7 +1,7 @@
 import { settleBoosters } from "./boosters/settle";
 import { db } from "./db";
 import { DRAFT_DAYS } from "./draft-sync";
-import { notify, threadChanged } from "./notify";
+import { notify } from "./notify";
 import { RULES } from "./rules";
 
 const DAY = 24 * 60 * 60_000;
@@ -9,11 +9,15 @@ export const QUIET_THREAD_DAYS = 7;
 
 /** Locks threads nobody has answered in a week. Pinned threads stay open. */
 export async function lockQuietThreads(now = new Date()) {
+  const week = new Date(now.getTime() - QUIET_THREAD_DAYS * DAY);
+  const { lockQuiet } = await import("./threads/closing");
   const threads = await db.thread.findMany({
     where: {
       locked: false,
       pinned: false,
-      lastPostAt: { lt: new Date(now.getTime() - QUIET_THREAD_DAYS * DAY) },
+      lastPostAt: { lt: week },
+      // Somebody who opens one again gets another week.
+      OR: [{ reopenedAt: null }, { reopenedAt: { lt: week } }],
       // Somebody may still be on their way.
       encounters: { none: { kind: { in: ["BOSS", "SKIRMISH"] }, status: { in: ["CHALLENGED", "ACTIVE"] } } },
       posts: { none: { isOpening: false, moderationStatus: { not: "DENIED" } } },
@@ -21,17 +25,9 @@ export async function lockQuietThreads(now = new Date()) {
     },
     select: { id: true, title: true, authorId: true },
   });
-  for (const thread of threads) {
-    await db.thread.update({ where: { id: thread.id }, data: { locked: true } });
-    await notify(thread.authorId, {
-      type: "THREAD",
-      title: "Your thread was locked",
-      body: `"${thread.title}" had no replies for ${QUIET_THREAD_DAYS} days. Ask a moderator if you want it reopened.`,
-      href: `/threads/${thread.id}`,
-    });
-    threadChanged(thread.id);
-  }
-  return threads.length;
+  let locked = 0;
+  for (const thread of threads) if (await lockQuiet(thread, QUIET_THREAD_DAYS)) locked++;
+  return locked;
 }
 
 /** Nobody took them on in two months, so the wanted list lets go of them. Asking again takes a moment. */

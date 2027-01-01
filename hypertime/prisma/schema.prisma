@@ -128,6 +128,7 @@ model User {
 
   characters         Character[]
   threads            Thread[]
+  threadsClosed      Thread[]               @relation("ThreadsClosed")
   posts              Post[]
   announcements      Announcement[]
   inventory          Inventory[]
@@ -283,6 +284,7 @@ model Character {
   cosmetics       CharacterCosmetic[]
   memberships     FactionMember[]
   posts           Post[]
+  scenes          ThreadParticipant[]
   combatants      Combatant[]
   notices         Announcement[]
   immunities      Immunity[]
@@ -494,33 +496,70 @@ model FactionMember {
 }
 
 model Thread {
-  id              String   @id @default(uuid(7)) @db.Uuid
+  id              String    @id @default(uuid(7)) @db.Uuid
   title           String
   category        String
-  authorId        String   @db.Uuid
-  factionId       String?  @db.Uuid
+  authorId        String    @db.Uuid
+  factionId       String?   @db.Uuid
   themeSongUrl    String?
-  locked          Boolean  @default(false)
-  pinned          Boolean  @default(false)
-  lastPostAt      DateTime @default(now())
+  locked          Boolean   @default(false)
+  // Who closed it, when, and how the story ended. See lib/threads/closing.ts.
+  lockedHow       String? // AUTHOR | STAFF | QUIET
+  lockedById      String?   @db.Uuid
+  lockedAt        DateTime?
+  ending          String? // THE_END | CONTINUED
+  closing         String? // the last words of whoever closed it
+  nextId          String?   @db.Uuid // where the story goes on
+  // Somebody opened it up again, so the week without a reply counts from here.
+  reopenedAt      DateTime?
+  pinned          Boolean   @default(false)
+  lastPostAt      DateTime  @default(now())
   // The event on the Time Stream that this thread tells. See lib/timeline.
-  timelineEventId String?  @db.Uuid
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+  timelineEventId String?   @db.Uuid
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
 
-  author     User         @relation(fields: [authorId], references: [id], onDelete: Cascade)
-  faction    Faction?     @relation(fields: [factionId], references: [id], onDelete: SetNull)
+  author     User                @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  faction    Faction?            @relation(fields: [factionId], references: [id], onDelete: SetNull)
   posts      Post[]
   encounters Encounter[]
   pulse      PulsePost[]
   looks      ThreadLook[]
   // One thread is one issue of one comic at most. See lib/comics.
   comicIssue ComicIssue?
+  lockedBy   User?               @relation("ThreadsClosed", fields: [lockedById], references: [id], onDelete: SetNull)
+  next       Thread?             @relation("ThreadsInOrder", fields: [nextId], references: [id], onDelete: SetNull)
+  before     Thread[]            @relation("ThreadsInOrder")
+  cast       ThreadParticipant[]
 
   @@index([authorId])
   @@index([factionId])
   @@index([category, pinned, lastPostAt])
+  @@index([nextId])
   @@map("threads")
+}
+
+// Which characters write in which thread, and when each of them last did. The database fills this in by itself whenever a
+// post comes, goes, is sent back or changes hands: see the thread_tracker migration. Only leftAt and nudgedAt are ours to set.
+model ThreadParticipant {
+  threadId    String    @db.Uuid
+  characterId String    @db.Uuid
+  joinedAt    DateTime
+  lastPostAt  DateTime
+  // The player who wrote that post. Anybody can write as one of the forum's NPCs.
+  lastById    String    @db.Uuid
+  posts       Int
+  // Their player took them out of the thread. Posting again brings them back.
+  leftAt      DateTime?
+  // When their player last asked the others to go on.
+  nudgedAt    DateTime?
+
+  thread    Thread    @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  character Character @relation(fields: [characterId], references: [id], onDelete: Cascade)
+
+  @@id([threadId, characterId])
+  @@index([characterId, leftAt])
+  @@map("thread_participants")
 }
 
 model Post {
@@ -1090,7 +1129,7 @@ model ModerationAction {
   moderatorId String    @db.Uuid
   targetType  String // CHARACTER | POST | THREAD | CODEX | USER | DISCORD_CONFIG | TIMELINE_EVENT | TIMELINE_ERA | TIMELINE_BRANCH
   targetId    String    @db.Uuid
-  action      String // APPROVE | DENY | RELEASE_COMMENT | HIDE_COMMENT | LOCK | UNLOCK | PIN | UNPIN | END_FIGHT | BAN | UNBAN | RESET_LINK | SET_STATS | REMOVE_BANNER | REJECT | DISCORD_CONFIG_SET
+  action      String // APPROVE | DENY | RELEASE_COMMENT | HIDE_COMMENT | THREAD_SELF_LOCK | THREAD_MOD_LOCK | THREAD_UNLOCK | PIN | UNPIN | END_FIGHT | BAN | UNBAN | RESET_LINK | SET_STATS | REMOVE_BANNER | REJECT | DISCORD_CONFIG_SET
   comment     String?
   createdAt   DateTime  @default(now())
   // When Skeets copied this to the staff log on Discord.

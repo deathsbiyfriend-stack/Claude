@@ -189,14 +189,14 @@ export function fixedPointCard(e: { id: string; title: string; description: stri
 
 // ---- Threads and fights
 
-export type FeedThread = { id: string; title: string; locked: boolean; board: string; author: string; speaker: string | null; portrait: string | null; content: string; color: string | null; replies: number; latest: string | null };
+export type FeedThread = { id: string; title: string; locked: boolean; /** How its author closed it. */ ending: string | null; board: string; author: string; speaker: string | null; portrait: string | null; content: string; color: string | null; replies: number; latest: string | null };
 
 export function threadCard(t: FeedThread): Card {
   const e = embed(plain(t.title), hex(t.color, COLOR.blue))
     .setURL(at(`/threads/${t.id}`))
     .setAuthor({ name: `${t.speaker ?? t.author} in ${t.board}` })
     .setDescription(excerpt(t.content, 300) || "Pictures only. Open it to see.")
-    .setFooter({ text: [t.replies ? count(t.replies, "reply", "replies") : "No replies yet", t.latest && `latest from ${t.latest}`, t.locked && "locked"].filter(Boolean).join(", ") });
+    .setFooter({ text: [t.replies ? count(t.replies, "reply", "replies") : "No replies yet", t.latest && `latest from ${t.latest}`, t.locked && (t.ending === "THE_END" ? "the end" : t.ending === "CONTINUED" ? "to be continued" : "locked")].filter(Boolean).join(", ") });
   return { embeds: [withPicture(e, t.portrait)], components: [row(link(`/threads/${t.id}`, t.locked ? "Read it" : "Read and reply"))] };
 }
 

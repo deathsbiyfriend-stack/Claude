@@ -21,6 +21,11 @@ export default async function BoardsPage() {
                 <Link href="/admin?tab=boards">Add, edit or move boards</Link>
               </Button>
             )}
+            {viewer && (
+              <Button asChild variant="outline">
+                <Link href="/threads/tracker">Your threads</Link>
+              </Button>
+            )}
             <Button asChild>
               <Link href="/threads/new">Start a thread</Link>
             </Button>

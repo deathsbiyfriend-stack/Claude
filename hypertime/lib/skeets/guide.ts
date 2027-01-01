@@ -126,6 +126,9 @@ Characters from before this keep working. To give yours a type and a weakness, e
 - Your writing is saved as you go, so you can start on your phone and finish on a computer.
 - Every character can have their own look around their posts, with colors, a ring, a picture and fonts. Choose **Design their card** on their page.
 
+- **Whose turn is it?** ${page("/threads/tracker", "Your threads")} keeps track of it for every character, and so does \`/forum turns\`.
+- You can close a thread that you started, with **The end** or **To be continued** and a few last words.
+
 Once you agree, start the thread on ${page("/boards", "the website")}. If it goes quiet, \`/bump\` puts it back in front of people.`,
     links: [["/boards", "See the boards"]],
   },
@@ -241,6 +244,7 @@ If you stop, everything on the forum stays for ${GRACE_DAYS} more days. \`/boost
 - \`/link\` connects your forum account. Do this one first.
 - \`/sheet\` shows a character, and \`/ranking\` is the leaderboard, for everybody or for one scale.
 - \`/forum post\` and \`/forum reply\` write on the website from here.
+- \`/forum turns\` lists the threads that wait for you.
 - \`/coins\`, \`/shop\` and \`/inventory\` are your things.
 - \`/roll 2d6+3\` rolls dice, and \`/roll strength\` uses your character.
 - \`/codex search\` and \`/ask\` are for lore, and \`/timeline\` for our own history.

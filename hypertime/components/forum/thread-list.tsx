@@ -2,12 +2,14 @@ import { Lock, Pin, Swords } from "lucide-react";
 import Link from "@/components/link";
 import type { ThreadListItem } from "@/lib/forum";
 import { listBoards } from "@/lib/boards";
+import { turnsAmong } from "@/lib/threads/tracker";
 import { Portrait, UserAvatar } from "../avatar";
 import { StatusTag } from "../page-header";
+import { TurnMark } from "../threads/turn-mark";
 import { TimeAgo } from "../time-ago";
 
-export async function ThreadList({ threads, showBoard }: { threads: ThreadListItem[]; showBoard?: boolean }) {
-  const boards = showBoard ? new Map((await listBoards()).map((b) => [b.slug, b.name])) : null;
+export async function ThreadList({ threads, showBoard, viewerId }: { threads: ThreadListItem[]; showBoard?: boolean; /** Marks the threads it is their turn in. */ viewerId?: string }) {
+  const [boards, turns] = await Promise.all([showBoard ? listBoards().then((all) => new Map(all.map((b) => [b.slug, b.name]))) : null, viewerId && threads.length > 0 ? turnsAmong(viewerId) : null]);
   return (
     <ul className="space-y-1.5">
       {threads.map((t) => {
@@ -30,6 +32,7 @@ export async function ThreadList({ threads, showBoard }: { threads: ThreadListIt
                 <Link href={`/threads/${t.id}`} className="text-lg leading-tight font-bold [font-stretch:88%] outline-none after:absolute after:inset-0 after:rounded-md focus-visible:after:ring-3 focus-visible:after:ring-ring focus-visible:after:ring-inset">
                   {t.title}
                 </Link>
+                {turns?.has(t.id) && <TurnMark turn="needs_response" />}
                 {opening && opening.moderationStatus !== "APPROVED" && <StatusTag status={opening.moderationStatus} />}
               </div>
               <p className="mt-1 text-sm text-muted-foreground">

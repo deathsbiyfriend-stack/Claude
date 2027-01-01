@@ -6,6 +6,8 @@ import { createPost, createThread, visibleThreads } from "../../forum";
 import { takeToken } from "../../rate-limit";
 import type { Viewer } from "../../roles";
 import { postSchema, threadSchema } from "../../schemas";
+import { yourTurns } from "../../threads/tracker";
+import { count as many } from "../../threads/turns";
 import { act, boardChoices, characterChoices, choice, findBoard, findCharacter, findThread, form, menu, speakerChoices, threadChoices, writing, type Module } from "../ask";
 import { at, COLOR, embed, link, row } from "../cards";
 import { bump } from "../relay";
@@ -42,6 +44,7 @@ export const writingCommands: Module = {
         .setName("forum")
         .setDescription("Read and write on the forum without leaving Discord")
         .addSubcommand((s) => s.setName("search").setDescription("Find a thread").addStringOption((o) => o.setName("for").setDescription("Words from the title or the posts").setRequired(true).setMinLength(2).setMaxLength(80)).addBooleanOption((o) => o.setName("share").setDescription("Let everyone in the channel see the answer")))
+        .addSubcommand((s) => s.setName("turns").setDescription("The threads that wait for one of your characters"))
         .addSubcommand((s) => s.setName("reply").setDescription("Reply to a thread").addStringOption((o) => o.setName("thread").setDescription("Which one").setRequired(true).setAutocomplete(true)).addStringOption((o) => o.setName("as").setDescription("Who is speaking. Leave empty for your main").setAutocomplete(true)))
         .addSubcommand((s) => s.setName("post").setDescription("Start a thread").addStringOption((o) => o.setName("board").setDescription("Where it goes").setAutocomplete(true))),
       complete: async (i, viewer) => {
@@ -76,6 +79,31 @@ export const writingCommands: Module = {
                   stack(found.map((t) => `**[${plain(t.title)}](${at(`/threads/${t.id}`)})**\n${boards.find((b) => b.slug === t.category)?.name ?? t.category}, by ${plain(t.author.username)}, ${count(t._count.posts, "reply", "replies")}, <t:${Math.floor(t.lastPostAt.getTime() / 1000)}:R>${t.posts[0] ? `\n> ${around(t.posts[0].content)}` : ""}`), 4000, "\n\n"),
                 ),
               ],
+            };
+          },
+        }),
+        turns: act({
+          who: "member",
+          run: async (_i, viewer) => {
+            const { scenes, total } = await yourTurns(viewer, 10);
+            const all = row(link("/threads/tracker", "All your threads"));
+            if (total === 0) return { content: "Nobody is waiting for you in any timeline. Enjoy it. It never lasts.", components: [all] };
+            return {
+              embeds: [
+                embed(`Your turn in ${many(total, "thread")}`, COLOR.blue)
+                  .setDescription(
+                    stack(
+                      scenes.map((s) => {
+                        const me = s.cast.find((c) => c.characterId === s.characterId)?.name ?? "";
+                        return `**[${plain(s.title)}](${at(`/threads/${s.threadId}#post-${s.firstNew}`)})**\n${plain(me)} has ${many(s.newPosts, "new post")} to answer. ${plain(s.last.name)} wrote <t:${Math.floor(new Date(s.last.at).getTime() / 1000)}:R>${s.fight ? ", and there is a fight on" : ""}.`;
+                      }),
+                      4000,
+                      "\n\n",
+                    ),
+                  )
+                  .setFooter(total > scenes.length ? { text: `and ${total - scenes.length} more on the website` } : null),
+              ],
+              components: [all],
             };
           },
         }),

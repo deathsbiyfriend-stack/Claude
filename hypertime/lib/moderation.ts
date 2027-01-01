@@ -180,12 +180,12 @@ async function releaseComment(viewer: Viewer, input: Review) {
   return { released: releasing, comment };
 }
 
-export async function setThreadFlags(viewer: Viewer, threadId: string, flags: { locked?: boolean; pinned?: boolean }) {
-  const thread = await db.thread.update({ where: { id: threadId }, data: flags });
-  if (flags.locked !== undefined) await audit(viewer.id, { targetType: "THREAD", targetId: threadId, action: flags.locked ? "LOCK" : "UNLOCK" });
-  if (flags.pinned !== undefined) await audit(viewer.id, { targetType: "THREAD", targetId: threadId, action: flags.pinned ? "PIN" : "UNPIN" });
+/** Keeps a thread at the top of its board. Locking one is in lib/threads/closing.ts. */
+export async function pinThread(viewer: Viewer, threadId: string, pinned: boolean) {
+  await db.thread.update({ where: { id: threadId }, data: { pinned } });
+  await audit(viewer.id, { targetType: "THREAD", targetId: threadId, action: pinned ? "PIN" : "UNPIN" });
   threadChanged(threadId);
-  return { locked: thread.locked, pinned: thread.pinned };
+  return { pinned };
 }
 
 export async function pendingCounts() {

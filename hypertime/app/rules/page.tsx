@@ -28,6 +28,7 @@ import { REACH, REACH_KEYS, SUPPORT, SUPPORT_KINDS, TWIST_KEYS, TWISTS } from "@
 import { unlocksAt } from "@/lib/unlocks";
 import { attributeCeiling } from "@/lib/stats";
 import { MOST_TEAMS } from "@/lib/teams";
+import { NUDGE, REOPEN_HOURS } from "@/lib/threads/turns";
 
 export const metadata: Metadata = { title: "How play works" };
 
@@ -553,7 +554,16 @@ export default async function RulesPage() {
               What you write is saved to your account as you go, with titles, edits and character sheets, so you can start on your phone and finish on a computer. Look for the word <strong>Saved</strong> under the box. Nobody else can see it, and it is kept for {DRAFT_DAYS} days.
             </p>
             <p>A moderator can still remove a post afterwards, or send it back to you. A post that was sent back is hidden from everyone else, and the comment says what to change. Save your edit and it is up again. Moderators can also show that comment to the whole thread when it matters to everyone.</p>
-            <p>A thread nobody answers within seven days locks by itself, and its author is told.</p>
+            <p>
+              <Link className="inline-link" href="/threads/tracker">
+                Your threads
+              </Link>{" "}
+              shows every story your characters are in and whose turn it is. It is your turn when somebody else has written in character since you did, and out-of-character posts do not count. If somebody has kept you waiting for {NUDGE.afterDays} days you can ask them to go on, once every {NUDGE.restDays} days. A character who is done with a scene can step out, and then nobody waits for them.
+            </p>
+            <p>
+              <strong>Whoever starts a thread can end it.</strong> The button is next to the thread. Choose <strong>The end</strong> or <strong>To be continued</strong>, and leave a few last words if you like. Everybody in it is told, and nobody can post there any more. You can unlock it again for {REOPEN_HOURS} hours, and after that only a moderator can. A story that is to be continued can go on in a new thread, and the two are linked. Nobody can close a thread in the middle of a fight.
+            </p>
+            <p>A thread nobody answers within seven days locks by itself, and its author is told. They can unlock it whenever they like.</p>
           </Section>
 
           <Section id="timeline" title="The Time Stream">

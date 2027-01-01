@@ -64,6 +64,7 @@ Register on the site, then run `npm run make-admin -- you@example.com`. After th
 | `scripts/start.ts` | What a host runs: tables, first-time content, then the server |
 | `lib/skeets/` | The Discord bot. `relay.ts` posts what is new, `commands/` answers people, and `home.ts` finds the channels and roles |
 | `lib/discord-link.ts` | Connects a Discord account to a forum account |
+| `lib/threads/` | Whose turn it is, the tracker, stepping out, asking the others to go on, and closing threads |
 | `lib/jobs.ts` | Runs every 15 minutes: locks threads with no replies after 7 days, flags posts waiting over 48 hours |
 | `lib/warm.ts`, `lib/health.ts` | Opens one of each page every few minutes so no visitor waits for its code to load, and records any freeze at `/api/health` |
 | `components/link.tsx` | Use this for links, never `next/link`. It fetches the one page somebody points at |
@@ -204,6 +205,18 @@ Any thread can become an issue of a comic, under the name of Skepseis Comics. `/
 Posts are Markdown, with buttons for people who would rather not type it. A few things are added to it: `[u]underline[/u]`, `[color=#3355ff]colour[/color]`, `[size=small|big|huge|giant]`, `[font=typewriter]`, and `[left]`, `[center]`, `[right]` or `[justify]` around whole paragraphs. A font from the shop has to be owned by whoever writes with it. Colours keep their hue but are made lighter or darker to stay readable on each theme. Only pictures uploaded here are shown in posts. Links to pictures elsewhere stay links, so another site cannot track or swap them.
 
 Unfinished writing is saved to the account while people type: replies, new threads, edits, fight turns and character sheets. When two devices changed the same thing, both versions are kept and people can swap between them. Drafts are private, and those nobody touched for 90 days are deleted.
+
+### Whose turn it is
+
+`/threads/tracker` lists every thread of a player's characters, and the same words are on threads, character pages, the home page and `/forum turns` on Discord. The rules are in `lib/threads/turns.ts`.
+
+- **It is a character's turn when another player has written in character since they did.** Out-of-character posts do not count, and neither do a player's own characters to each other.
+- **The database keeps the list itself.** `thread_participants` has a row for every character with an approved post in a thread. Triggers on `posts` count again whenever one is written, hidden, moved or deleted, so no code has to remember to.
+- **Stepping out** (`leftAt`) means nobody waits for that character. Writing again brings them back.
+- **Asking the others to go on** works after two days of waiting, and then every three days.
+- **Whoever started a thread can lock it**, with an ending and a few last words, and can open it again for 24 hours. Moderators can do both at any time, and an author cannot undo what a moderator locked. `threads.lockedHow` says who did it: `AUTHOR`, `STAFF`, or `QUIET` for a thread nobody answered in a week, which its author may always open again.
+- **Nobody closes a thread in the middle of a fight**, except moderators.
+- **The next part.** `threads.nextId` points to the thread a story goes on in.
 
 ## Ask the Codex
 

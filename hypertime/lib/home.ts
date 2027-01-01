@@ -3,6 +3,7 @@ import { db } from "./db";
 import { bossTasks } from "./nemesis/read";
 import { skirmishTasks } from "./skirmish/read";
 import { visibleThreads } from "./forum";
+import { yourTurns } from "./threads/tracker";
 import type { Viewer } from "./roles";
 import { eventLink } from "./timeline/tell";
 
@@ -43,11 +44,11 @@ export async function latestPosts(take = 6) {
   });
 }
 
-/** What is waiting on this player: fights, challenges and work a moderator sent back. */
+/** What is waiting on this player: fights, challenges, work a moderator sent back, and threads somebody has written in since. */
 export async function deskFor(viewer: Viewer) {
   // Somebody can play one of the forum's NPCs in a fight, so it is about whose move it is, and not whose character.
   const mine = { OR: [{ playedById: viewer.id }, { character: { userId: viewer.id } }] };
-  const [encounters, characters, denied, events, bosses, skirmishes] = await Promise.all([
+  const [encounters, characters, denied, events, bosses, skirmishes, turns] = await Promise.all([
     db.encounter.findMany({
       where: { kind: "DUEL", status: { in: ["ACTIVE", "CHALLENGED"] }, combatants: { some: mine } },
       orderBy: { updatedAt: "desc" },
@@ -62,6 +63,7 @@ export async function deskFor(viewer: Viewer) {
     db.timelineEvent.findMany({ where: { authorId: viewer.id, moderationStatus: "DENIED" }, orderBy: { updatedAt: "desc" }, take: 5, select: { id: true, title: true, modComment: true } }),
     bossTasks(viewer),
     skirmishTasks(viewer),
+    yourTurns(viewer),
   ]);
 
   const tasks: { key: string; href: string; title: string; detail: string | null; tone: "fight" | "fix" }[] = [];
@@ -82,7 +84,10 @@ export async function deskFor(viewer: Viewer) {
 
   for (const e of events) tasks.push({ key: e.id, href: eventLink(e.id), title: `Event needs changes: ${e.title}`, detail: e.modComment, tone: "fix" });
 
+  // A fight that waits for them is in the list already, and one thread is one row, however many of their characters are in it.
+  const scenes = [...new Map(turns.scenes.filter((s) => !tasks.some((t) => t.tone === "fight" && t.href.startsWith(`/threads/${s.threadId}#`))).map((s) => [s.threadId, s])).values()];
+
   // Their NPCs have a page of their own.
   const played = characters.filter((c) => !c.isNpc);
-  return { tasks, characters: played, npcs: characters.length - played.length, waiting: characters.filter((c) => c.moderationStatus === "PENDING").length };
+  return { tasks, scenes: scenes.slice(0, 4), turns: turns.total, characters: played, npcs: characters.length - played.length, waiting: characters.filter((c) => c.moderationStatus === "PENDING").length };
 }
