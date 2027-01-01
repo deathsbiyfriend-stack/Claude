@@ -40,7 +40,7 @@ export default async function NewCharacterPage({ searchParams }: PageProps<"/cha
       >
         {characters === 0 && !startNpc && "Only here to read? Skip this. You can make a character whenever you like."}
       </PageHeader>
-      <CharacterForm defaults={EMPTY_CHARACTER} wanted={wanted} startNpc={startNpc} cast={cast} staff={isMod(viewer)} pointCap={pointCap(ranks)} {...data} />
+      <CharacterForm defaults={EMPTY_CHARACTER} wanted={wanted} startNpc={startNpc} cast={cast} staff={isMod(viewer)} admin={viewer.role === "ADMIN"} pointCap={pointCap(ranks)} {...data} />
     </div>
   );
 }

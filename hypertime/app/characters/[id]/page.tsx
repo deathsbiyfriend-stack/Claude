@@ -21,6 +21,8 @@ import { RejectCharacter } from "@/components/moderation/reject-character";
 import { ReviewCharacter } from "@/components/moderation/review-character";
 import { StatusTag } from "@/components/page-header";
 import { RankBadge } from "@/components/rank-badge";
+import { ScaleBadge } from "@/components/scale/badge";
+import { ScaleSection } from "@/components/scale/section";
 import { PhoneLink } from "@/components/shell/phone-button";
 import { StatPanels } from "@/components/stat-panels";
 import { Story } from "@/components/story";
@@ -35,6 +37,7 @@ import { db } from "@/lib/db";
 import { firstAppearance } from "@/lib/comics/read";
 import { nemesisPart } from "@/lib/nemesis/read";
 import { inSkirmish } from "@/lib/skirmish/read";
+import { beyondPlayers } from "@/lib/scale/rules";
 import { daysToRestore, FORUM_NPCS, NPC_CANNOT, restorable } from "@/lib/npcs/limits";
 import { phoneOf } from "@/lib/phone/home";
 import { readMove } from "@/lib/support";
@@ -124,6 +127,7 @@ export default async function CharacterPage({ params }: PageProps<"/characters/[
             {!shown && <Portrait src={c.portraitUrl} name={display} loadout={loadout} preload className="w-36 md:w-full" sizes="(min-width: 1024px) 320px, (min-width: 768px) 272px, 144px" />}
             <div className={cn("md:hidden", shown ? "flex flex-wrap gap-3" : "space-y-2")}>
               <RankBadge rank={c.stats.rank} />
+              <ScaleBadge scale={c.stats.scale} />
               {tag}
               {status}
             </div>
@@ -177,6 +181,7 @@ export default async function CharacterPage({ params }: PageProps<"/characters/[
             <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2.5">
               <span className="hidden items-center gap-2 md:flex">
                 <RankBadge rank={c.stats.rank} />
+                <ScaleBadge scale={c.stats.scale} />
                 {tag}
                 {status}
               </span>
@@ -184,6 +189,11 @@ export default async function CharacterPage({ params }: PageProps<"/characters/[
                 <Link href="/roster" className="hover:underline">
                   <span className="num font-bold">#{c.place}</span> in the ranking
                 </Link>
+              )}
+              {c.record.upsets > 0 && (
+                <span title="Fights won against somebody at least a whole step bigger" data-testid="upsets">
+                  <span className="num font-bold">{c.record.upsets}</span> {c.record.upsets === 1 ? "upset" : "upsets"}
+                </span>
               )}
               {c.approved && c.unranked && (
                 <Link href="/roster#beyond" className="font-bold hover:underline">
@@ -239,6 +249,7 @@ export default async function CharacterPage({ params }: PageProps<"/characters/[
               <dl className="mt-6 flex flex-wrap gap-x-10 gap-y-3 border-t pt-4">
                 {[
                   ["Total", c.stats.total],
+                  ["Might", c.stats.might],
                   ["HP", c.hp],
                   ["Energy pool", c.energyPool],
                   ["Attack bonus", `+${c.rank.attackBonus}`],
@@ -304,6 +315,18 @@ export default async function CharacterPage({ params }: PageProps<"/characters/[
               </ul>
             )}
           </section>
+
+          <ScaleSection
+            character={{ id: c.id, name: display, scale: c.stats.scale, restraint: c.restraint, usual: c.usual, ask: c.scaleAsk }}
+            place={c.stepPlace}
+            can={{
+              ask: c.mine && c.approved && !dropped && !c.isSystemNpc && !beyondPlayers(c.stats.scale),
+              restrain: c.keeps && c.approved && !dropped,
+              set: isMod(viewer) && !dropped && (viewer?.role === "ADMIN" || ((!c.mine || c.isSystemNpc) && !beyondPlayers(c.stats.scale))),
+              decide: isMod(viewer) && (!c.mine || viewer?.role === "ADMIN"),
+              admin: viewer?.role === "ADMIN",
+            }}
+          />
 
           <Powers character={c} canAsk={c.mine && c.approved && !c.isNpc} staff={isMod(viewer)} />
 

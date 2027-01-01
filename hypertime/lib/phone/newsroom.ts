@@ -1,5 +1,6 @@
 import { db } from "../db";
 import { calledBy } from "../cards/view";
+import { SCALE } from "../scale/rules";
 import { published } from "./pulse";
 import { readPhoneSwitches } from "./state";
 import { tagsIn } from "./words";
@@ -62,6 +63,16 @@ export const LINES = {
     `Down goes ${loser}. ${winner} walks away, and our helicopter pilot would like the rest of the day off. #FightNight`,
   ],
   yielded: (winner: string, loser: string) => [`${loser} has yielded to ${winner}. Knowing when to stop is a power too. #FightNight`, `No knockout tonight: ${loser} gave way, and ${winner} takes it. #FightNight`],
+  upset: (winner: string, loser: string) => [
+    `Read that again: ${winner} has beaten ${loser}. Nobody here had that on their card. #FightNight`,
+    `On paper this was no contest. ${winner} does not seem to have read the paper. ${loser} is down. #FightNight`,
+    `Size is not everything. ${winner} took on ${loser}, and won. We are still watching the recording. #FightNight`,
+  ],
+  allOut: (who: string) => [
+    `People who were there say that ${who} did not hold back tonight. Nobody in this newsroom can remember that ever happening.`,
+    `There is a crater where ${who} stopped being careful. We have asked for a comment.`,
+    `The question everybody is asking: what does it take to make ${who} hit that hard?`,
+  ],
   drew: (a: string, b: string) => [`${a} and ${b} fought until the clock ran out. Neither of them went down. #FightNight`, `Nobody won, and nobody would say they lost: ${a} against ${b} ends in a draw. #FightNight`],
   fell: (who: string, heroes: string, rounds: number) => [
     `${who} has been stopped after ${rounds} rounds. Standing where they fell: ${heroes}. #BossFight`,
@@ -106,7 +117,7 @@ export const newStory = (threadId: string) =>
 export const fightOver = (encounterId: string, how: "won" | "yielded" | "drew") =>
   quietly(
     (async () => {
-      const fight = await db.encounter.findUnique({ where: { id: encounterId, kind: "DUEL" }, select: { threadId: true, winnerId: true, round: true, combatants: { orderBy: { challenger: "desc" }, select: { characterId: true, character: { select: { ...named.select, isNpc: true } } } } } });
+      const fight = await db.encounter.findUnique({ where: { id: encounterId, kind: "DUEL" }, select: { threadId: true, winnerId: true, round: true, combatants: { orderBy: { challenger: "desc" }, select: { characterId: true, scale: true, shift: true, character: { select: { ...named.select, isNpc: true } } } } } });
       // Beating up the hired help is not news.
       if (!fight || fight.combatants.length < 2 || fight.combatants.some((c) => c.character.isNpc)) return;
       const key = `fight:${encounterId}`;
@@ -114,7 +125,19 @@ export const fightOver = (encounterId: string, how: "won" | "yielded" | "drew") 
       const winner = fight.winnerId === b.characterId ? b : a;
       const loser = winner === a ? b : a;
       const names = [onRecord(winner.character), onRecord(loser.character)] as const;
-      await report({ key, desk: "wgbsofficial", threadId: fight.threadId, text: pick(fight.winnerId === null || how === "drew" ? LINES.drew(...names) : how === "yielded" ? LINES.yielded(...names) : LINES.won(...names, fight.round), key) });
+      const size = (c: (typeof fight.combatants)[number]) => (c.scale ?? 0) + c.shift;
+      await report({ key, desk: "wgbsofficial", threadId: fight.threadId, text: pick(fight.winnerId === null || how === "drew" ? LINES.drew(...names) : how === "yielded" ? LINES.yielded(...names) : size(loser) - size(winner) >= SCALE.underdog ? LINES.upset(...names) : LINES.won(...names, fight.round), key) });
+    })(),
+  );
+
+/** Somebody who never kills went all out on somebody far smaller. People talk about that. */
+export const wentAllOut = (encounterId: string, characterId: string) =>
+  quietly(
+    (async () => {
+      const [fight, c] = await Promise.all([db.encounter.findUnique({ where: { id: encounterId }, select: { threadId: true } }), db.character.findUnique({ where: { id: characterId }, select: { ...named.select, isNpc: true } })]);
+      if (!fight || !c || c.isNpc) return;
+      const key = `allout:${encounterId}:${characterId}`;
+      await report({ key, desk: "dailyplanet", threadId: fight.threadId, text: pick(LINES.allOut(onRecord(c)), key) });
     })(),
   );
 

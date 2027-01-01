@@ -61,6 +61,7 @@ function toView(row: Row, ranks: Rank[], look: CardLookView | null): CardView | 
     team,
     rank: { name: rank.rankName, order: rank.order },
     total: row.stats.total,
+    scale: row.stats.scale,
     stats: pickStats(row.stats),
     immune: immunity ? immunityLine(immunity) : null,
     portraitUrl: row.portraitUrl,

@@ -419,7 +419,7 @@ export function ThreatFileEditor({ characterId, who, file, arenas, boss, against
           <div className="mt-5">
             {forecast ? (
               <>
-                <p className="mb-2 text-sm text-muted-foreground">Against {tier.against} heroes of ordinary strength for this forum:</p>
+                <p className="mb-2 text-sm text-muted-foreground">Against {tier.against} heroes of ordinary strength for this forum, on the same step of the ladder:</p>
                 <ReadingNote value={forecast} />
                 {ADVICE[forecast] && <p className="mt-2 text-sm text-muted-foreground">{ADVICE[forecast]}</p>}
               </>

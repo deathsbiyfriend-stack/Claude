@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import Link from "@/components/link";
 import { PageHeader } from "@/components/page-header";
 import { RankBadge } from "@/components/rank-badge";
+import { ScaleBars } from "@/components/scale/badge";
 import { ATTRIBUTE_LIST } from "@/lib/attributes";
 import { db } from "@/lib/db";
 import { getRanks, MILESTONE_REPLIES, REWARDS } from "@/lib/economy";
@@ -21,6 +22,7 @@ import { listOf } from "@/lib/nemesis/words";
 import { NPC } from "@/lib/npcs/limits";
 import { GROUP, LIMITS } from "@/lib/phone/words";
 import { RULES } from "@/lib/rules";
+import { DEFY, LEVERAGE, might, PLAYERS_TOP, SCALE, SCALES, SPOTLIGHT, toScale } from "@/lib/scale/rules";
 import { SKIRMISH, winPay } from "@/lib/skirmish/rules";
 import { REACH, REACH_KEYS, SUPPORT, SUPPORT_KINDS, TWIST_KEYS, TWISTS } from "@/lib/support";
 import { unlocksAt } from "@/lib/unlocks";
@@ -36,12 +38,21 @@ const Section = ({ id, title, children }: { id: string; title: string; children:
   </section>
 );
 
+const pct = (share: number) => `${Math.round(share * 100)}%`;
+const Rule = ({ term, children }: { term: string; children: ReactNode }) => (
+  <div>
+    <dt className="font-bold">{term}</dt>
+    <dd className="text-muted-foreground">{children}</dd>
+  </div>
+);
+
 const CONTENTS = [
   ["characters", "Characters"],
   ["npcs", "NPCs"],
   ["cards", "Character cards"],
   ["attributes", "Attributes"],
   ["ranks", "Ranks"],
+  ["scale", "Scale"],
   ["abilities", "Abilities"],
   ["powers", "Damage types and weaknesses"],
   ["support", "Support moves"],
@@ -217,6 +228,75 @@ export default async function RulesPage() {
             </div>
           </Section>
 
+          <Section id="scale" title="Scale">
+            <p>
+              Points say how far a character has come. Their <strong>scale</strong> says what they are. Robin can train for a lifetime and be the best there ever was, and he still cannot punch Superman through a wall. What he can do is bring Kryptonite.
+            </p>
+            <ol className="sc-ladder space-y-px overflow-hidden rounded-md text-base">
+              {[...SCALES].reverse().map((s, i) => (
+                <li key={s.key} className="flex items-center gap-4 bg-card px-4 py-3">
+                  <ScaleBars scale={toScale(SCALES.length - 1 - i, "mid")} className="shrink-0 text-3xl" />
+                  <span>
+                    <strong className="text-lg">{s.label}.</strong> {s.does}
+                    <span className="block text-muted-foreground">{s.who}</span>
+                  </span>
+                </li>
+              ))}
+            </ol>
+            <p>
+              Each step also has a low, a middle and a high end, for somebody new to it or among the best at it. Inside one step that is only a small edge, and points matter more.
+            </p>
+            <p>
+              <strong>Who decides.</strong> Well-known characters start where the comics have them, and you can choose up to {SCALES[PLAYERS_TOP].label} for anybody else on their sheet, which a moderator reads. If it should be something else later, ask from their page. {listOf(SCALES.slice(PLAYERS_TOP + 1).map((s) => s.label))} are only given by an admin, and whoever has one is not in the ranking.
+            </p>
+
+            <h3 className="pt-2 text-2xl">Against somebody bigger</h3>
+            <p>One step can be made up for with training. Two cannot.</p>
+            <dl className="space-y-2 rounded-md bg-card p-5 text-base">
+              <Rule term="One step">{pct(SCALE.half)} of your damage gets through.</Rule>
+              <Rule term="Two steps">A plain strike does nothing. {pct(SCALE.tenth)} of an ability gets through, never more than {pct(SCALE.tenthMost)} of their full HP, and a burn or a stun takes no hold.</Rule>
+              <Rule term="Three steps or more">Nothing ordinary reaches them.</Rule>
+            </dl>
+            <p>So do not trade punches. Find a way around the gap, and your hit counts in full, as if the two of you were the same size:</p>
+            <ul className="list-disc space-y-1.5 pl-6">
+              <li>
+                <strong>Use what they cannot stand.</strong> Any weakness on their sheet gets through. One particular thing, such as Kryptonite, takes at least {pct(SCALE.weakFloor)} of their full HP, and brings them a step lower for two turns. Something that shuts them down brings them two steps lower.
+              </li>
+              <li>
+                <strong>Prepare.</strong> Once in a fight, give up your turn to get ready. Your guard is up, and your next attack counts in full with {SCALE.plan === 0.5 ? "half" : pct(SCALE.plan)} of your Intelligence added.
+              </li>
+              <li>
+                <strong>Bring an equalizer.</strong> An attack can have <a href="#powers" className="inline-link">Equalizer</a> as its extra. It always gets through, but it costs more and has to cool down.
+              </li>
+              <li>
+                <strong>Spend your leverage.</strong> The smaller you are, the more of it you have: {listOf(SCALES.slice(0, 4).map((s) => `${s.leverage} at ${s.label}`))}. It does not come back during a fight.
+              </li>
+            </ul>
+            <dl className="grid grid-cols-1 gap-x-8 gap-y-3 rounded-md bg-card p-5 text-base sm:grid-cols-2">
+              {[...Object.values(LEVERAGE), SPOTLIGHT, DEFY].map((l) => (
+                <Rule key={l.label} term={`${l.label}, ${l.cost}${l === LEVERAGE.gambit ? " or more" : ""}`}>
+                  {l.does}
+                </Rule>
+              ))}
+            </dl>
+            <p>
+              None of this is a button that wins. Against somebody two steps up, one hit takes at most {pct(SCALE.through.specific)} of their full HP with the one thing they cannot stand, and {pct(SCALE.through.pierce)} to {pct(SCALE.through.brilliance)} with most of the rest.
+            </p>
+
+            <h3 className="pt-2 text-2xl">Against somebody smaller</h3>
+            <p>
+              One step up, your hits land harder. Two steps up you could kill them by accident, so each time you choose. <strong>Hold back</strong>, and no hit takes more than {pct(SCALE.quarter)} of their full HP. <strong>Go all out</strong>, and none takes less. Say on their sheet what your character does by themselves. If somebody who never kills goes all out anyway, the moderators see it in their log, and the news desks write about it.
+            </p>
+            <p>
+              <strong>Everywhere the same.</strong> Scale counts in duels, in skirmishes and in boss fights. A Nemesis who is smaller than one of the heroes is ready for them, and counts as the same size against that one. When a fight would be one-sided you are told before it starts, with what you could bring. If the scene calls for it, a moderator can make somebody bigger or smaller for one fight, and the log says why.
+            </p>
+
+            <h3 className="pt-2 text-2xl">The ranking</h3>
+            <p>
+              The <Link className="inline-link" href="/roster">ranking</Link> goes by <strong>might</strong>: your points, doubled for every step above Street and halved below it. So {might(99, 33)} might is a brand new Superman, and it takes a Street character {might(99, 33)} points to stand beside him. There is also a ranking for each step, where you are measured against people of your own size. Beating somebody at least one step bigger is an <strong>upset</strong>, and stays on your record.
+            </p>
+          </Section>
+
           <Section id="abilities" title="Abilities">
             <p>
               Up to {RULES.maxActive} attacks or support moves, {RULES.maxPassive} passive and {RULES.maxTravel} travel. Climbing the <a href="#ranks" className="inline-link">ranks</a> makes room for one more attack or support move, and later one more passive.
@@ -351,9 +431,15 @@ export default async function RulesPage() {
               <li>
                 <strong>Use an item</strong> from your inventory.
               </li>
+              <li>
+                <strong>Prepare</strong>, once in a fight, against somebody <a href="#scale" className="inline-link">bigger than you</a>.
+              </li>
             </ul>
             <div className="rounded-md bg-card p-5 text-base">
               <p className="num text-xl font-bold">Damage = attack × weaknesses and resistances − guard, and never less than 1</p>
+              <p className="mt-1">
+                When one of you is bigger than the other, <a href="#scale" className="inline-link">scale</a> comes after that.
+              </p>
               <dl className="mt-3 space-y-2">
                 <div>
                   <dt className="font-bold">Attack</dt>

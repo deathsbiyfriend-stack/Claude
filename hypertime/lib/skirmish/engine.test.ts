@@ -305,3 +305,41 @@ describe("how it went", () => {
     expect([winPay(2, 5), winPay(4, 3), winPay(8, 12), winPay(4, 1), winPay(3, 2)]).toEqual([60, 120, 240, 40, 60]);
   });
 });
+
+describe("somebody bigger", () => {
+  const mixed = (a1: Partial<Fighter> = {}, b1: Partial<Fighter> = {}) => team([fast("A1", { scale: 10, ...a1 }), person("A2", { scale: 30 })], [person("B1", { scale: 30, ...b1 }), person("B2", { scale: 10 })]);
+  it("counts each hit by the two it is between", () => {
+    expect(go(mixed(), "A1", strike("B1")).log.hits[0].damage).toBe(0);
+    expect(go(mixed(), "A1", strike("B2")).log.hits[0].damage).toBeGreaterThan(0);
+    expect(go(mixed(), "A2", strike("B1")).log.hits[0].attack.gap ?? null).toBeNull();
+  });
+  it("lets the smaller ones spend leverage, and keeps count", () => {
+    const { battle, log } = makeMove("e", mixed(), "A1", strike("B1"), { leverage: "pierce" });
+    expect([log.hits[0].damage > 0, get(battle, "A1").leverage, log.spent?.points]).toEqual([true, 3, 1]);
+    expect(() => makeMove("e", mixed(), "A2", strike("B1"), { leverage: "pierce" })).toThrow(/somebody bigger/);
+  });
+  it("sends the gambit past a bodyguard", () => {
+    const b = set(play(set(mixed(), "B2", {}), "A2", ["B2", { type: "cover", on: "B1" } as never]), "A1", {});
+    const plain = makeMove("e", b, "A1", strike("B1"), { leverage: "pierce" }).log.hits[0];
+    const gambit = makeMove("e", b, "A1", strike("B1"), { leverage: "gambit" }).log.hits[0];
+    expect([plain.target.name, gambit.target.name]).toEqual(["B2", "B1"]);
+  });
+  it("makes what one of them opened worth something to everybody", () => {
+    const rock = attack({ id: "rock", sources: ["Kryptonite"] });
+    let b = mixed({ abilities: [rock] }, { weaknesses: [{ kind: "specific", source: "Kryptonite", why: "Always." }] });
+    b = play(b, ["A1", casts("rock", "B1")]);
+    expect(get(b, "B1").statuses.find((s) => s.key === "low")).toMatchObject({ down: 10 });
+    b = play(b, "B1", "A2", "B2");
+    expect(go(b, "A1", strike("B1")).log.hits[0].damage).toBeGreaterThan(0);
+  });
+  it("holds back by itself from the small ones only", () => {
+    const b = team([fast("A1", { scale: 33, restraint: "NEVER" })], [person("B1", { scale: 10 }), person("B2", { scale: 33 })]);
+    expect(go(b, "A1", strike("B1")).log.hits[0].attack.gap).toMatchObject({ held: true });
+    expect(go(b, "A1", strike("B2")).log.hits[0].attack.gap ?? null).toBeNull();
+  });
+  it("keeps somebody in the fight who defies death", () => {
+    const b = team([fast("A1", { scale: 33 })], [person("B1", { scale: 10, hp: 2 }), person("B2", { scale: 10 })]);
+    const { battle, log } = go(b, "A1", strike("B1"));
+    expect([get(battle, "B1").hp, types(log.events).includes("defied"), battle.s.outcome ?? null]).toEqual([1, true, null]);
+  });
+});

@@ -2,6 +2,8 @@ import type { StatBlock } from "./attributes";
 import { castSupport, give, pointless, reachOf, unfocus, whyNoSupport, wound, type Member, type Moving, type SupportLog } from "./mending";
 import { afflict, bestow, costsTurn, drawbackOf, extraOf, has, type Immunity, type Resistance, type Status, type StatusKey, type Weakness } from "./powers";
 import { RULES } from "./rules";
+import { bringLow, defies, prepare, sinksIn, unprepare, use, weigh, whyNoPlan, whyNotHow, type Spent } from "./scale/deeds";
+import type { Effort, Restraint } from "./scale/rules";
 import { effective, energyCost, isMove, isSupport, resolveAttack, shutDownBy, type AbilitySpec, type AttackLog, type Rank } from "./stats";
 
 export type Fighter = {
@@ -20,12 +22,21 @@ export type Fighter = {
   resistances: Resistance[];
   immunity: Immunity | null;
   statuses: Status[];
+  /** How big they are: see lib/scale. Plain Street when it is missing. */
+  scale?: number;
+  /** What the staff made of that for this one fight, and why. */
+  shift?: number;
+  shiftNote?: string | null;
+  restraint?: Restraint | null;
+  /** What they have left to spend against somebody bigger. Missing until they spend some. */
+  leverage?: number;
 };
 
 export type CombatAction =
   | { type: "strike" }
   | { type: "ability"; abilityId: string }
   | { type: "defend" }
+  | { type: "prepare" }
   | { type: "item"; name: string; heal: number }
   | { type: "yield" };
 
@@ -40,7 +51,11 @@ export type TurnEvent =
   | { type: "unfocused"; who: string }
   | { type: "drain"; who: string; energy: number }
   | { type: "lost"; who: string; status: StatusKey }
-  | { type: "time" };
+  | { type: "time" }
+  /** From here on, what comes of one of them being bigger. */
+  | { type: "tide"; who: string; energy: number }
+  | { type: "defied"; who: string }
+  | { type: "low"; who: string; by: number; source: string };
 
 export type CombatLog = {
   version: 1;
@@ -66,6 +81,8 @@ export type CombatLog = {
   shielded?: number;
   returned?: number;
   support?: SupportLog;
+  /** What they spent on this move. */
+  spent?: Spent;
 };
 
 /** Thrown for moves the rules do not allow. The message is shown to the player as it is. */
@@ -157,6 +174,7 @@ export function takeTurn(
   actorIn: Fighter,
   targetIn: Fighter,
   action: CombatAction,
+  how: Effort = {},
 ): { actor: Fighter; target: Fighter; log: CombatLog } {
   // Guard lasts until your own next turn, so acting drops it.
   const actor: Fighter = { ...actorIn, cooldowns: { ...actorIn.cooldowns }, defending: false };
@@ -173,13 +191,19 @@ export function takeTurn(
   let usedAbility: AbilitySpec | null = null;
   let winner: Fighter | null = null;
 
+  const ability = action.type === "ability" ? actor.abilities.find((a) => a.id === action.abilityId && isMove(a)) : undefined;
+  const attacks = action.type === "strike" || Boolean(ability && !isSupport(ability));
+  const wrong = action.type === "yield" ? null : whyNotHow(actor, [target], how, { attack: attacks, target });
+  if (wrong) throw new IllegalMove(`${wrong}.`);
+  const weighed = weigh(actor, how);
+  const spent = action.type === "yield" ? null : use(actor, how, events);
+
   switch (action.type) {
     case "strike": {
-      ({ damage, log: attack } = resolveAttack(actor, target));
+      ({ damage, log: attack } = resolveAttack(actor, target, undefined, RULES, {}, weighed));
       break;
     }
     case "ability": {
-      const ability = actor.abilities.find((a) => a.id === action.abilityId && isMove(a));
       if (!ability) throw new IllegalMove(`${actor.name} does not have that ability.`);
       const problem = whyNotAlone(actor, ability);
       if (problem) throw new IllegalMove(`${actor.name} cannot use ${ability.name} now. ${problem}.`);
@@ -187,7 +211,7 @@ export function takeTurn(
       usedAbility = ability;
       energySpent = energyCost(ability, actor.weaknesses);
       actor.energy -= energySpent;
-      if (!isSupport(ability)) ({ damage, log: attack } = resolveAttack(actor, target, ability));
+      if (!isSupport(ability)) ({ damage, log: attack } = resolveAttack(actor, target, ability, RULES, {}, weighed));
       break;
     }
     case "defend": {
@@ -195,6 +219,13 @@ export function takeTurn(
       actor.defending = true;
       energyRestored = defendRestores(actor);
       actor.energy += energyRestored;
+      break;
+    }
+    case "prepare": {
+      const no = whyNoPlan(actor, [target]);
+      if (no) throw new IllegalMove(`${actor.name} cannot prepare now. ${no}.`);
+      move = "Prepare";
+      prepare(actor);
       break;
     }
     case "item": {
@@ -211,8 +242,13 @@ export function takeTurn(
     }
   }
 
-  const hit = attack ? wound(target, damage) : { lost: 0, shielded: 0, returned: 0 };
-  if (target.hp === 0) winner = actor;
+  // Nothing stands between the gambit and whoever it is for.
+  const hit = attack ? wound(target, damage, true, how.leverage === "gambit") : { lost: 0, shielded: 0, returned: 0 };
+  if (attack) {
+    unprepare(actor);
+    bringLow(target, attack, [actor], events);
+  }
+  if (target.hp === 0 && !defies(target, [actor], events)) winner = actor;
   else if (attack && unfocus(target, hit.lost, [target])) events.push({ type: "unfocused", who: target.name });
 
   // Every other ability gets one turn closer. A cooldown of 2 sits out the next two turns.
@@ -229,7 +265,7 @@ export function takeTurn(
 
   // What the hit leaves behind, then the start of the other one's turn. One that is lost comes straight back.
   let again = false;
-  if (usedAbility && damage > 0 && !winner) {
+  if (usedAbility && damage > 0 && !winner && sinksIn(attack)) {
     if (shutDownBy(target, usedAbility.sources)) target.statuses = afflict(target.statuses, "suppressed", damage);
     const key = extraOf(usedAbility.extra)?.leaves;
     if (key) {
@@ -240,7 +276,7 @@ export function takeTurn(
   }
   if (!winner) {
     begin(target, events);
-    if (target.hp === 0) winner = actor;
+    if (target.hp === 0 && !defies(target, [actor], events)) winner = actor;
     const lost = target.statuses.find((s) => costsTurn(s.key) && s.fresh);
     if (!winner && lost) {
       again = true;
@@ -249,7 +285,7 @@ export function takeTurn(
       events.push({ type: "lost", who: target.name, status: lost.key });
       finish(target);
       begin(actor, events);
-      if (actor.hp === 0) winner = target;
+      if (actor.hp === 0 && !defies(actor, [target], events)) winner = target;
     }
   }
 
@@ -286,6 +322,7 @@ export function takeTurn(
       ...(hit.shielded > 0 && { shielded: hit.shielded }),
       ...(hit.returned > 0 && { returned: hit.returned }),
       ...(support && { support }),
+      ...(spent && { spent }),
     },
   };
 }

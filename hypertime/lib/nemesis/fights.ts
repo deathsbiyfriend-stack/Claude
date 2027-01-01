@@ -1,5 +1,5 @@
 import { ApiError } from "../api";
-import { fighterInclude, toAbilitySpecs, toFighter, takeItem } from "../fighters";
+import { fighterData, fighterInclude, toAbilitySpecs, toFighter, takeItem } from "../fighters";
 import { pickStats } from "../attributes";
 import { threadTurned } from "../comics/count";
 import { db, type Tx } from "../db";
@@ -11,6 +11,7 @@ import { audit } from "../moderation";
 import { notify, threadChanged } from "../notify";
 import { isMod, type Viewer } from "../roles";
 import { getRank, maxEnergy, maxHp, type Rank } from "../stats";
+import { assertEffort, noteAllOut } from "../scale/fights";
 import { readEffects, type Arena } from "./arena";
 import { arenaBy } from "./arenas";
 import { bossAnswer, bossMove, bossStep, FRESH, heroMove, plainLog, standing, startBattle, statsIn, stop, timeUp, yetToMove, type Battle, type BossEvent, type BossState, type Hero } from "./engine";
@@ -81,7 +82,7 @@ async function save(tx: Tx, fight: FightRow, before: BossState | null, b: Battle
   const rows = new Map(fight.encounter.combatants.map((r) => [r.characterId, r]));
   for (const f of [b.boss, ...b.heroes, ...b.arriving]) {
     const row = rows.get(f.characterId);
-    if (row) await tx.combatant.update({ where: { id: row.id }, data: { hp: f.hp, maxHp: f.maxHp, energy: f.energy, defending: f.defending, cooldowns: f.cooldowns, statuses: f.statuses } });
+    if (row) await tx.combatant.update({ where: { id: row.id }, data: fighterData(f) });
   }
   const { outcome } = b.s;
   const turned = !before || before.side !== b.s.side || before.round !== b.s.round;
@@ -229,7 +230,7 @@ async function vitals(tx: Tx, characterId: string, ranks: Rank[]) {
   const [sheet, abilities] = await Promise.all([tx.characterStats.findUniqueOrThrow({ where: { characterId } }), tx.ability.findMany({ where: { characterId } })]);
   const stats = pickStats(sheet);
   const [hp, energy] = [maxHp(stats, getRank(sheet.total, ranks)), maxEnergy(stats, toAbilitySpecs(abilities))];
-  return { characterId, hp, maxHp: hp, energy, maxEnergy: energy };
+  return { characterId, hp, maxHp: hp, energy, maxEnergy: energy, scale: sheet.scale };
 }
 
 const assertOwner = (viewer: Viewer, fight: FightRow) => {
@@ -346,6 +347,8 @@ export async function startFight(viewer: Viewer, fightId: string) {
 /** One move by anybody: plays it, saves everybody, and posts the log to the thread with what they wrote. */
 export async function act(viewer: Viewer, fightId: string, input: ActInput) {
   await assertFonts(viewer.id, input.narration);
+  const how = ("how" in input && input.how) || {};
+  assertEffort(how, input.narration);
   // Whatever the clock has decided in the meantime comes first.
   await tick(fightId);
   const done = await db.$transaction(async (tx) => {
@@ -363,11 +366,11 @@ export async function act(viewer: Viewer, fightId: string, input: ActInput) {
     const move = async () => {
       if (input.as === "hero") {
         const { action } = input;
-        return heroMove(id, b, input.characterId, action.type === "item" ? { ...(await takeItem(tx, viewer.id, action.itemId)), on: action.on } : action);
+        return heroMove(id, b, input.characterId, action.type === "item" ? { ...(await takeItem(tx, viewer.id, action.itemId)), on: action.on } : action, how);
       }
-      if (input.as === "legendary") return bossAnswer(id, b, input.action);
+      if (input.as === "legendary") return bossAnswer(id, b, input.action, how);
       if (input.as === "phase") return bossStep(id, b);
-      if (input.as === "nemesis") return bossMove(id, b, input.action);
+      if (input.as === "nemesis") return bossMove(id, b, input.action, how);
       if (b.s.side !== "NEMESIS") throw new ApiError(409, `${b.boss.name} can only slip away on their own turn.`);
       const battle = stop(b, "retreat");
       return { battle, log: plainLog(id, battle, "retreat") };
@@ -384,6 +387,7 @@ export async function act(viewer: Viewer, fightId: string, input: ActInput) {
   if (input.narration) await finishDraft(viewer.id, `fight:${done.fight.encounterId}`);
   const coins = input.narration ? await onPosted(done.post) : 0;
   await tell({ ...done, by: viewer.id, events: done.log.events });
+  if (done.log.actor) await noteAllOut(viewer, { encounterId: done.fight.encounterId, threadId: done.fight.encounter.threadId, since: done.fight.startedAt ?? done.fight.createdAt }, done.log.actor, (done.log.hits ?? []).map((h) => ({ on: h.target.name, log: h.attack })));
   return { postId: done.post, coins, log: done.log };
 }
 

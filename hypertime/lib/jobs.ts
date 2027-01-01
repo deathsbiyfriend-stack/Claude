@@ -46,6 +46,9 @@ export async function expireWanted(now = new Date()) {
 
 export async function runJobs() {
   await db.accountToken.deleteMany({ where: { expiresAt: { lt: new Date() } } });
+  // Everybody from before there were scales gets one. After that there is nobody left to do.
+  const scaled = await (await import("./scale/setting")).fillScales();
+  if (scaled) console.log(`Jobs: gave ${scaled} characters a scale.`);
   // Loaded only now, because its code needs Next.js to be running.
   const { postWaiting } = await import("./forum");
   const [posted, locked] = [await postWaiting(), await lockQuietThreads()];

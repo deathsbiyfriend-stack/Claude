@@ -189,7 +189,7 @@ export async function setThreadFlags(viewer: Viewer, threadId: string, flags: { 
 }
 
 export async function pendingCounts() {
-  const [characters, npcs, codex, immunities, events, phone, files, rack] = await Promise.all([
+  const [characters, npcs, codex, immunities, events, phone, files, rack, scales] = await Promise.all([
     db.character.count({ where: { moderationStatus: "PENDING", isNpc: false } }),
     db.character.count({ where: { moderationStatus: "PENDING", isNpc: true, droppedAt: null } }),
     db.codexEntry.count({ where: { moderationStatus: "PENDING" } }),
@@ -198,6 +198,7 @@ export async function pendingCounts() {
     phoneWaiting(),
     db.threatFile.count({ where: { moderationStatus: "PENDING", character: { droppedAt: null } } }),
     comicsWaiting(),
+    db.character.count({ where: { scaleAsk: { not: null }, droppedAt: null } }),
   ]);
-  return { characters, npcs, codex, immunities, events, phone, files, ...rack, total: characters + npcs + codex + immunities + events + phone + files + rack.comics + rack.comicArt + rack.noPrizes };
+  return { characters, npcs, codex, immunities, events, phone, files, scales, ...rack, total: characters + npcs + codex + immunities + events + phone + files + scales + rack.comics + rack.comicArt + rack.noPrizes };
 }

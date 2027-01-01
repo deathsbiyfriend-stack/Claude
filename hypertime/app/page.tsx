@@ -7,6 +7,7 @@ import { BoardList } from "@/components/forum/board-list";
 import { HeroPanels } from "@/components/hero-panels";
 import Link from "@/components/link";
 import { OnlineCount } from "@/components/online-count";
+import { ScaleBars } from "@/components/scale/badge";
 import { RankBadge } from "@/components/rank-badge";
 import { StatusTag } from "@/components/page-header";
 import { SkirmishRows } from "@/components/skirmish/rows";
@@ -212,7 +213,8 @@ export default async function HomePage() {
                       <span className="num w-4 text-xl font-extrabold text-muted-foreground">{i + 1}</span>
                       <Portrait src={c.portraitUrl} name={c.name} loadout={toLoadout(c.cosmetics)} className="w-9" sizes="36px" />
                       <span className="min-w-0 flex-1 truncate font-bold">{c.alias || c.name}</span>
-                      <span className="num text-lg font-extrabold">{c.stats?.total}</span>
+                      {c.stats && <ScaleBars scale={c.stats.scale} className="text-lg" />}
+                      <span className="num w-11 text-right text-lg font-extrabold" title="Might">{c.stats?.might}</span>
                     </Link>
                   </li>
                 ))}

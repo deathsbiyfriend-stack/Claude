@@ -59,6 +59,8 @@ export function skirmishHeadline(log: SkirmishLog): string {
       return log.support ? supportHeadline(actor.name, move, log.support) : `${actor.name} uses ${move} on ${hits.length > 1 ? `all of ${log.names[log.side === "A" ? "B" : "A"]}` : hits[0]?.target.name}`;
     case "defend":
       return `${actor.name} takes a guard`;
+    case "prepare":
+      return `${actor.name} prepares`;
     case "cover":
       return `${actor.name} steps in front of ${on?.name}`;
     case "item":

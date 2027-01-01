@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { effortSchema } from "../scale/schemas";
 import { ATTRIBUTE_KEYS } from "../attributes";
 import { DAMAGE_KEYS, EXTRA_KEYS } from "../powers";
 import { ARENA_STATUSES } from "./arena";
@@ -15,6 +16,7 @@ export const seatSchema = z.discriminatedUnion("action", [z.object({ action: z.l
 const on = z.uuid();
 const heroAction = z.discriminatedUnion("type", [
   z.object({ type: z.literal("strike") }),
+  z.object({ type: z.literal("prepare") }),
   z.object({ type: z.literal("ability"), abilityId: z.uuid(), on: z.array(on).max(2).optional() }),
   z.object({ type: z.literal("defend") }),
   z.object({ type: z.literal("item"), itemId: z.uuid(), on: on.nullish() }),
@@ -27,9 +29,9 @@ const heroAction = z.discriminatedUnion("type", [
 const answer = [z.object({ type: z.literal("strike"), on }), z.object({ type: z.literal("ability"), abilityId: z.uuid(), on })] as const;
 const seen = { /** The round and side the player was looking at. */ round: z.number().int().min(1), side: z.enum(["HEROES", "NEMESIS"]), narration: z.string().trim().max(20_000).default("") };
 export const actSchema = z.discriminatedUnion("as", [
-  z.object({ as: z.literal("hero"), characterId: z.uuid(), action: heroAction, ...seen }),
-  z.object({ as: z.literal("nemesis"), action: z.discriminatedUnion("type", [...answer, z.object({ type: z.literal("defend") }), z.object({ type: z.literal("telegraph") }), z.object({ type: z.literal("release") })]), ...seen }),
-  z.object({ as: z.literal("legendary"), action: z.discriminatedUnion("type", [...answer]), ...seen }),
+  z.object({ as: z.literal("hero"), characterId: z.uuid(), action: heroAction, how: effortSchema, ...seen }),
+  z.object({ as: z.literal("nemesis"), action: z.discriminatedUnion("type", [...answer, z.object({ type: z.literal("defend") }), z.object({ type: z.literal("telegraph") }), z.object({ type: z.literal("release") })]), how: effortSchema, ...seen }),
+  z.object({ as: z.literal("legendary"), action: z.discriminatedUnion("type", [...answer]), how: effortSchema, ...seen }),
   z.object({ as: z.literal("phase"), ...seen }),
   z.object({ as: z.literal("retreat"), ...seen }),
 ]);

@@ -24,6 +24,7 @@ import { ProfileSong } from "@/components/profile-song";
 import { RankBadge } from "@/components/rank-badge";
 import { BannerButton } from "@/components/shop/banner-button";
 import { Spending } from "@/components/shop/spending";
+import { ScaleBadge } from "@/components/scale/badge";
 import { StatStrip } from "@/components/stat-panels";
 import { TimeAgo } from "@/components/time-ago";
 import { Button } from "@/components/ui/button";
@@ -186,6 +187,7 @@ export default async function ProfilePage({ params }: PageProps<"/u/[username]">
                             <StatStrip stats={c.stats} scale={scale} />
                             <div className="w-28 space-y-1.5">
                               <RankBadge rank={c.stats.rank} />
+                              <ScaleBadge scale={c.stats.scale} />
                               <p className="text-sm">
                                 <span className="num font-extrabold">{c.stats.total}</span> points{c.place && <span className="num text-muted-foreground">, #{c.place}</span>}
                               </p>

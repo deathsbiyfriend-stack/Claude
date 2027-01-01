@@ -304,6 +304,7 @@
 .hc-chips > [data-status="poisoned"] { background: #a6e34c; }
 .hc-chips > [data-status="frozen"] { background: #a9e6ff; color: #04212e; }
 .hc-chips > :is([data-status="regenerating"], [data-status="blessed"], [data-status="absorbing"]) { background: #5fe09a; color: #04250f; }
+.hc-chips > [data-status="prepared"] { background: #ffc629; color: #0b1437; animation: none; }
 .hc-chips > [data-status="shielded"] { background: #bcdcff; color: #0c2140; }
 .hc-chips > :is([data-status="necrotic"], [data-status="cursed"]) { background: #4a1f63; color: #f3e2ff; }
 

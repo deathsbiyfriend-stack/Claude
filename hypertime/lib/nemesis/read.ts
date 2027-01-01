@@ -12,6 +12,8 @@ import { trustedWithNpcs } from "../npcs/cast";
 import { assemble, LAST_CHANCE, MOST_PAUSES, readArena } from "./fights";
 import { arenaBy } from "./arenas";
 import { cluesBy, type Battle } from "./engine";
+import { mismatch, toolsAgainst, type Mismatch, type Tool } from "../scale/match";
+import { isRestraint } from "../scale/rules";
 import { BOSS, openFile, readFile, type OpenFile, type TierKey } from "./file";
 import { reading, sparring } from "./forecast";
 import { subjectInclude } from "./nemesis";
@@ -29,7 +31,7 @@ export function fresh(c: Prisma.CharacterGetPayload<{ include: typeof subjectInc
   const abilities = toAbilitySpecs(c.abilities);
   const rank = getRank(c.stats.total, ranks);
   const [hp, energy] = [maxHp(stats, rank), maxEnergy(stats, abilities)];
-  return { characterId: c.id, name: called(c), stats, rank, abilities, hp, maxHp: hp, energy, maxEnergy: energy, defending: false, cooldowns: {}, statuses: [], ...powersOf(c) };
+  return { characterId: c.id, name: called(c), stats, rank, abilities, hp, maxHp: hp, energy, maxEnergy: energy, defending: false, cooldowns: {}, statuses: [], scale: c.stats.scale, restraint: isRestraint(c.restraint) ? c.restraint : null, ...powersOf(c) };
 }
 
 /** What everybody may read. What is still to come stays a surprise, and the answer to a riddle never leaves the server. */
@@ -71,12 +73,16 @@ export async function getBossFight(threadId: string, viewer: Viewer | null) {
   // How it would go with whoever is in so far.
   let forecast: ReadingKey | null = null;
   let hp: { boss: number } | null = null;
+  let sizes: { match: Mismatch; tools: Tool[] } | null = null;
   if (lobby && f.nemesisId) {
     const sheets = await db.character.findMany({ where: { id: { in: [f.nemesisId, ...f.roster.filter((r) => r.status === "IN").map((r) => r.characterId)] } }, include: { ...subjectInclude, immunities: { where: { status: "ACTIVE" } } } });
     const them = sheets.find((c) => c.id === f.nemesisId);
     const [nemesis, heroes] = [them && fresh(them, ranks), sheets.filter((c) => c.id !== f.nemesisId).flatMap((c) => fresh(c, ranks) ?? [])];
     if (nemesis && heroes.length >= BOSS.heroesMin) forecast = reading(readFile(f.file), arena, nemesis, heroes);
     if (nemesis) hp = { boss: nemesis.maxHp };
+    // A boss who is smaller than a hero counts as their equal, so only the other way round is worth a word.
+    const match = nemesis && mismatch([{ name: nemesis.name, scale: nemesis.scale! }], heroes.map((h) => ({ name: h.name, scale: h.scale! })));
+    if (nemesis && match && match.big.name === nemesis.name) sizes = { match, tools: heroes.flatMap((h) => toolsAgainst(h, nemesis)) };
   }
   const riddle = readFile(f.file).ways.find((w) => w.how === "riddle");
   const mine = seats.find((s) => s.userId === viewer?.id && s.status !== "OUT") ?? null;
@@ -110,6 +116,8 @@ export async function getBossFight(threadId: string, viewer: Viewer | null) {
     roster: seats,
     battle,
     forecast,
+    /** Who they are up against, when the Nemesis is a whole step bigger than every hero so far. */
+    sizes,
     /** Clues to the riddle that are out by now. */
     clues: battle && riddle?.how === "riddle" ? riddle.clues.filter(Boolean).slice(0, cluesBy(battle.s.round, riddle.clues.filter(Boolean).length)) : [],
     /** Somebody could still come in. */
@@ -299,5 +307,5 @@ export async function forTheEditor(characterId: string, viewer: Viewer) {
     trustedWithNpcs(db, viewer),
   ]);
   const boss = c && c.approved ? fresh(c, ranks) : null;
-  return boss && { boss, against: sparring(Math.max(ATTRIBUTE_KEYS.length, Math.round(usual._avg.total ?? c!.stats!.total)), ranks, BOSS.heroesMin + 1), trusted };
+  return boss && { boss, against: sparring(Math.max(ATTRIBUTE_KEYS.length, Math.round(usual._avg.total ?? c!.stats!.total)), ranks, BOSS.heroesMin + 1, boss.scale), trusted };
 }

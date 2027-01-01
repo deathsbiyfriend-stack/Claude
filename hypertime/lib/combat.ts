@@ -5,7 +5,7 @@ import { threadTurned } from "./comics/count";
 import { db } from "./db";
 import { getRanks } from "./economy";
 import { calledBy } from "./cards/view";
-import { fighterInclude, toAbilitySpecs, toFighter, takeItem, type CombatantRow } from "./fighters";
+import { fighterData, fighterInclude, toAbilitySpecs, toFighter, takeItem, type CombatantRow } from "./fighters";
 import { finishDraft } from "./drafts";
 import { assertFonts } from "./font-shop";
 import { assertSpeaker, onPosted, visibleThreads } from "./forum";
@@ -13,6 +13,8 @@ import { audit } from "./moderation";
 import { notify, threadChanged } from "./notify";
 import { fightOver } from "./phone/newsroom";
 import { RULES } from "./rules";
+import { assertEffort, noteAllOut } from "./scale/fights";
+import type { Effort } from "./scale/rules";
 import { getRank, maxEnergy, maxHp } from "./stats";
 import { isMod, type Viewer } from "./roles";
 import type { Prisma } from "../generated/prisma/client";
@@ -41,7 +43,7 @@ export async function challenge(viewer: Viewer, input: { threadId: string; attac
     const stats = pickStats(sheet);
     const hp = maxHp(stats, getRank(sheet.total, ranks));
     const energy = maxEnergy(stats, toAbilitySpecs(abilities.filter((a) => a.characterId === id)));
-    return { characterId: id, challenger, playedById, hp, maxHp: hp, energy, maxEnergy: energy };
+    return { characterId: id, challenger, playedById, hp, maxHp: hp, energy, maxEnergy: energy, scale: sheet.scale };
   };
 
   const encounter = await db.encounter.create({ data: { threadId: thread.id, combatants: { create: [row(input.attackerId, true, viewer.id), row(input.defenderId, false, answering)] } } });
@@ -98,13 +100,15 @@ type ResolveInput = {
   encounterId: string;
   attackerId: string;
   defenderId: string;
-  action: { type: "strike" } | { type: "defend" } | { type: "yield" } | { type: "ability"; abilityId: string } | { type: "item"; itemId: string };
+  action: { type: "strike" } | { type: "defend" } | { type: "prepare" } | { type: "yield" } | { type: "ability"; abilityId: string } | { type: "item"; itemId: string };
+  how?: Effort;
   narration: string;
 };
 
 /** Plays one turn: runs the engine, saves both fighters, and posts the log to the thread. */
 export async function resolve(viewer: Viewer, input: ResolveInput) {
   await assertFonts(viewer.id, input.narration);
+  assertEffort(input.how ?? {}, input.narration);
   const result = await db.$transaction(async (tx) => {
     // Lock the encounter so two tabs cannot both play the same turn.
     await tx.$queryRaw`SELECT id FROM encounters WHERE id = ${input.encounterId}::uuid FOR UPDATE`;
@@ -121,7 +125,7 @@ export async function resolve(viewer: Viewer, input: ResolveInput) {
 
     const ranks = await getRanks(tx);
     const action: CombatAction = input.action.type === "item" ? await takeItem(tx, viewer.id, input.action.itemId) : input.action;
-    const turn = takeTurn(encounter.id, encounter.round, toFighter(mine, ranks), toFighter(theirs, ranks), action);
+    const turn = takeTurn(encounter.id, encounter.round, toFighter(mine, ranks), toFighter(theirs, ranks), action, input.how);
     const { actor, target } = turn;
 
     // A round is one turn each, so it advances when the turn comes back to whoever opened. A lost turn counts as one taken.
@@ -131,7 +135,7 @@ export async function resolve(viewer: Viewer, input: ResolveInput) {
     const log = round > RULES.maxRounds && !turn.log.winnerId ? callTime(turn) : turn.log;
 
     for (const [row, f] of [[mine, actor], [theirs, target]] as const)
-      await tx.combatant.update({ where: { id: row.id }, data: { hp: f.hp, energy: f.energy, defending: f.defending, cooldowns: f.cooldowns, statuses: f.statuses } });
+      await tx.combatant.update({ where: { id: row.id }, data: fighterData(f) });
 
     const over = log.winnerId !== null || Boolean(log.events?.some((e) => e.type === "time"));
     await tx.encounter.update({
@@ -151,7 +155,7 @@ export async function resolve(viewer: Viewer, input: ResolveInput) {
       },
     });
     await tx.thread.update({ where: { id: encounter.threadId }, data: { lastPostAt: new Date() } });
-    return { post, log, over, thread: encounter.thread, opponentId: playerOf(theirs), mine, theirs };
+    return { post, log, over, since: encounter.createdAt, thread: encounter.thread, opponentId: playerOf(theirs), mine, theirs };
   });
 
   const { post, log, thread } = result;
@@ -167,6 +171,7 @@ export async function resolve(viewer: Viewer, input: ResolveInput) {
     body: log.damage > 0 ? `${log.damage} damage. ${log.target.name} has ${log.target.hp} of ${log.target.maxHp} HP.` : thread.title,
     href,
   });
+  await noteAllOut(viewer, { encounterId: input.encounterId, threadId: thread.id, since: result.since }, log.actor, [{ on: log.target.name, log: log.attack ?? null }]);
   await threadTurned(thread.id);
   threadChanged(thread.id);
   return { postId: post.id, log, coins };

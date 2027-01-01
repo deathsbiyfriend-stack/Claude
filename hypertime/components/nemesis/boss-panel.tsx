@@ -14,6 +14,8 @@ import { countOf, endWords, listOf } from "@/lib/nemesis/words";
 import { cn } from "@/lib/utils";
 import { Portrait } from "../avatar";
 import { Chip, Face, HavenSign, Statuses, TimeLeft, Vital } from "../combat/parts";
+import { ShiftTool, SizeChips } from "../scale/shift-tool";
+import { SizeNote } from "../scale/size-note";
 import { FormError } from "../field";
 import { Picker, type Choice } from "../timeline/picker";
 import { Button } from "../ui/button";
@@ -103,6 +105,7 @@ function Lobby({ fight, locked, callable }: Props) {
           ))}
         </ul>
         {fight.forecast && <ReadingNote value={fight.forecast} className="mt-5" />}
+        {fight.sizes && <SizeNote match={fight.sizes.match} tools={fight.sizes.tools} className="mt-4" />}
       </div>
 
       {me.owner && !locked && (asked.length > 0 || invited.length > 0) && (
@@ -322,6 +325,11 @@ function HeroTile({ hero, face, player, round, turn, all }: { hero: Hero; face: 
         </p>
         <p className="truncate text-sm text-muted-foreground">{player}</p>
         <Vital of={hero} all={all} />
+        {hero.scale !== undefined && hero.state !== "OUT" && (
+          <p className="mt-1.5 flex flex-wrap gap-1">
+            <SizeChips of={hero} />
+          </p>
+        )}
       </div>
     </li>
   );
@@ -448,6 +456,7 @@ function Live({ fight, locked, callable }: Props) {
             <HealthBar hp={boss.hp} maxHp={boss.maxHp} notches={notchesOf(file, s.phase)} label={`HP of ${nemesis.name}`} />
           </div>
           <p className="mt-3 flex min-h-5.5 flex-wrap items-center gap-1.5">
+            {boss.scale !== undefined && <SizeChips of={boss} />}
             <Statuses of={boss} />
             {file.legendary.length > 0 && <Chip tone="gold">{s.points === 1 ? "1 legendary point" : `${s.points} legendary points`}</Chip>}
             {spots.map((w) => (
@@ -544,6 +553,11 @@ function Live({ fight, locked, callable }: Props) {
               <CallOut roster={roster} callable={callable} pending={pending} onCall={(characterId) => post("seat", { action: "invite", characterId }, { done: "They have been called out" })} />
             </div>
           )}
+        </div>
+      )}
+      {me.mod && !locked && (
+        <div className={row}>
+          <ShiftTool encounterId={fight.encounterId} fighters={[boss, ...heroes]} />
         </div>
       )}
       <details className={cn(row, "group")}>

@@ -6,12 +6,14 @@ import { toLoadout } from "@/components/cosmetics";
 import Link from "@/components/link";
 import { EmptyState, PageHeader } from "@/components/page-header";
 import { RankBadge } from "@/components/rank-badge";
+import { ScaleBadge, ScaleBars } from "@/components/scale/badge";
 import { StatStrip } from "@/components/stat-panels";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { listRoster, type RosterCharacter } from "@/lib/characters";
+import { listRoster, stepCounts, type RosterCharacter } from "@/lib/characters";
 import { db } from "@/lib/db";
 import { getRanks } from "@/lib/economy";
+import { SCALES } from "@/lib/scale/rules";
 import { sharedScale } from "@/lib/stats";
 import { cn } from "@/lib/utils";
 
@@ -24,10 +26,13 @@ export default async function RosterPage({ searchParams }: PageProps<"/roster">)
   const params = await searchParams;
   // Ticked unless somebody said otherwise. An unticked box is not in the address, so the form says that it was sent.
   const npcs = params.npcs === undefined ? params.sent === undefined : params.npcs !== "0";
-  const filter = { q: one(params.q), faction: one(params.faction), rank: one(params.rank), cast: npcs ? ("with" as const) : ("without" as const) };
-  const [characters, factions, ranks] = await Promise.all([listRoster(filter), db.faction.findMany({ orderBy: { name: "asc" }, select: { slug: true, name: true } }), getRanks()]);
+  const step = SCALES.findIndex((s) => s.key === one(params.scale)?.toUpperCase());
+  const filter = { q: one(params.q), faction: one(params.faction), rank: one(params.rank), step: step < 0 ? undefined : step, cast: npcs ? ("with" as const) : ("without" as const) };
+  const [characters, factions, ranks, sizes] = await Promise.all([listRoster(filter), db.faction.findMany({ orderBy: { name: "asc" }, select: { slug: true, name: true } }), getRanks(), stepCounts(npcs)]);
   const filtered = Boolean(filter.q || filter.faction || filter.rank);
-  const changed = filtered || !npcs;
+  const changed = filtered || !npcs || step >= 0;
+  /** The same list on another step. Whatever else was chosen stays. */
+  const onto = (key: string | null) => `/roster?${new URLSearchParams(Object.entries({ scale: key?.toLowerCase(), q: filter.q, faction: filter.faction, rank: filter.rank, sent: npcs ? undefined : "1" }).filter((x): x is [string, string] => x[1] !== undefined))}`.replace(/\?$/, "");
   const ranked = characters.filter((c) => !c.unranked);
   const beyond = characters.filter((c) => c.unranked);
   // NPCs are in the list, but only the characters people play are counted.
@@ -55,8 +60,22 @@ export default async function RosterPage({ searchParams }: PageProps<"/roster">)
           </>
         }
       >
-        Every approved character, strongest first. NPCs stand between them, without a place of their own.
+        Every approved character, mightiest first. Might is somebody’s points, doubled for every step their{" "}
+        <Link href="/rules#scale" className="inline-link">
+          scale
+        </Link>{" "}
+        stands above Street. NPCs stand between them, without a place of their own.
       </PageHeader>
+
+      <nav aria-label="Scales" className="mb-5 flex gap-1.5 overflow-x-auto pb-1.5" data-testid="scale-tabs">
+        {[null, ...SCALES].map((s, i) => (
+          <Link key={s?.key ?? "all"} href={onto(s?.key ?? null)} aria-current={i - 1 === step ? "page" : undefined} className="flex h-11 shrink-0 items-center gap-2 rounded-md bg-card px-3.5 font-bold [font-stretch:84%] hover:bg-accent aria-[current=page]:bg-primary aria-[current=page]:text-primary-foreground">
+            {s && <ScaleBars scale={(i - 1) * 10} className="text-lg" />}
+            {s?.label ?? "Everybody"}
+            <span className="num text-sm font-semibold opacity-70">{s ? sizes[i - 1] : sizes.reduce((a, b) => a + b, 0)}</span>
+          </Link>
+        ))}
+      </nav>
 
       <Form action="/roster" className="mb-6 flex flex-wrap items-center gap-2">
         <Input name="q" defaultValue={filter.q} placeholder="Name or player" aria-label="Search by character or player name" className="w-60 max-sm:w-full" />
@@ -75,6 +94,7 @@ export default async function RosterPage({ searchParams }: PageProps<"/roster">)
           ))}
         </select>
         <input type="hidden" name="sent" value="1" />
+        {step >= 0 && <input type="hidden" name="scale" value={SCALES[step].key.toLowerCase()} />}
         <label className="flex h-10 cursor-pointer items-center gap-2 px-1.5 font-semibold">
           <input type="checkbox" name="npcs" value="1" defaultChecked={npcs} key={`n-${npcs}`} className="size-5 accent-primary" />
           Show NPCs
@@ -90,7 +110,7 @@ export default async function RosterPage({ searchParams }: PageProps<"/roster">)
       </Form>
 
       {characters.length === 0 ? (
-        <EmptyState title={filtered ? "No characters match" : "Nobody has been approved yet"}>{filtered ? "Try a shorter name, or clear the filters." : "The first approved character takes the top spot."}</EmptyState>
+        <EmptyState title={filtered ? "No characters match" : step >= 0 ? "Nobody is this size yet" : "Nobody has been approved yet"}>{filtered ? "Try a shorter name, or clear the filters." : step >= 0 ? `The first ${SCALES[step].label} character takes the top of this list.` : "The first approved character takes the top spot."}</EmptyState>
       ) : (
         <>
           {ranked.length > 0 && (
@@ -128,6 +148,7 @@ function Row({ character: c, scale, place }: { character: RosterCharacter; scale
           {c.alias || c.name}
         </Link>
         {c.isNpc && <NpcTag forum={c.isSystemNpc} className="ml-2.5 align-[0.2em]" />}
+        {c.stats && <ScaleBadge scale={c.stats.scale} className="mt-1.5 flex sm:hidden" />}
         <p className="mt-1 text-sm text-muted-foreground sm:text-[0.9375rem]">
           {c.alias && `${c.name}. `}
           {c.isSystemNpc ? "One of the forum’s NPCs" : `${c.isNpc ? "An NPC of" : "Played by"} ${c.user.username}`}
@@ -145,10 +166,16 @@ function Row({ character: c, scale, place }: { character: RosterCharacter; scale
       {c.stats && (
         <>
           <StatStrip stats={c.stats} scale={scale} className="hidden h-11 md:flex" />
-          <span className="hidden w-36 sm:block">
+          <span className="hidden w-36 flex-col items-start gap-1 sm:flex">
             <RankBadge rank={c.stats.rank} />
+            <ScaleBadge scale={c.stats.scale} />
           </span>
-          <span className="num w-12 text-right text-2xl font-extrabold sm:w-18 sm:text-3xl">{c.stats.total}</span>
+          <span className="w-14 text-right sm:w-20">
+            <span className="num block text-2xl leading-none font-extrabold sm:text-3xl" title="Might">
+              {c.stats.might}
+            </span>
+            <span className="num mt-1 block text-sm text-muted-foreground">{c.stats.total} points</span>
+          </span>
         </>
       )}
     </li>

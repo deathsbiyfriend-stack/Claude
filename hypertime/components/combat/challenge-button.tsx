@@ -5,6 +5,9 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { api, useRequest } from "@/lib/client";
 import { firstSpeaker, groupSpeakers, type Speaker } from "@/lib/npcs/groups";
+import { mismatch } from "@/lib/scale/match";
+import { PLAIN_SCALE } from "@/lib/scale/rules";
+import { SizeNote } from "../scale/size-note";
 import { Field, FormError } from "../field";
 import { Button } from "../ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "../ui/dialog";
@@ -12,6 +15,7 @@ import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrig
 
 type Other = Speaker & { player: string };
 const called = (c: Speaker) => c.alias || c.name;
+const sizeOf = (c: Speaker) => ({ name: called(c), scale: c.stats?.scale ?? PLAIN_SCALE });
 
 /**
  * Starts a fight with somebody in this thread, or with an NPC. Another player has to say yes first. An NPC of your own,
@@ -31,6 +35,7 @@ export function ChallengeButton({ threadId, mine, others }: { threadId: string; 
   const choices = against.flatMap((g) => g.list);
   const defenderId = choices.some((c) => c.id === picked) ? picked : (choices[0]?.id ?? "");
   const answers = others.find((c) => c.id === defenderId);
+  const facing = choices.find((c) => c.id === defenderId);
   if (!attacker || (others.length === 0 && !mine.some((c) => c.isNpc))) return null;
 
   return (
@@ -97,6 +102,7 @@ export function ChallengeButton({ threadId, mine, others }: { threadId: string; 
               </SelectContent>
             </Select>
           </Field>
+          <SizeNote match={facing ? mismatch([sizeOf(attacker)], [sizeOf(facing)]) : null} />
           <FormError>{error}</FormError>
           <Button type="submit" variant="destructive" disabled={pending || !defenderId}>
             {answers ? "Send the challenge" : "Start the fight"}

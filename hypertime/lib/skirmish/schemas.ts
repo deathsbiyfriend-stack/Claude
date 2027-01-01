@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { effortSchema } from "../scale/schemas";
 import { HOURS, LIMITS, SIDE_NAMES, SKIRMISH } from "./rules";
 
 /** What the server accepts for skirmishes. */
@@ -52,6 +53,7 @@ export const actSchema = z.object({
     z.object({ type: z.literal("strike"), on }),
     z.object({ type: z.literal("ability"), abilityId: z.uuid(), on: z.array(on).max(2).optional() }),
     z.object({ type: z.literal("defend") }),
+    z.object({ type: z.literal("prepare") }),
     z.object({ type: z.literal("cover"), on }),
     z.object({ type: z.literal("item"), itemId: z.uuid(), on: on.nullish() }),
     z.object({ type: z.literal("yield") }),
@@ -59,6 +61,7 @@ export const actSchema = z.object({
   /** The round and side the player was looking at. */
   round: z.number().int().min(1),
   side,
+  how: effortSchema,
   narration: z.string().trim().max(20_000).default(""),
 });
 export type ActInput = z.output<typeof actSchema>;

@@ -1,5 +1,5 @@
 /** Everything here also runs in the browser. */
-export type Speaker = { id: string; name: string; alias: string | null; portraitUrl: string | null; isNpc: boolean; isSystemNpc: boolean };
+export type Speaker = { id: string; name: string; alias: string | null; portraitUrl: string | null; isNpc: boolean; isSystemNpc: boolean; /** How big they are, where that matters. */ stats?: { scale: number } | null };
 
 /** The three groups somebody chooses from, wherever they choose. Empty ones are left out. */
 export const groupSpeakers = <T extends Pick<Speaker, "isNpc" | "isSystemNpc">>(all: T[]) =>

@@ -1,12 +1,15 @@
 import { defendRestores } from "@/lib/combat-engine";
 import { ATTRIBUTES } from "@/lib/attributes";
 import { nothingHeals } from "@/lib/nemesis/arena";
-import { hitOn, legendaryOf, poolOf, standing, stepsFor, takes, telegraphOf, whyNotHere, type Battle, type Hero } from "@/lib/nemesis/engine";
+import { hitOn, legendaryOf, poolOf, ready, standing, stepsFor, takes, telegraphOf, whyNotHere, type Battle, type Hero } from "@/lib/nemesis/engine";
 import { BOSS, pointsFor } from "@/lib/nemesis/file";
 import type { ActInput } from "@/lib/nemesis/schemas";
 import { nameKey } from "@/lib/names";
 import { DAMAGE, extraOf } from "@/lib/powers";
 import { abilityPower, energyCost, isSupport, type AbilitySpec, type AttackLog } from "@/lib/stats";
+import { isUnderdog, whyNoPlan } from "@/lib/scale/deeds";
+import { PREPARE } from "@/lib/scale/rules";
+import type { Edge } from "../scale/edge";
 import { said, supportMove, type Group, type Move, type Pack, type Target } from "../combat/move-picker";
 
 /** Every move somebody can make in a boss fight, with the exact number it will do. The same rules run on the server. */
@@ -18,8 +21,9 @@ const twists = (log: AttackLog) => log.changes!.map((c) => c.label).join(", ");
 const about = (a: AbilitySpec, price: string, log?: AttackLog) => said(a.damageType && DAMAGE[a.damageType].label, price, `power ${abilityPower(a)}`, extraOf(a.extra)?.label, log && twists(log));
 const many = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
-export function heroMoves(b: Battle, hero: Hero, packs: Pack[]): Group<HeroInput>[] {
-  const strike = hitOn(b, hero, b.boss, null);
+export function heroMoves(b: Battle, hero: Hero, packs: Pack[], at: Edge["at"]): Group<HeroInput>[] {
+  const how = at(ready(b.boss, hero));
+  const strike = hitOn(b, hero, b.boss, null, false, how);
   const others = b.heroes.filter((h) => h !== hero);
   const up = others.filter((h) => h.state === "IN");
   const down = others.filter((h) => h.state === "DOWN");
@@ -39,7 +43,7 @@ export function heroMoves(b: Battle, hero: Hero, packs: Pack[]): Group<HeroInput
         ...hero.abilities
           .filter((a) => a.type === "ACTIVE")
           .map((a): Move<HeroInput> => {
-            const { damage, log } = hitOn(b, hero, b.boss, a);
+            const { damage, log } = hitOn(b, hero, b.boss, a, false, how);
             return { key: a.id, label: a.name, detail: about(a, `${energyCost(a, hero.weaknesses)} energy`, log), result: `${damage} damage`, disabled: whyNotHere(b, hero, a), act: () => ({ type: "ability", abilityId: a.id }) };
           }),
       ],
@@ -79,6 +83,7 @@ export function heroMoves(b: Battle, hero: Hero, packs: Pack[]): Group<HeroInput
       title: "Hold on",
       moves: [
         { key: "defend", label: "Defend", detail: "Doubles your guard until your next turn", result: rest(hero), disabled: null, act: () => ({ type: "defend" }) },
+        ...(isUnderdog(hero, [b.boss]) ? [{ key: "prepare", label: "Prepare", detail: PREPARE, result: null, disabled: whyNoPlan(hero, [b.boss]), act: () => ({ type: "prepare" as const }) }] : []),
         ...packs.map((p): Move<HeroInput> => {
           const on = [hero, ...up];
           return { key: p.id, label: p.name, detail: `${p.quantity} left`, result: null, disabled: heals ?? (on.every((h) => h.hp >= h.maxHp) ? "Everybody is at full HP" : null), on: on.map((h) => ({ id: h.characterId, result: `+${Math.min(p.heal, h.maxHp - h.hp)} HP`, disabled: h.hp >= h.maxHp ? "At full HP" : null })), act: ([on]) => ({ type: "item", itemId: p.id, on }) };
@@ -90,18 +95,19 @@ export function heroMoves(b: Battle, hero: Hero, packs: Pack[]): Group<HeroInput
 }
 
 /** Everybody it can hit, with what each of them would take. Whoever is covered passes it on. */
-function targets(b: Battle, ability: AbilitySpec | null): Target[] {
+function targets(b: Battle, ability: AbilitySpec | null, at: Edge["at"]): Target[] {
   return standing(b).map((h) => {
     const { to, less } = takes(b, h.characterId, ability);
-    const damage = Math.max(1, hitOn(b, b.boss, to, ability).damage - less);
+    const hit = hitOn(b, b.boss, to, ability, false, at(to)).damage;
+    const damage = hit > 0 ? Math.max(1, hit - less) : 0;
     return { id: h.characterId, result: to === h ? `${damage} damage` : `${damage} damage to ${to.name}`, disabled: null, friend: false };
   });
 }
 
-export function bossMoves(b: Battle): Group<BossInput>[] {
+export function bossMoves(b: Battle, at: Edge["at"]): Group<BossInput>[] {
   const { boss, s } = b;
   const big = telegraphOf(b);
-  const wide = big && standing(b).map((h) => hitOn(b, boss, h, big, true).damage);
+  const wide = big && standing(b).map((h) => hitOn(b, boss, h, big, true, at(h)).damage);
   return [
     ...(big && wide
       ? [
@@ -118,8 +124,8 @@ export function bossMoves(b: Battle): Group<BossInput>[] {
     {
       title: s.telegraph ? `Do something else, and let ${s.telegraph.ability} go to waste` : "Attack",
       moves: [
-        { key: "strike", label: "Strike", detail: "Free", result: null, disabled: null, on: targets(b, null), act: ([on]: string[]) => ({ type: "strike" as const, on }) },
-        ...poolOf(b).map((a) => ({ key: a.id, label: a.name, detail: about(a, `${energyCost(a, boss.weaknesses)} energy`), result: null, disabled: whyNotHere(b, boss, a), on: targets(b, a), act: ([on]: string[]) => ({ type: "ability" as const, abilityId: a.id, on }) })),
+        { key: "strike", label: "Strike", detail: "Free", result: null, disabled: null, on: targets(b, null, at), act: ([on]: string[]) => ({ type: "strike" as const, on }) },
+        ...poolOf(b).map((a) => ({ key: a.id, label: a.name, detail: about(a, `${energyCost(a, boss.weaknesses)} energy`), result: null, disabled: whyNotHere(b, boss, a), on: targets(b, a, at), act: ([on]: string[]) => ({ type: "ability" as const, abilityId: a.id, on }) })),
       ],
     },
     { title: "Hold on", moves: [{ key: "defend", label: "Defend", detail: "Doubles your guard until your next turn", result: rest(boss), disabled: null, act: () => ({ type: "defend" as const }) }] },
@@ -127,12 +133,12 @@ export function bossMoves(b: Battle): Group<BossInput>[] {
 }
 
 /** What can come between the heroes' moves. It costs points instead of energy. */
-export function answerMoves(b: Battle): Move<AnswerInput>[] {
+export function answerMoves(b: Battle, at: Edge["at"]): Move<AnswerInput>[] {
   const { boss, s } = b;
   const one = (a: AbilitySpec | null): Move<AnswerInput> => {
     const points = pointsFor(a);
     const no = s.used.includes(a ? nameKey(a.name) : "strike") ? "Used this round" : points > s.points ? "Not enough points" : a && whyNotHere(b, boss, a, true);
-    return { key: a?.id ?? "strike", label: a?.name ?? "Strike", detail: said(a?.damageType && DAMAGE[a.damageType].label, many(points, "point"), extraOf(a?.extra ?? null)?.label), result: null, disabled: no, on: targets(b, a), act: ([on]) => (a ? { type: "ability", abilityId: a.id, on } : { type: "strike", on }) };
+    return { key: a?.id ?? "strike", label: a?.name ?? "Strike", detail: said(a?.damageType && DAMAGE[a.damageType].label, many(points, "point"), extraOf(a?.extra ?? null)?.label), result: null, disabled: no, on: targets(b, a, at), act: ([on]) => (a ? { type: "ability", abilityId: a.id, on } : { type: "strike", on }) };
   };
   return [...legendaryOf(b).map(one), one(null)];
 }

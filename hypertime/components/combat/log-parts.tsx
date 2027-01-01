@@ -12,7 +12,7 @@ import { Softened } from "./support-log";
 
 /** What the log of a boss fight and the log of a skirmish have in common. */
 const seen = new Set<string>();
-const DUEL = ["status", "tick", "drain", "lost", "time", "regrow", "unfocused"];
+const DUEL = ["status", "tick", "drain", "lost", "time", "regrow", "unfocused", "tide", "defied", "low"];
 export const ofDuel = <E extends { type: string }>(e: E | TurnEvent): e is TurnEvent => DUEL.includes(e.type);
 
 /** Plays a post once, when it comes into view and has only just happened. The finished card is there from the start. */
@@ -83,7 +83,7 @@ export function Life({ of, label = "HP" }: { of: { name: string; hp: number; max
 }
 
 /** One of several who were hit at once. The working is there for whoever asks. */
-export function Struck({ hit }: { hit: Hit }) {
+export function Struck({ hit, by }: { hit: Hit; by: string }) {
   return (
     <li className="rounded-md bg-card p-4">
       <div className="flex items-end justify-between gap-4">
@@ -99,7 +99,7 @@ export function Struck({ hit }: { hit: Hit }) {
         <summary className="inline-flex cursor-pointer list-none items-center gap-1 text-sm font-semibold text-muted-foreground hover:underline [&::-webkit-details-marker]:hidden">
           <ChevronDown className="size-4 -rotate-90 transition-transform group-open:rotate-0" aria-hidden /> How that came about
         </summary>
-        <Working attack={hit.attack} name={hit.target.name} className="mt-3" />
+        <Working attack={hit.attack} from={by} name={hit.target.name} className="mt-3" />
       </details>
     </li>
   );

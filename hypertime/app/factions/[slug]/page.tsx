@@ -9,6 +9,7 @@ import { ThreadList } from "@/components/forum/thread-list";
 import Link from "@/components/link";
 import { EmptyState } from "@/components/page-header";
 import { RankBadge } from "@/components/rank-badge";
+import { ScaleBadge } from "@/components/scale/badge";
 import { Story } from "@/components/story";
 import { Button } from "@/components/ui/button";
 import { listRoster, type RosterCharacter } from "@/lib/characters";
@@ -85,8 +86,9 @@ export default async function FactionPage({ params }: PageProps<"/factions/[slug
                     </Link>
                     {mainOf(c).slug !== faction.slug && <p className="truncate text-sm text-muted-foreground">Main team: {mainOf(c).name}</p>}
                     {c.stats && (
-                      <p className="mt-1.5 flex items-center gap-2.5">
+                      <p className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1">
                         <RankBadge rank={c.stats.rank} />
+                        <ScaleBadge scale={c.stats.scale} />
                         <span className="num font-bold">{c.stats.total}</span>
                       </p>
                     )}

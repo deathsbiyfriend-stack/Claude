@@ -1,14 +1,15 @@
 import { ATTRIBUTE_KEYS, ATTRIBUTES, pickStats, toAttributeKey, type AttributeKey, type StatBlock } from "./attributes";
 import { ABILITY_TYPES, abilityEffect, type AbilityKind } from "./ability-text";
 import { readResistances, readWeaknesses, weaknessKey, type DamageType, type ExtraKey, type Origin, type Weakness } from "./powers";
+import { isRestraint, type Restraint } from "./scale/rules";
 import { readMove, type ReachKey, type SupportFields, type SupportKind, type TwistKey } from "./support";
 
 export type SheetAbility = { name: string; description: string; type: AbilityKind; attribute: AttributeKey; cost: number; cooldown: number; damageType: DamageType | null; extra: ExtraKey | null; origin: Origin; sources: string[]; support?: SupportKind | null; reach?: ReachKey | null; lasts?: number | null; twist?: TwistKey | null };
 /** The free resistance. One bought in the shop is not part of what a moderator reads. */
 export type SheetResistance = { type: DamageType; origin: Origin };
-export type Sheet = { name: string; alias: string | null; species: string | null; backstory: string; stats: StatBlock; abilities: SheetAbility[]; weaknesses: Weakness[]; resistance: SheetResistance | null };
+export type Sheet = { name: string; alias: string | null; species: string | null; backstory: string; stats: StatBlock; abilities: SheetAbility[]; weaknesses: Weakness[]; resistance: SheetResistance | null; /** Null on sheets from before there were scales. */ scale: number | null; restraint: Restraint | null };
 
-type Source = Pick<Sheet, "name" | "alias" | "species" | "backstory"> & { stats: StatBlock | null; abilities: (Pick<SheetAbility, "name" | "description" | "type" | "cost" | "cooldown"> & { attribute: string; damageType: string | null; extra: string | null; origin: string; sources: string[] } & SupportFields)[]; weaknesses: unknown; resistances: unknown };
+type Source = Pick<Sheet, "name" | "alias" | "species" | "backstory"> & { stats: (StatBlock & { scale: number }) | null; restraint: string | null; abilities: (Pick<SheetAbility, "name" | "description" | "type" | "cost" | "cooldown"> & { attribute: string; damageType: string | null; extra: string | null; origin: string; sources: string[] } & SupportFields)[]; weaknesses: unknown; resistances: unknown };
 
 export function toSheet(c: Source): Sheet {
   if (!c.stats) throw new Error(`${c.name} has no stats.`);
@@ -22,6 +23,8 @@ export function toSheet(c: Source): Sheet {
     abilities: c.abilities.map((a) => ({ name: a.name, description: a.description, type: a.type, attribute: toAttributeKey(a.attribute), cost: a.cost, cooldown: a.cooldown, ...readMove(a) })),
     weaknesses: readWeaknesses(c.weaknesses),
     resistance: free ? { type: free.type, origin: free.origin } : null,
+    scale: c.stats.scale,
+    restraint: isRestraint(c.restraint) ? c.restraint : null,
   };
 }
 
@@ -29,7 +32,7 @@ export function toSheet(c: Source): Sheet {
 export function savedSheet(value: unknown): Sheet | null {
   const sheet = value as Sheet | null;
   if (!sheet) return null;
-  return { ...sheet, weaknesses: sheet.weaknesses ?? [], resistance: sheet.resistance ?? null, abilities: sheet.abilities.map((a) => ({ ...a, damageType: a.damageType ?? null, extra: a.extra ?? null, origin: a.origin ?? "innate", sources: a.sources ?? [] })) };
+  return { ...sheet, weaknesses: sheet.weaknesses ?? [], resistance: sheet.resistance ?? null, scale: sheet.scale ?? null, restraint: sheet.restraint ?? null, abilities: sheet.abilities.map((a) => ({ ...a, damageType: a.damageType ?? null, extra: a.extra ?? null, origin: a.origin ?? "innate", sources: a.sources ?? [] })) };
 }
 
 export type SheetDiff = {
@@ -41,6 +44,9 @@ export type SheetDiff = {
   abilities: { change: "added" | "removed" | "changed" | "same"; now: SheetAbility | null; was: SheetAbility | null; key: string }[];
   weaknessesChanged: boolean;
   resistanceChanged: boolean;
+  /** What it was, if it is something else now. */
+  scaleFrom: number | null;
+  restraintFrom: Restraint | null;
 };
 
 const same = (a: SheetAbility, b: SheetAbility) => a.name === b.name && a.description === b.description && a.type === b.type && a.attribute === b.attribute && a.cost === b.cost && a.cooldown === b.cooldown && a.damageType === b.damageType && a.extra === b.extra && a.origin === b.origin && a.sources.join() === b.sources.join() && (["support", "reach", "lasts", "twist"] as const).every((k) => (a[k] ?? null) === (b[k] ?? null));
@@ -73,6 +79,8 @@ export function diffSheet(before: Sheet | null, after: Sheet): SheetDiff {
     abilities,
     weaknessesChanged: JSON.stringify(old.weaknesses) !== JSON.stringify(after.weaknesses) && (weaknessKey(old.weaknesses) !== weaknessKey(after.weaknesses) || old.weaknesses.some((w) => !after.weaknesses.some((x) => x.why === w.why))),
     resistanceChanged: old.resistance?.type !== after.resistance?.type || old.resistance?.origin !== after.resistance?.origin,
+    scaleFrom: old.scale !== after.scale ? old.scale : null,
+    restraintFrom: old.restraint !== after.restraint ? old.restraint : null,
   };
 }
 

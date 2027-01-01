@@ -5,6 +5,11 @@ import { visibleThreads } from "../forum";
 import { isMod, type Viewer } from "../roles";
 import type { SideKey, Skirmish as Battle, SummaryRow } from "./engine";
 import { assemble, called, namesOf, readSaved } from "./fights";
+import type { Fighter } from "../combat-engine";
+import { subjectInclude } from "../nemesis/nemesis";
+import { fresh } from "../nemesis/read";
+import { toolsAgainst } from "../scale/match";
+import { PLAIN_SCALE } from "../scale/rules";
 import { SKIRMISH } from "./rules";
 import { versus, type Ending } from "./words";
 import type { Prisma } from "../../generated/prisma/client";
@@ -20,6 +25,19 @@ export async function peopleToBring(userId: string) {
   return rows.map((c) => ({ id: c.id, name: called(c), portraitUrl: c.portraitUrl, isNpc: c.isNpc }));
 }
 export type Bring = Awaited<ReturnType<typeof peopleToBring>>[number];
+
+async function sizesOf(seats: { characterId: string; side: SideKey }[]) {
+  if (!seats.some((s) => s.side === "A") || !seats.some((s) => s.side === "B")) return null;
+  const [ranks, sheets] = await Promise.all([getRanks(), db.character.findMany({ where: { id: { in: seats.map((s) => s.characterId) } }, include: { ...subjectInclude, immunities: { where: { status: "ACTIVE" } } } })]);
+  const people = (side: SideKey) => sheets.filter((c) => seats.some((s) => s.characterId === c.id && s.side === side)).flatMap((c) => fresh(c, ranks) ?? []);
+  const sides = { A: people("A"), B: people("B") };
+  const sized = (list: Fighter[]) => list.map((f) => ({ name: f.name, scale: f.scale ?? PLAIN_SCALE }));
+  const top = (list: Fighter[]) => [...list].sort((a, b) => (b.scale ?? PLAIN_SCALE) - (a.scale ?? PLAIN_SCALE))[0];
+  const [a, b] = [top(sides.A), top(sides.B)];
+  if (!a || !b) return null;
+  const [small, big] = (a.scale ?? PLAIN_SCALE) > (b.scale ?? PLAIN_SCALE) ? [sides.B, a] : [sides.A, b];
+  return { A: sized(sides.A), B: sized(sides.B), tools: small.flatMap((f) => toolsAgainst(f, big)) };
+}
 
 /** The newest skirmish in a thread, or null. One that was called off before it began leaves nothing behind. */
 export async function getSkirmish(threadId: string, viewer: Viewer | null) {
@@ -47,6 +65,8 @@ export async function getSkirmish(threadId: string, viewer: Viewer | null) {
   const bring = viewer && stage === "LOBBY" && sides.length > 0 ? (await peopleToBring(viewer.id)).filter((c) => !there.some((s) => s.characterId === c.id)) : [];
   const packs = viewer && battle && there.length > 0 ? await db.inventory.findMany({ where: { userId: viewer.id, quantity: { gt: 0 }, item: { type: "CONSUMABLE" } }, select: { itemId: true, quantity: true, item: { select: { name: true, value: true } } } }) : [];
   return {
+    /** How big everybody is who is in, before it begins, and which attacks get through to the biggest of the bigger side. */
+    sizes: stage === "LOBBY" ? await sizesOf(seats.filter((s) => s.status === "IN")) : null,
     id: f.id,
     threadId,
     encounterId: f.encounterId,

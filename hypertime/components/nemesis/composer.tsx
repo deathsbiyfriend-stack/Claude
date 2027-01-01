@@ -3,9 +3,12 @@ import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { api, useRequest } from "@/lib/client";
-import { yetToMove, type Battle } from "@/lib/nemesis/engine";
+import { sizeOf } from "@/lib/scale/gap";
+import { isSupport } from "@/lib/stats";
+import { ready, standing, yetToMove, type Battle } from "@/lib/nemesis/engine";
 import type { ActInput } from "@/lib/nemesis/schemas";
 import { Moves, Sure, usePick, type Face, type Group, type Pack } from "../combat/move-picker";
+import { EdgePanel, useEdge } from "../scale/edge";
 import { FormError } from "../field";
 import { WritingBox } from "../forum/writing-box";
 import { Button } from "../ui/button";
@@ -45,7 +48,8 @@ const Frame = ({ title, note, children, testid }: { title: string; note?: ReactN
 
 export function HeroComposer({ fightId, encounterId, battle, faces, characterId, packs }: Common & { characterId: string; packs: Pack[] }) {
   const hero = battle.heroes.find((h) => h.characterId === characterId);
-  const groups = hero ? heroMoves(battle, hero, packs) : [];
+  const edge = useEdge(hero ?? null, [battle.boss]);
+  const groups = hero ? heroMoves(battle, hero, packs, edge.at) : [];
   const pick = usePick(groups.flatMap((g) => g.moves));
   const [kind] = useState(justText);
   const draft = useDraft(`fight:${encounterId}`, kind);
@@ -65,16 +69,20 @@ export function HeroComposer({ fightId, encounterId, battle, faces, characterId,
       </div>
     );
   }
+  const chosen = pick.ready ? pick.action() : null;
+  const attack = chosen?.type === "strike" || (chosen?.type === "ability" && hero.abilities.some((a) => a.id === chosen.abilityId && !isSupport(a)));
+  const boss = ready(battle.boss, hero);
   return (
     <Frame title={`What does ${hero.name} do?`} note="Everybody moves in whatever order they like. The numbers are exact." testid="hero-composer">
       <form
         className="space-y-5"
         onSubmit={(e) => {
           e.preventDefault();
-          if (pick.ready) void send({ as: "hero", characterId, action: pick.action() }, draft, "Your move is made");
+          if (pick.ready) void send({ as: "hero", characterId, action: pick.action(), how: edge.send({ attack, target: attack ? boss : null }) }, draft, "Your move is made");
         }}
       >
         <Moves name="hero-move" groups={groups} pick={pick} faces={faces} />
+        <EdgePanel me={hero} foes={[boss]} edge={edge} attack={attack} target={attack ? boss : null} words={draft.data.text} />
         <WritingBox earns label="Write the moment (optional)" value={draft.data.text} onChange={(text) => draft.keeper.set({ text })} draft={draft} as={characterId} rows={5} placeholder={`What does ${hero.name} do, and what does it cost them?`} />
         <FormError>{error}</FormError>
         <Button type="submit" variant="destructive" size="lg" disabled={pending || !pick.ready} className="max-w-full">
@@ -90,7 +98,8 @@ export function HeroComposer({ fightId, encounterId, battle, faces, characterId,
 export function NemesisComposer({ fightId, encounterId, battle, faces, nemesisId }: Common & { nemesisId: string }) {
   const { s, boss, file } = battle;
   const own = s.side === "NEMESIS";
-  const groups: Group<unknown>[] = own ? bossMoves(battle) : [{ title: s.points === 1 ? "1 legendary point left" : `${s.points} legendary points left`, moves: answerMoves(battle) }];
+  const edge = useEdge(boss, []);
+  const groups: Group<unknown>[] = own ? bossMoves(battle, edge.at) : [{ title: s.points === 1 ? "1 legendary point left" : `${s.points} legendary points left`, moves: answerMoves(battle, edge.at) }];
   const pick = usePick(groups.flatMap((g) => g.moves));
   const [kind] = useState(justText);
   const draft = useDraft(`fight:${encounterId}`, kind);
@@ -104,6 +113,11 @@ export function NemesisComposer({ fightId, encounterId, battle, faces, nemesisId
         {s.points === 0 ? "Your legendary points are spent. They come back after your next turn." : "Once one of them has moved, you can answer with a legendary move."} Still to go: {waiting.join(", ")}.
       </p>
     );
+  // The choice to hold back is about whoever it is for, and about the smallest of them when it hits them all.
+  const chosen = pick.ready ? (pick.action() as { type: string; on?: string }) : null;
+  const up = standing(battle);
+  const attack = chosen !== null && ["strike", "ability", "release"].includes(chosen.type);
+  const target = attack ? (up.find((h) => h.characterId === chosen.on) ?? [...up].sort((a, b) => sizeOf(a) - sizeOf(b))[0] ?? null) : null;
   return (
     <Frame
       title={own ? `Your turn as ${boss.name}` : `Answer them as ${boss.name}?`}
@@ -114,10 +128,11 @@ export function NemesisComposer({ fightId, encounterId, battle, faces, nemesisId
         className="space-y-5"
         onSubmit={(e) => {
           e.preventDefault();
-          if (pick.ready) void send({ as: own ? "nemesis" : "legendary", action: pick.action() }, draft, own ? "Your turn is played" : "You answered them");
+          if (pick.ready) void send({ as: own ? "nemesis" : "legendary", action: pick.action(), how: edge.send({ attack, target }) }, draft, own ? "Your turn is played" : "You answered them");
         }}
       >
         <Moves name="nemesis-move" groups={groups} pick={pick} faces={faces} />
+        <EdgePanel me={boss} foes={[]} edge={edge} attack={attack} target={target} words="" />
         <WritingBox earns label="Write the moment (optional)" value={draft.data.text} onChange={(text) => draft.keeper.set({ text })} draft={draft} as={nemesisId} rows={5} placeholder={`What does ${boss.name} do, and what do they say while they do it?`} />
         <FormError>{error}</FormError>
         <Button type="submit" variant="destructive" size="lg" disabled={pending || !pick.ready} className="max-w-full">

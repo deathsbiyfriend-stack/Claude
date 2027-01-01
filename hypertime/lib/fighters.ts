@@ -4,6 +4,7 @@ import type { Fighter } from "./combat-engine";
 import type { Tx } from "./db";
 import { calledBy } from "./cards/view";
 import { powersOf, readMake, readStatuses } from "./powers";
+import { isRestraint } from "./scale/rules";
 import { getRank, type AbilitySpec, type Rank } from "./stats";
 import { readSupport } from "./support";
 import type { Prisma } from "../generated/prisma/client";
@@ -38,9 +39,17 @@ export function toFighter(row: CombatantRow, ranks: Rank[]): Fighter {
     defending: row.defending,
     cooldowns: row.cooldowns as Record<string, number>,
     statuses: readStatuses(row.statuses),
+    scale: row.scale ?? undefined,
+    shift: row.shift,
+    shiftNote: row.shiftNote,
+    restraint: isRestraint(character.restraint) ? character.restraint : null,
+    leverage: row.leverage ?? undefined,
     ...powersOf(character),
   };
 }
+
+/** What a fighter is after a move, for their row. */
+export const fighterData = (f: Fighter) => ({ hp: f.hp, maxHp: f.maxHp, energy: f.energy, defending: f.defending, cooldowns: f.cooldowns, statuses: f.statuses, leverage: f.leverage ?? null }) satisfies Prisma.CombatantUpdateInput;
 
 /** Takes a health pack out of somebody's bag. Inside a transaction, so that a move the rules refuse puts it back. */
 export async function takeItem(tx: Tx, userId: string, itemId: string): Promise<{ type: "item"; name: string; heal: number }> {

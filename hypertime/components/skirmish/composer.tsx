@@ -3,11 +3,13 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
 import { api, useRequest } from "@/lib/client";
-import { stuck, upNow, type Skirmish } from "@/lib/skirmish/engine";
+import { isSupport } from "@/lib/stats";
+import { foesOf, stuck, upNow, type Skirmish } from "@/lib/skirmish/engine";
 import type { ActInput } from "@/lib/skirmish/schemas";
 import { cn } from "@/lib/utils";
 import { Portrait } from "../avatar";
 import { Moves, option, shut, Sure, usePick, type Face, type Pack } from "../combat/move-picker";
+import { EdgePanel, useEdge } from "../scale/edge";
 import { FormError } from "../field";
 import { WritingBox } from "../forum/writing-box";
 import { Button } from "../ui/button";
@@ -27,13 +29,15 @@ export function SkirmishComposer({ fightId, encounterId, battle, faces, mine, pa
   const here = battle.fighters.filter((f) => mine.includes(f.characterId) && f.state !== "OUT");
   const up = upNow(battle).filter((f) => mine.includes(f.characterId));
   const me = up.find((f) => f.characterId === who) ?? up[0] ?? null;
-  const groups = me ? skirmishMoves(battle, me, packs) : [];
+  const foes = me ? foesOf(battle, me) : [];
+  const edge = useEdge(me, foes);
+  const groups = me ? skirmishMoves(battle, me, packs, edge.at) : [];
   const pick = usePick(groups.flatMap((g) => g.moves));
   if (here.length === 0) return null;
 
   const send = (characterId: string, action: ActInput["action"], from: Draft<{ text: string }> | null, done: string) =>
     run(async () => {
-      const call = () => api<{ coins: number }>(`/api/skirmishes/${fightId}/act`, { json: { characterId, action, round: s.round, side: s.side, narration: from?.data.text ?? "" } satisfies ActInput });
+      const call = () => api<{ coins: number }>(`/api/skirmishes/${fightId}/act`, { json: { characterId, action, round: s.round, side: s.side, how: how && characterId === me?.characterId && action.type !== "yield" ? how : undefined, narration: from?.data.text ?? "" } satisfies ActInput });
       try {
         const { coins } = from ? await from.keeper.send(call) : await call();
         toast.success(done, coins > 0 ? { description: `Your writing earned ${coins} coins.` } : undefined);
@@ -70,6 +74,12 @@ export function SkirmishComposer({ fightId, encounterId, battle, faces, mine, pa
       </div>
     );
   }
+  // Whom an attack is for. One that hits them all is weighed against each of them, and the choices are about the first.
+  const action = pick.ready ? pick.action() : null;
+  const attack = action?.type === "strike" || (action?.type === "ability" && me.abilities.some((a) => a.id === action.abilityId && !isSupport(a)));
+  const meant = attack && action && "on" in action ? battle.fighters.find((f) => f.characterId === (Array.isArray(action.on) ? action.on[0] : action.on)) : null;
+  const target = attack ? (meant ?? foes[0] ?? null) : null;
+  const how = edge.send({ attack, target: meant ?? null });
   return (
     <div className="space-y-5 border-t p-5" data-testid="skirmish-composer">
       <div>
@@ -98,6 +108,7 @@ export function SkirmishComposer({ fightId, encounterId, battle, faces, mine, pa
         }}
       >
         <Moves name="skirmish-move" groups={groups} pick={pick} faces={faces} />
+        <EdgePanel me={me} foes={foes} edge={edge} attack={attack} target={target} words={draft.data.text} />
         <WritingBox earns label="Write the moment (optional)" value={draft.data.text} onChange={(text) => draft.keeper.set({ text })} draft={draft} as={me.characterId} rows={5} placeholder={`What does ${me.name} do, and what does it cost them?`} />
         <FormError>{error}</FormError>
         <Button type="submit" variant="destructive" size="lg" disabled={pending || !pick.ready} className="max-w-full">

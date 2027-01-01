@@ -116,6 +116,8 @@ export function bossHeadline(log: BossLog): string {
       return `${actor.name} is getting ready for ${move}`;
     case "defend":
       return `${actor.name} takes a guard`;
+    case "prepare":
+      return `${actor.name} prepares`;
     case "step":
       return `${actor.name} changes: ${move}`;
     case "item":

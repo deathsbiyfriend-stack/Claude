@@ -192,9 +192,10 @@ export default async function ThreadPage({ params }: PageProps<"/threads/[id]">)
           ))}
 
           <div className="space-y-6 pt-6">
+            {/* Only one fight can be open at a time, so the other two are over when there is a duel, and links to #fight go to the first. */}
+            {encounter && <FightPanel encounter={encounter} locked={thread.locked} items={items.map((i) => ({ id: i.itemId, name: i.item.name, value: i.item.value, quantity: i.quantity }))} />}
             {boss && <BossPanel fight={boss} locked={thread.locked} callable={callable} />}
             {skirmish && <SkirmishPanel key={skirmish.id} fight={skirmish} locked={thread.locked} askable={askable} />}
-            {encounter && <FightPanel encounter={encounter} locked={thread.locked} items={items.map((i) => ({ id: i.itemId, name: i.item.name, value: i.item.value, quantity: i.quantity }))} />}
             {canReply ? (
               <ReplyBox threadId={thread.id} speakers={speakers} looks={looks} defaultSpeaker={last && !last.nobody ? (last.character ? (mine.has(last.character.id) ? last.character.id : first) : null) : board?.inCharacter ? first : null} />
             ) : thread.locked ? (

@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState, type ReactNode } from "react";
 import type { Haven, Watch } from "@/lib/mending";
-import { isGood, statusName, type Status } from "@/lib/powers";
+import { isGood, statusName, staysOn, type Status } from "@/lib/powers";
 import { cn } from "@/lib/utils";
 import { Portrait } from "../avatar";
 import { useCard } from "../cards/cards-context";
@@ -43,7 +43,7 @@ export const Statuses = ({ of }: { of: { statuses: Status[]; defending: boolean 
   <>
     {of.defending && <Chip>Guarding</Chip>}
     {of.statuses.map((s) => (
-      <Chip key={s.key} tone={s.key === "shielded" ? "shield" : isGood(s.key) ? "good" : "bad"} title={`${s.turns} more ${s.turns === 1 ? "turn" : "turns"}`}>
+      <Chip key={s.key} tone={s.key === "shielded" ? "shield" : isGood(s.key) ? "good" : "bad"} title={staysOn(s) ? "Until they use it" : `${s.turns} more ${s.turns === 1 ? "turn" : "turns"}`}>
         {statusName(s)}
       </Chip>
     ))}

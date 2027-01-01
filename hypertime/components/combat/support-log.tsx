@@ -2,6 +2,8 @@ import { ATTRIBUTES } from "@/lib/attributes";
 import type { HealChange, Mended, SupportLog } from "@/lib/mending";
 import { RULES } from "@/lib/rules";
 import { mendedLines, stoppedBy } from "@/lib/support-words";
+import { gapTitle } from "@/lib/scale/words";
+import type { AttackLog } from "@/lib/stats";
 import { SUPPORT } from "@/lib/support";
 import { cn } from "@/lib/utils";
 
@@ -105,10 +107,12 @@ export function SupportWorking({ s, className }: { s: SupportLog; className?: st
 }
 
 /** What a shield took of a hit, and what came back out of it. */
-export function Softened({ hit }: { hit: { shielded?: number; returned?: number; less?: number } }) {
+export function Softened({ hit }: { hit: { shielded?: number; returned?: number; less?: number; attack?: AttackLog | null } }) {
   const parts = [hit.less ? `${hit.less} taken off by a bodyguard` : null, hit.shielded ? `${hit.shielded} of it on the shield` : null].filter(Boolean);
+  const size = hit.attack?.gap && gapTitle(hit.attack.gap);
   return (
     <>
+      {size && <span className={cn("block text-sm font-bold", hit.attack?.gap?.way ? "text-gold-ink" : hit.attack?.gap?.allOut ? "text-crimson-ink" : "text-foreground/75")}>{size}</span>}
       {parts.length > 0 && <span className="block text-sm font-semibold text-shield">{parts.join(", ")}</span>}
       {(hit.returned ?? 0) > 0 && <span className="block text-sm font-semibold text-good">+{hit.returned} HP came back out of it</span>}
     </>

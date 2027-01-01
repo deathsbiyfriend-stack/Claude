@@ -13,6 +13,7 @@ export const ADMIN_TABS = [
   ["boosters", "Boosters"],
   ["phone", "Phone"],
   ["npcs", "NPCs"],
+  ["scales", "Scales"],
   ["arenas", "Arenas"],
 ] as const;
 /** Sections with a page of their own. */

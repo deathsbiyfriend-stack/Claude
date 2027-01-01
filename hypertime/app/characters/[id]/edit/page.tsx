@@ -29,6 +29,7 @@ export default async function EditCharacterPage({ params }: PageProps<"/characte
       <CharacterForm
         characterId={c.id}
         cast={cast}
+        admin={viewer.role === "ADMIN"}
         // A canon character who was turned down gave their slot back.
         holdsPlace={c.isNpc ? c.moderationStatus !== "DENIED" : c.kind === "ORIGINAL" || c.claimedAs !== null || c.moderationStatus !== "DENIED"}
         pointCap={pointCap(ranks, c.stats.total)}
@@ -43,6 +44,8 @@ export default async function EditCharacterPage({ params }: PageProps<"/characte
           backstory: c.backstory,
           portraitUrl: c.portraitUrl,
           stats: pickStats(c.stats),
+          scale: c.scaleAsk && !c.approved ? c.scaleAsk.scale : c.stats.scale,
+          restraint: c.restraint,
           abilities: c.abilities.map((a) => ({ name: a.name, description: a.description, type: a.type, attribute: toAttributeKey(a.attribute), cost: a.cost, cooldown: a.cooldown, ...readMove(a) })),
           weaknesses: readWeaknesses(c.weaknesses),
           resistance: free ? { type: free.type, origin: free.origin } : null,

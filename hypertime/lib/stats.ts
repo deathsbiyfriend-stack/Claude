@@ -2,6 +2,8 @@ import { ATTRIBUTES, ATTRIBUTE_KEYS, type AttributeKey, type StatBlock } from ".
 import { nameKey } from "./names";
 import { DAMAGE, extraOf, guardedBy, has, resists, type DamageType, type ExtraKey, type Immunity, type Origin, type Resistance, type Status, type Weakness } from "./powers";
 import { RULES, type GuardRules } from "./rules";
+import { crossGap, type Found, type GapLog, type Sized } from "./scale/gap";
+import { SCALE, type Effort } from "./scale/rules";
 import { twistOf, type Support } from "./support";
 
 export type Rank = {
@@ -136,7 +138,7 @@ export function energyCost(ability: Pick<AbilitySpec, "cost"> & { extra?: ExtraK
 }
 
 /** Something that made a hit do more or less than the attack alone. */
-export type Change = { kind: "weakened" | "weak" | "frozen" | "immune" | "broke" | "suppressed" | "resisted" | "pierced" | "spot" | "arena" | "calm" | "rage" | "wide"; label: string; /** What the hit was multiplied by, or null when it changed something else. */ by: number | null };
+export type Change = { kind: "weakened" | "weak" | "frozen" | "immune" | "broke" | "suppressed" | "resisted" | "pierced" | "spot" | "arena" | "calm" | "rage" | "wide" | "spotlight" | "gambit"; label: string; /** What the hit was multiplied by, or null when it changed something else. */ by: number | null };
 
 export type AttackLog = {
   attribute: AttributeKey;
@@ -160,9 +162,13 @@ export type AttackLog = {
   changes?: Change[];
   /** The attack once the changes are in, before guard. */
   force?: number;
+  /** What a plan added to the attack. Only there when there was one. */
+  plan?: number;
+  /** What the difference in size did to it. Missing when there was none, and on turns from before there were scales. */
+  gap?: GapLog;
 };
 
-export type AttackSide = { stats: StatBlock; rank: Rank; abilities: AbilitySpec[]; defending?: boolean; weaknesses?: Weakness[]; resistances?: Resistance[]; immunity?: Immunity | null; statuses?: Status[] };
+export type AttackSide = { stats: StatBlock; rank: Rank; abilities: AbilitySpec[]; defending?: boolean; weaknesses?: Weakness[]; resistances?: Resistance[]; immunity?: Immunity | null; statuses?: Status[] } & Sized;
 
 /** Speed as it counts right now. */
 export function liveSpeed(side: AttackSide): number {
@@ -173,6 +179,15 @@ export function liveSpeed(side: AttackSide): number {
 /** Whether one of these sources switches this character off. An immunity to that source ends it for good. */
 export const shutDownBy = (side: AttackSide, sources: string[]) =>
   side.weaknesses?.find((w) => w.kind === "suppress" && sources.some((s) => nameKey(s) === nameKey(w.source)) && !(side.immunity?.kind === "source" && nameKey(side.immunity.source) === nameKey(w.source))) as Extract<Weakness, { kind: "suppress" }> | undefined;
+
+/** What they cannot stand in this attack, the most particular first. */
+export function weakTo(defender: AttackSide, sources: string[], type: DamageType | null): Found {
+  const named = defender.weaknesses?.find((w) => w.kind === "specific" && sources.some((s) => nameKey(s) === nameKey(w.source))) as Extract<Weakness, { kind: "specific" }> | undefined;
+  if (named) return { kind: "specific", label: named.source };
+  const shut = shutDownBy(defender, sources);
+  if (shut) return { kind: "suppress", label: shut.source };
+  return type && defender.weaknesses?.some((w) => w.kind === "broad" && w.type === type) ? { kind: "broad", label: DAMAGE[type].label } : null;
+}
 
 /** What a boss fight adds to a hit: a weak point, the place it happens in, a Nemesis at breaking point. A duel has none of it. */
 export type Field = { /** These share the limit weaknesses have. */ more?: Change[]; /** These do not. */ also?: Change[]; /** Guard is multiplied by this. */ guard?: number; /** Nobody finds an opening here. */ noOpenings?: boolean };
@@ -217,6 +232,7 @@ function changesTo(attacker: AttackSide, defender: AttackSide, ability: AbilityS
 /**
  * Attack = attribute + rank attack bonus + ability power + speed edge.
  * Damage = max(1, attack × weaknesses and resistances - (guard - opening)), or 0 against an immunity.
+ * What that is worth between two people of different sizes comes last: see lib/scale/gap.ts.
  * There are no dice. The same two sheets always give the same number, so players can check it.
  */
 export function resolveAttack(
@@ -225,6 +241,7 @@ export function resolveAttack(
   ability?: AbilitySpec,
   guardRules: GuardRules = RULES,
   field: Field = {},
+  how: Effort = {},
 ): { damage: number; log: AttackLog } {
   const strike: AttributeKey =
     effective(attacker.stats, "combat", attacker.abilities) > effective(attacker.stats, "strength", attacker.abilities) ? "combat" : "strength";
@@ -233,20 +250,28 @@ export function resolveAttack(
   const power = ability ? abilityPower(ability) : 0;
   const lead = liveSpeed(attacker) - liveSpeed(defender);
   const speedEdge = Math.max(0, Math.floor(lead / RULES.speedEdgeDivisor));
-  const attack = attributeValue + attacker.rank.attackBonus + power + speedEdge;
+  const plan = has(attacker.statuses, "prepared") ? Math.floor(effective(attacker.stats, "intelligence", attacker.abilities) * SCALE.plan) : 0;
+  const attack = attributeValue + attacker.rank.attackBonus + power + speedEdge + plan;
 
   // A strike is a fist or a blade. Everybody has one.
   const type = ability ? ability.damageType : "kinetic";
-  const changes = changesTo(attacker, defender, ability, type, field);
+  const moment: Change[] = [];
+  if (how.spotlight) moment.push({ kind: "spotlight", label: "Spotlight", by: SCALE.spotlight });
+  if (how.leverage === "gambit") moment.push({ kind: "gambit", label: "Underdog’s gambit", by: 1 + SCALE.gambit * (how.points ?? 0) });
+  const changes = changesTo(attacker, defender, ability, type, moment.length > 0 ? { ...field, also: [...(field.also ?? []), ...moment] } : field);
   const immune = changes.some((c) => c.kind === "immune");
   const force = Math.floor(changes.reduce((n, c) => n * (c.by ?? 1), attack) + 1e-9);
 
   const durability = effective(defender.stats, guardedBy(type), defender.abilities);
   const baseGuard = Math.floor(durability / guardRules.guardDivisor) + (guardRules.rankHpInGuard ? defender.rank.hpBonus : 0);
   const raised = Boolean(defender.defending) && ability?.extra !== "precise";
-  const guard = Math.floor((raised ? baseGuard * RULES.defendMultiplier : baseGuard) * (has(defender.statuses, "exposed") ? 0.5 : 1) * (field.guard ?? 1));
+  const open = how.leverage === "brilliance" || how.leverage === "gambit";
+  const guard = open ? 0 : Math.floor((raised ? baseGuard * RULES.defendMultiplier : baseGuard) * (has(defender.statuses, "exposed") ? 0.5 : 1) * (field.guard ?? 1));
   const opening = field.noOpenings || has(attacker.statuses, "blinded") ? 0 : Math.min(guard, Math.floor(effective(attacker.stats, "intelligence", attacker.abilities) / RULES.openingDivisor));
-  const damage = immune ? 0 : Math.max(1, force - (guard - opening));
+  const net = immune ? 0 : Math.max(1, force - (guard - opening));
+  const wide = field.also?.find((c) => c.kind === "wide")?.by ?? 1;
+  const spot = field.more?.find((c) => c.kind === "spot")?.label ?? null;
+  const { damage, log: gap } = crossGap({ from: attacker, to: defender, net, full: maxHp(defender.stats, defender.rank), strike: !ability, equalizer: ability?.extra === "equalizer", weak: weakTo(defender, ability?.sources ?? [], type), spot, how, guarded: raised, wide });
 
   return {
     damage,
@@ -267,6 +292,8 @@ export function resolveAttack(
       guardedBy: guardedBy(type),
       changes,
       force,
+      ...(plan > 0 && { plan }),
+      ...(gap && { gap }),
     },
   };
 }

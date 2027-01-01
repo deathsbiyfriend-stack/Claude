@@ -15,6 +15,9 @@ import { act, characterChoices, choice, findCharacter, findThread, pageOf, threa
 import { at, button, calledBy, COLOR, cornerField, embed, link, row, turnLine, type Card, type Row } from "../cards";
 import { canWalkIn, skirmishSelect } from "../skirmishes";
 import { clip, count, plain, stack } from "../text";
+import { isUnderdog, leverageOf, whyNoPlan } from "../../scale/deeds";
+import { sizeOf } from "../../scale/gap";
+import { apart } from "../../scale/rules";
 
 const OPEN = { in: ["ACTIVE" as const, "CHALLENGED" as const] };
 
@@ -69,11 +72,12 @@ async function panel(viewer: Viewer, encounterId: string, said = ""): Promise<Ca
       ? card(title, `Waiting for **${plain(them.player)}** to accept.`, [row(button(`fight:decline:${fight.id}`, "Withdraw"), open)], COLOR.quiet)
       : card(title, `**${plain(them.player)}** has challenged you.`, [row(button(`fight:accept:${fight.id}`, "Accept", ButtonStyle.Success), button(`fight:decline:${fight.id}`, "Decline", ButtonStyle.Danger), open)]);
   if (fight.turnCharacterId !== me.characterId) return card(title, `Round ${fight.round}. Waiting for **${plain(them.name)}** to move.`, [row(button(`fight:look:${fight.id}`, "Refresh"), button(`fight:yield:${fight.id}`, "Yield"), open)], COLOR.quiet);
-  return card(title, `Round ${fight.round}. **${mine.length > 1 ? `${plain(me.name)} moves.` : "Your turn."}** Moves count at once. To write the scene around one, play it from the thread.`, await moves(viewer, fight, me, open));
+  return card(title, `Round ${fight.round}. **${mine.length > 1 ? `${plain(me.name)} moves.` : "Your turn."}** Moves count at once. To write the scene around one, play it from the thread.${isUnderdog(me, [them]) ? `\n\n${plain(them.name)} is ${apart(sizeOf(them) - sizeOf(me))} bigger. You have **${leverageOf(me)}** leverage, and you can spend it from the thread.` : ""}`, await moves(viewer, fight, me, open));
 }
 
 async function moves(viewer: Viewer, fight: OpenEncounter, me: OpenEncounter["fighters"][number], open: ReturnType<typeof link>) {
   const abilities = me.abilities.filter(isMove);
+  const foes = fight.fighters.filter((f) => f !== me);
   const items = await db.inventory.findMany({ where: { userId: viewer.id, quantity: { gt: 0 }, item: { type: "CONSUMABLE" } }, include: { item: true }, take: 25 });
   const rows: Row[] = [
     row(
@@ -83,6 +87,7 @@ async function moves(viewer: Viewer, fight: OpenEncounter, me: OpenEncounter["fi
         return button(`fight:ability:${fight.id}:${a.id}`, `${clip(a.name, 48)} (${problem ? problem.charAt(0).toLowerCase() + problem.slice(1) : `${energyCost(a, me.weaknesses)} energy`})`, ButtonStyle.Primary, problem !== null);
       }),
       button(`fight:defend:${fight.id}`, `Defend (+${defendRestores(me)} energy)`),
+      ...(whyNoPlan(me, foes) === null ? [button(`fight:prepare:${fight.id}`, "Prepare")] : []),
     ),
   ];
   if (items.length && me.hp < me.maxHp) rows.push(row(new StringSelectMenuBuilder().setCustomId(`fight:item:${fight.id}`).setPlaceholder("Use an item").addOptions(items.map((h) => ({ label: `${h.item.name} × ${h.quantity}`.slice(0, 100), description: `Heals up to ${h.item.value} HP`, value: h.itemId })))));
@@ -194,6 +199,7 @@ export const combat: Module = {
     "fight:decline": { who: "linked", run: async (_, [id], viewer) => { await respond(viewer, { encounterId: id, accept: false }); return panel(viewer, id, "The fight is off. Discretion, as they say."); } },
     "fight:strike": { who: "member", run: (_, [id], viewer) => play(viewer, id, { type: "strike" }) },
     "fight:defend": { who: "member", run: (_, [id], viewer) => play(viewer, id, { type: "defend" }) },
+    "fight:prepare": { who: "member", run: (_, [id], viewer) => play(viewer, id, { type: "prepare" }) },
     "fight:ability": { who: "member", run: (_, [id, abilityId], viewer) => play(viewer, id, { type: "ability", abilityId }) },
     "fight:item": { who: "member", run: (i, [id], viewer) => play(viewer, id, { type: "item", itemId: (i as StringSelectMenuInteraction).values[0] }) },
     "fight:yield": { who: "linked", run: async (_, [id]) => ({ content: "Yield? That gives the other side the win.", embeds: [], components: [row(button(`fight:lose:${id}`, "Yes, yield", ButtonStyle.Danger), button(`fight:look:${id}`, "Keep fighting"))] }) },

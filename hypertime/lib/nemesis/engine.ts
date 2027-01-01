@@ -5,6 +5,9 @@ import { nameKey } from "../names";
 import { afflict, costsTurn, extraOf, has, type StatusKey } from "../powers";
 import { RULES } from "../rules";
 import { effective, energyCost, isMove, isSupport, liveSpeed, resolveAttack, shutDownBy, type AbilitySpec, type AttackLog, type Change } from "../stats";
+import { bringLow, defies, lower, prepare, sinksIn, unprepare, use, weigh, whyNoPlan, whyNotHow, type Spent } from "../scale/deeds";
+import { sizeOf } from "../scale/gap";
+import { SCALE, type Effort } from "../scale/rules";
 import { banned, arenaField, bannedHere, nothingHeals, type Arena } from "./arena";
 import { attackNamed, attacksOf, BOSS, isAnswer, pointsFor, TIERS, type OpenFile, type ThreatFile, type WeakPoint } from "./file";
 
@@ -85,6 +88,7 @@ export type BossEvent =
 
 export type HeroAction =
   | { type: "strike" }
+  | { type: "prepare" }
   | { type: "ability"; abilityId: string; /** Whoever a support move is for. */ on?: string[] }
   | { type: "defend" }
   | { type: "item"; name: string; heal: number; on?: string | null }
@@ -125,6 +129,8 @@ export type BossLog = {
   /** On the first post: who they are up against. */
   against?: string[];
   support?: SupportLog;
+  /** What a hero spent on this move. */
+  spent?: Spent;
 };
 
 const copy = <T>(value: T): T => structuredClone(value);
@@ -153,8 +159,14 @@ export function spotFor(b: Pick<Battle, "file" | "s" | "arena">, ability: Abilit
   return open.find((w) => w.type === ability.damageType) ?? (ability.extra === "precise" ? (open[0] ?? null) : null);
 }
 
+/**
+ * Somebody who made themselves a Nemesis has planned for whoever comes, so nobody is too big for them: against a bigger
+ * hero they count as just as big. Against a smaller one they are as big as they are.
+ */
+export const ready = <F extends Fighter>(boss: F, hero: Fighter): F => (sizeOf(hero) > sizeOf(boss) ? { ...boss, scale: sizeOf(hero), shift: 0 } : boss);
+
 /** One hit, worked out and not yet done. */
-export function hitOn(b: Battle, from: Fighter, to: Fighter, ability: AbilitySpec | null, wide = false): { damage: number; log: AttackLog; spot: WeakPoint | null } {
+export function hitOn(b: Battle, from: Fighter, to: Fighter, ability: AbilitySpec | null, wide = false, how: Effort = {}): { damage: number; log: AttackLog; spot: WeakPoint | null } {
   const type = ability ? ability.damageType : ("kinetic" as const);
   const field = arenaField(b.arena, type);
   const more: Change[] = [...(field.more ?? [])];
@@ -165,7 +177,7 @@ export function hitOn(b: Battle, from: Fighter, to: Fighter, ability: AbilitySpe
   if (!atBoss && b.s.raging) also.push({ kind: "rage", label: "Breaking point", by: BOSS.rageHit });
   if (!atBoss && wide) also.push({ kind: "wide", label: "Hits everybody", by: BOSS.wide });
   const guard = (field.guard ?? 1) * (atBoss && b.s.raging ? BOSS.rageGuard : 1);
-  return { ...resolveAttack(from, to, ability ?? undefined, RULES, { more, also, guard, noOpenings: field.noOpenings }), spot };
+  return { ...resolveAttack(atBoss ? from : ready(from, to), atBoss ? ready(to, from) : to, ability ?? undefined, RULES, { more, also, guard, noOpenings: field.noOpenings }, how), spot };
 }
 
 /** Why a move cannot be used here now, or null. `free` is for legendary moves, which cost points instead of energy. */
@@ -192,22 +204,24 @@ class Run {
   }
 
   /** One attack on one target, with everything it sets off. */
-  land(from: Fighter, to: Fighter, ability: AbilitySpec | null, { wide = false, meantFor = null as string | null, /** What a bodyguard takes off it. */ less = 0 } = {}): Hit {
+  land(from: Fighter, to: Fighter, ability: AbilitySpec | null, { wide = false, meantFor = null as string | null, /** What a bodyguard takes off it. */ less = 0, how = {} as Effort } = {}): Hit {
     const { b, events } = this;
-    const { damage: full, log, spot } = hitOn(b, from, to, ability, wide);
+    const { damage: full, log, spot } = hitOn(b, from, to, ability, wide, how);
     const damage = full > 0 ? Math.max(1, full - less) : 0;
     const before = to.hp;
-    const { lost, shielded, shieldBy, returned } = wound(to, damage);
+    const { lost, shielded, shieldBy, returned } = wound(to, damage, true, how.leverage === "gambit");
     const atBoss = to === b.boss;
+    const sinks = sinksIn(log);
+    bringLow(to, log, atBoss ? standing(b) : [], events);
     if (!atBoss) {
       if (less > 0) (to as Hero).watch = null;
       this.credit(shieldBy, shielded);
       if (to.hp > 0) this.shaken(to as Hero, lost);
     }
     if (damage > 0) {
-      if (ability && shutDownBy(to, ability.sources)) to.statuses = afflict(to.statuses, "suppressed", damage);
+      if (ability && sinks && shutDownBy(to, ability.sources)) to.statuses = afflict(to.statuses, "suppressed", damage);
       const key = extraOf(ability?.extra)?.leaves;
-      if (key && to.hp > 0 && !(wide && costsTurn(key))) this.leave(to, key, damage);
+      if (key && sinks && to.hp > 0 && !(wide && costsTurn(key))) this.leave(to, key, damage);
       if (atBoss && spot) {
         b.s.spots += 1;
         events.push({ type: "spot", name: spot.name });
@@ -219,7 +233,7 @@ class Run {
       }
       if (!atBoss && ability && !b.s.landed.includes(nameKey(ability.name))) b.s.landed.push(nameKey(ability.name));
     }
-    if (!atBoss && to.hp === 0) this.drop(to as Hero);
+    if (!atBoss && to.hp === 0 && !defies(to, [b.boss], events)) this.drop(to as Hero);
     return { target: shot(to, before), attack: log, damage, spot: spot?.name ?? null, meantFor, ...(shielded > 0 && { shielded }), ...(returned > 0 && { returned }), ...(less > 0 && full > 0 && { less: full - damage }) };
   }
   /** Healing and shields count for whoever they came from. */
@@ -333,7 +347,7 @@ class Run {
     }
     for (const h of standing(b)) {
       this.wake(h);
-      if (h.hp === 0) this.drop(h);
+      if (h.hp === 0 && !defies(h, [boss], events)) this.drop(h);
       else if (this.lost(h)) h.moved = s.round;
     }
     this.settle();
@@ -437,7 +451,7 @@ const over = (b: Battle) => {
 };
 
 /** A hero's move. Anybody who has not moved this round may go. */
-export function heroMove(encounterId: string, from: Battle, heroId: string, action: HeroAction): Done {
+export function heroMove(encounterId: string, from: Battle, heroId: string, action: HeroAction, how: Effort = {}): Done {
   over(from);
   const run = new Run(from);
   const { b } = run;
@@ -465,8 +479,17 @@ export function heroMove(encounterId: string, from: Battle, heroId: string, acti
   hero.covering = null;
   let used: AbilitySpec | null = null;
   let helping: { ability: Moving; on: Hero[] } | null = null;
+  // What they add to it is checked before anything else, and paid for.
+  const meant = action.type === "ability" ? hero.abilities.find((a) => a.id === action.abilityId && isMove(a)) : undefined;
+  const attacks = action.type === "strike" || Boolean(meant && !isSupport(meant));
+  const wrong = whyNotHow(hero, [boss], how, { attack: attacks, target: attacks ? ready(boss, hero) : null });
+  if (wrong) throw new IllegalMove(`${wrong}.`);
+  const weighed = weigh(hero, how);
+  const spent = use(hero, how, run.events);
+  if (spent) part.spent = spent;
   const attack = () => {
-    const hit = run.land(hero, boss, used);
+    const hit = run.land(hero, boss, used, { how: weighed });
+    unprepare(hero);
     hero.tally.damage += hit.target.hpBefore - hit.target.hp;
     if (hit.spot) hero.tally.spots += 1;
     part.hits = [hit];
@@ -498,6 +521,13 @@ export function heroMove(encounterId: string, from: Battle, heroId: string, acti
       part.energyRestored = defendRestores(hero);
       hero.energy += part.energyRestored;
       break;
+    case "prepare": {
+      const no = whyNoPlan(hero, [boss]);
+      if (no) throw new IllegalMove(`${hero.name} cannot prepare now. ${no}.`);
+      move = "Prepare";
+      prepare(hero);
+      break;
+    }
     case "item": {
       const on = action.on && action.on !== heroId ? ally(action.on) : hero;
       if (!on || on.state !== "IN") throw new IllegalMove("Choose somebody who is still standing.");
@@ -522,6 +552,7 @@ export function heroMove(encounterId: string, from: Battle, heroId: string, acti
       if (s.done[action.goal] >= s.need[action.goal]) {
         run.events.push({ type: "goal", name: goal.name });
         run.leave(boss, "exposed", 0);
+        lower(boss, SCALE.low, goal.name, standing(b), run.events);
       }
       break;
     }
@@ -603,7 +634,7 @@ export const telegraphOf = (b: Pick<Battle, "file" | "boss">) => (b.file.telegra
 export const legendaryOf = (b: Pick<Battle, "file" | "boss">) => b.file.legendary.flatMap((name) => attackNamed(b.boss.abilities, name) ?? []);
 
 /** The Nemesis's own move. It ends their turn. */
-export function bossMove(encounterId: string, from: Battle, action: BossAction): Done {
+export function bossMove(encounterId: string, from: Battle, action: BossAction, how: Pick<Effort, "hold"> = {}): Done {
   over(from);
   const run = new Run(from);
   const { b } = run;
@@ -628,7 +659,7 @@ export function bossMove(encounterId: string, from: Battle, action: BossAction):
   switch (action.type) {
     case "strike": {
       const { to, meantFor, less } = takes(b, action.on);
-      part.hits = [run.land(boss, to, null, { meantFor, less })];
+      part.hits = [run.land(boss, to, null, { meantFor, less, how })];
       if (meantFor) to.tally.covered += 1;
       break;
     }
@@ -640,7 +671,7 @@ export function bossMove(encounterId: string, from: Battle, action: BossAction):
       }
       const { to, meantFor, less } = takes(b, action.on, ability);
       pay(ability);
-      const hit = run.land(boss, to, ability, { meantFor, less });
+      const hit = run.land(boss, to, ability, { meantFor, less, how });
       if (meantFor) to.tally.covered += 1;
       part.hits = [hit];
       if (ability.extra === "draining") part.healed = run.heal(boss, hit.damage * RULES.drainHeals);
@@ -675,7 +706,7 @@ export function bossMove(encounterId: string, from: Battle, action: BossAction):
         if (cover) {
           run.events.push({ type: "covered", who: h.name, by: cover.name });
           cover.tally.covered += 1;
-        } else hits.push(run.land(boss, h, ability, { wide: true }));
+        } else hits.push(run.land(boss, h, ability, { wide: true, how }));
       }
       part.hits = hits;
       if (ability.extra === "draining") part.healed = run.heal(boss, Math.max(0, ...hits.map((h) => h.damage)) * RULES.drainHeals);
@@ -699,7 +730,7 @@ export function whyNoAnswer(b: Pick<Battle, "s" | "boss">): string | null {
   return b.s.points <= 0 ? "No legendary points left until after your turn" : null;
 }
 /** A legendary move, between the heroes' moves or just before the Nemesis's own turn. It costs points instead of energy. */
-export function bossAnswer(encounterId: string, from: Battle, action: BossAnswer): Done {
+export function bossAnswer(encounterId: string, from: Battle, action: BossAnswer, how: Pick<Effort, "hold"> = {}): Done {
   over(from);
   const run = new Run(from);
   const { b } = run;
@@ -716,7 +747,7 @@ export function bossAnswer(encounterId: string, from: Battle, action: BossAnswer
   if (problem) throw new IllegalMove(`${boss.name} cannot use ${ability.name} now. ${problem}.`);
   const before = boss.hp;
   const { to, meantFor, less } = takes(b, action.on, ability);
-  const hit = run.land(boss, to, ability, { meantFor, less });
+  const hit = run.land(boss, to, ability, { meantFor, less, how });
   if (meantFor) to.tally.covered += 1;
   const healed = ability?.extra === "draining" ? run.heal(boss, hit.damage * RULES.drainHeals) : 0;
   if (ability) spend(boss, ability);

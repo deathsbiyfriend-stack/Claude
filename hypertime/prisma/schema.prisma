@@ -265,6 +265,14 @@ model Character {
   // The weaknesses they were last approved with, and how often those have changed since the first time.
   weakTo           Json?
   weaknessSwaps    Int              @default(0)
+  // How they treat somebody far smaller: a key of RESTRAINTS in lib/scale/rules.ts. Null means that nobody has said.
+  restraint        String?
+  // Who decided on their scale: LIST (the built-in one), SHEET (approved with it) or STAFF. Null means that nobody has yet.
+  scaleBy          String?
+  // Another scale their player has asked for, until a moderator decides.
+  scaleAsk         Int?
+  scaleAskWhy      String?
+  scaleAskAt       DateTime?
   submittedAt      DateTime         @default(now())
   createdAt        DateTime         @default(now())
   updatedAt        DateTime         @updatedAt
@@ -308,11 +316,16 @@ model CharacterStats {
   // Both derived from the six attributes. Stored so the roster can sort and render without a join.
   total        Int      @default(60)
   rank         String   @default("Epic")
+  // How big they are, ten to a step, and not derived from anything: see lib/scale/rules.ts.
+  scale        Int      @default(10)
+  // Points and scale in one number, for the ranking. The database works it out, so nothing ever writes it.
+  might        Int      @default(dbgenerated("floor((((total)::double precision * power((2)::double precision, (((scale)::double precision / (10)::double precision) - (1)::double precision))) + (0.5)::double precision))"))
   updatedAt    DateTime @updatedAt
 
   character Character @relation(fields: [characterId], references: [id], onDelete: Cascade)
 
   @@index([total])
+  @@index([might])
   @@map("character_stats")
 }
 
@@ -633,6 +646,13 @@ model Combatant {
   cooldowns   Json    @default("{}")
   // Status[] from lib/powers.ts
   statuses    Json    @default("[]")
+  // How big they were when it began. Null in fights from before there were scales, where everybody counts as the same.
+  scale       Int?
+  // What the staff made of that for this one fight, and why: red sunlight, a borrowed ring.
+  shift       Int     @default(0)
+  shiftNote   String?
+  // What they have left to spend against somebody bigger. Null until they spend some.
+  leverage    Int?
 
   encounter Encounter @relation(fields: [encounterId], references: [id], onDelete: Cascade)
   character Character @relation(fields: [characterId], references: [id], onDelete: Cascade)

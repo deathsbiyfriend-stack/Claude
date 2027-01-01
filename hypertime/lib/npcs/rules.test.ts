@@ -417,8 +417,8 @@ describe.skipIf(!TEST_DB)("NPCs", { timeout: 20_000 }, () => {
       await turn("bruce", fight, id, heroes.clark);
       await turn("bruce", fight, id, heroes.clark, "yield");
       // Beating the butler is nothing to put on a record, and nothing for the news.
-      expect((await characters.getCharacter(heroes.clark, null))!.record).toEqual({ wins: 0, losses: 0 });
-      expect((await characters.getCharacter(id, null))!.record).toEqual({ wins: 0, losses: 1 });
+      expect((await characters.getCharacter(heroes.clark, null))!.record).toEqual({ wins: 0, losses: 0, upsets: 0 });
+      expect((await characters.getCharacter(id, null))!.record).toEqual({ wins: 0, losses: 1, upsets: 0 });
       expect(await db.pulsePost.count({ where: { newsKey: `fight:${fight}` } })).toBe(0);
     });
     it("can be fought by their own player, who then plays both sides", async () => {

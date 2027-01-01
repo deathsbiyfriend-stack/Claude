@@ -18,6 +18,9 @@ import type { characterSchema } from "./schemas";
 import { abilityLimits, attributeCeiling, calculateTotal, getNextRank, getRank, isMove, maxEnergy, maxHp, slotOf, type Rank, type Slot } from "./stats";
 import { supportFields } from "./support";
 import { byPlace, MOST_TEAMS, moveTeam, type TeamMove } from "./teams";
+import { beyondPlayers, isRestraint, SCALE, SCALES, scaleName, stepOf, toScale } from "./scale/rules";
+import { suggestion } from "./scale/canon";
+import { sheetScale } from "./scale/setting";
 import type { z } from "zod";
 import { ATTRIBUTE_KEYS, ATTRIBUTES } from "./attributes";
 import type { Attribute, CharacterKind } from "../generated/prisma/enums";
@@ -39,9 +42,22 @@ const sheetInclude = {
 /** Who the ranking is about: the characters people play. */
 export const RANKED = { approved: true, unranked: false, isNpc: false } satisfies Prisma.CharacterWhereInput;
 
+type Placed = { approved: boolean; unranked: boolean; isNpc: boolean; stats: { might: number; scale: number } | null };
+/** Everybody on the same step of the ladder. */
+const onStep = (step: number) => ({ gte: toScale(step, "low"), lte: toScale(step, "high") });
 /** Ties share a place, so this counts only the characters strictly above. Null for anybody without a place. */
-export const placeOf = async (c: { approved: boolean; unranked: boolean; isNpc: boolean; stats: { total: number } | null }) =>
-  c.approved && !c.unranked && !c.isNpc && c.stats ? 1 + (await db.characterStats.count({ where: { total: { gt: c.stats.total }, character: RANKED } })) : null;
+export const placeOf = async (c: Placed, step?: number) =>
+  c.approved && !c.unranked && !c.isNpc && c.stats ? 1 + (await db.characterStats.count({ where: { might: { gt: c.stats.might }, ...(step !== undefined && { scale: onStep(step) }), character: RANKED } })) : null;
+/** How often they beat somebody a whole step bigger or more. */
+const upsetsOf = async (id: string, alone: boolean) => {
+  const [{ count }] = await db.$queryRaw<{ count: number }[]>`
+    SELECT count(*)::int AS count FROM encounters e
+    JOIN combatants me ON me."encounterId" = e.id AND me."characterId" = e."winnerId"
+    JOIN combatants foe ON foe."encounterId" = e.id AND foe."characterId" <> e."winnerId"
+    JOIN characters them ON them.id = foe."characterId"
+    WHERE e."winnerId" = ${id}::uuid AND e.kind = 'DUEL' AND e.status = 'ENDED' AND foe.scale + foe.shift - me.scale - me.shift >= ${SCALE.underdog} AND (NOT ${alone} OR NOT them."isNpc")`;
+  return count;
+};
 
 export type CharacterSheet = NonNullable<Awaited<ReturnType<typeof getCharacter>>>;
 
@@ -55,16 +71,18 @@ export async function getCharacter(id: string, viewer: Pick<Viewer, "id" | "role
 
   // Beating an NPC is not something to brag about: only fights between two played characters count for them.
   const counts = { kind: "DUEL", status: "ENDED", ...(!character.isNpc && { combatants: { none: { character: { isNpc: true } } } }) } satisfies Prisma.EncounterWhereInput;
-  const [ranks, wins, fights, active, place] = await Promise.all([
+  const [ranks, wins, fights, active, place, stepPlace, upsets] = await Promise.all([
     getRanks(),
     db.encounter.count({ where: { ...counts, winnerId: id } }),
     db.encounter.count({ where: { AND: [counts, { winnerId: { not: null }, combatants: { some: { characterId: id } } }] } }),
     db.encounter.count({ where: { status: "ACTIVE", combatants: { some: { characterId: id } } } }),
     placeOf(character),
+    placeOf(character, stepOf(character.stats.scale)),
+    upsetsOf(id, !character.isNpc),
   ]);
   const stats = pickStats(character.stats);
   const rank = getRank(character.stats.total, ranks);
-  const { modComment, _count, immunities, deletionReason, deletedById, ...rest } = character;
+  const { modComment, _count, immunities, deletionReason, deletedById, scaleAsk, scaleAskWhy, scaleAskAt, restraint, ...rest } = character;
   const [held] = immunities;
   const inForce = held?.status === "ACTIVE" ? [held] : [];
   return {
@@ -75,15 +93,22 @@ export async function getCharacter(id: string, viewer: Pick<Viewer, "id" | "role
     powers: powersOf({ ...character, immunities: inForce }),
     /** In force, or asked for. Only their player and the moderators see one that is still a request. */
     immunityRow: held && (held.status === "ACTIVE" || mine || isMod(viewer)) ? { id: held.id, kind: held.kind, subject: held.subject, status: held.status } : null,
-    stats: { ...stats, total: character.stats.total, rank: rank.rankName },
+    stats: { ...stats, total: character.stats.total, rank: rank.rankName, scale: character.stats.scale, might: character.stats.might },
+    restraint: isRestraint(restraint) ? restraint : null,
+    /** Another scale they asked for, for their player and the moderators. */
+    scaleAsk: scaleAsk !== null && (mine || isMod(viewer)) ? { scale: scaleAsk, why: scaleAskWhy ?? "", at: scaleAskAt } : null,
+    /** What the built-in list makes of their name. */
+    usual: suggestion(character),
     rank,
     nextRank: getNextRank(character.stats.total, ranks),
     hp: maxHp(stats, rank),
     energyPool: maxEnergy(stats, toAbilitySpecs(character.abilities)),
-    record: { wins, losses: fights - wins },
+    record: { wins, losses: fights - wins, upsets },
     fighting: active > 0,
     played: _count.posts + _count.combatants > 0,
     place,
+    /** Among everybody on the same step. */
+    stepPlace,
     mine,
     /** They, or the staff for one of the forum's NPCs, can change the sheet and the card. */
     keeps: mine || (character.isSystemNpc && isMod(viewer)),
@@ -106,19 +131,25 @@ export const rosterSelect = {
 } satisfies Prisma.CharacterSelect;
 export type RosterCharacter = Prisma.CharacterGetPayload<{ select: typeof rosterSelect }>;
 
+/** How many stand on each step of the ladder, smallest first. */
+export async function stepCounts(npcs: boolean) {
+  const rows = await db.characterStats.groupBy({ by: ["scale"], where: { character: { approved: true, ...(!npcs && { isNpc: false }) } }, _count: true });
+  return SCALES.map((_, i) => rows.filter((r) => stepOf(r.scale) === i).reduce((sum, r) => sum + r._count, 0));
+}
+
 /** Strongest first, and after them whoever is not in the ranking. `cast` says whether NPCs are in it, or are all there is. */
-export async function listRoster(filter: { q?: string; faction?: string; rank?: string; ranked?: boolean; cast?: "with" | "without" | "only"; player?: string; take?: number } = {}): Promise<RosterCharacter[]> {
+export async function listRoster(filter: { q?: string; faction?: string; rank?: string; /** A step of the ladder. */ step?: number; ranked?: boolean; cast?: "with" | "without" | "only"; player?: string; take?: number } = {}): Promise<RosterCharacter[]> {
   const { cast = "with" } = filter;
   return db.character.findMany({
     where: {
       ...(filter.ranked ? RANKED : { ...ON_SHOW, ...(cast !== "with" && { isNpc: cast === "only" }) }),
       memberships: filter.faction ? { some: { faction: { slug: filter.faction } } } : undefined,
-      stats: filter.rank ? { rank: filter.rank } : undefined,
+      stats: filter.rank || filter.step !== undefined ? { ...(filter.rank && { rank: filter.rank }), ...(filter.step !== undefined && { scale: onStep(filter.step) }) } : undefined,
       user: filter.player ? { username: { equals: filter.player, mode: "insensitive" } } : undefined,
       OR: filter.q ? [{ name: { contains: filter.q, mode: "insensitive" } }, { alias: { contains: filter.q, mode: "insensitive" } }, { user: { username: { contains: filter.q, mode: "insensitive" } } }] : undefined,
     },
     // In a team's list the supporting cast comes after everybody else. On the roster they stand between them.
-    orderBy: [...(filter.faction && !filter.q ? [{ isNpc: "asc" as const }] : []), { unranked: "asc" }, { stats: { total: "desc" } }, { name: "asc" }],
+    orderBy: [...(filter.faction && !filter.q ? [{ isNpc: "asc" as const }] : []), { unranked: "asc" }, { stats: { might: "desc" } }, { name: "asc" }],
     take: filter.take ?? 300,
     select: rosterSelect,
   });
@@ -246,6 +277,7 @@ export async function createCharacter(viewer: Viewer, input: CharacterData) {
     const waiting = await tx.character.count({ where: { userId: viewer.id, isNpc: false, moderationStatus: "PENDING" } });
     if (waiting >= 3) throw new ApiError(409, "You already have three characters waiting for review. Give the moderators a chance to catch up.");
     const tokenSpent = await claimKind(tx, viewer.id, kind);
+    const scale = sheetScale(viewer, { ...input, isNpc: false });
     const character = await tx.character.create({
       data: {
         userId: viewer.id,
@@ -257,8 +289,11 @@ export async function createCharacter(viewer: Viewer, input: CharacterData) {
         backstory: input.backstory,
         portraitUrl: input.portraitUrl,
         weaknesses: input.weaknesses,
+        restraint: input.restraint ?? suggestion({ ...input, isNpc: false })?.restraint,
+        scaleBy: "SHEET",
+        unranked: beyondPlayers(scale),
         resistances: resistancesFor(input),
-        stats: { create: { ...input.stats, total, rank: getRank(total, ranks).rankName } },
+        stats: { create: { ...input.stats, total, rank: getRank(total, ranks).rankName, scale } },
         abilities: { create: abilityRows(input) },
         cosmetics: { create: await ownedCosmetics(tx, viewer.id, input.cosmetics) },
       },
@@ -304,7 +339,8 @@ export async function updateCharacter(viewer: Viewer, id: string, input: Charact
     await tx.ability.deleteMany({ where: { characterId: id } });
     await tx.characterCosmetic.deleteMany({ where: { characterId: id } });
     if (input.factionIds) await saveTeams(tx, id, input.factionIds);
-    await tx.characterStats.update({ where: { characterId: id }, data: { ...input.stats, total, rank: getRank(total, ranks).rankName } });
+    const scale = sheetScale(viewer, { ...input, isNpc: false }, current.stats.scale);
+    await tx.characterStats.update({ where: { characterId: id }, data: { ...input.stats, total, rank: getRank(total, ranks).rankName, scale } });
     await tx.character.update({
       where: { id },
       data: {
@@ -317,6 +353,13 @@ export async function updateCharacter(viewer: Viewer, id: string, input: Charact
         portraitUrl: input.portraitUrl,
         weaknesses: input.weaknesses,
         resistances,
+        restraint: input.restraint ?? current.restraint,
+        // Whatever they asked for before is on this sheet now, or no longer wanted.
+        ...(scale !== current.stats.scale && { scaleBy: "SHEET" }),
+        ...(beyondPlayers(scale) !== beyondPlayers(current.stats.scale) && { unranked: beyondPlayers(scale) }),
+        scaleAsk: null,
+        scaleAskWhy: null,
+        scaleAskAt: null,
         approved: false,
         moderationStatus: "PENDING",
         modComment: null,
@@ -350,8 +393,9 @@ export async function setAttributes(viewer: Viewer, id: string, stats: StatBlock
 
 /** Admins only. Takes a character or any NPC out of the ranking, or puts them back. Nothing on the sheet changes. */
 export async function setRanked(viewer: Viewer, id: string, ranked: boolean) {
-  const character = await db.character.findUnique({ where: { id }, select: { name: true, alias: true, userId: true, isNpc: true, isSystemNpc: true } });
+  const character = await db.character.findUnique({ where: { id }, select: { name: true, alias: true, userId: true, isNpc: true, isSystemNpc: true, stats: { select: { scale: true } } } });
   if (!character) throw new ApiError(404, "That character does not exist.");
+  if (ranked && character.stats && beyondPlayers(character.stats.scale)) throw new ApiError(409, `${character.alias || character.name} is ${scaleName(character.stats.scale)}, and nobody that big has a place in the ranking. Give them a smaller scale first.`);
   const changed = await db.$transaction(async (tx) => {
     const { count } = await tx.character.updateMany({ where: { id, unranked: ranked }, data: { unranked: !ranked } });
     if (count > 0) await tx.moderationAction.create({ data: { moderatorId: viewer.id, targetType: "CHARACTER", targetId: id, action: ranked ? "RANK" : "UNRANK" } });

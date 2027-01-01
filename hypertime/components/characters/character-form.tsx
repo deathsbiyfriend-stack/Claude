@@ -7,6 +7,7 @@ import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { useFieldArray, useForm, useWatch, type Control, type FieldErrors, type FieldPath, type Resolver, type UseFormRegister, type UseFormSetValue } from "react-hook-form";
 import { toast } from "sonner";
 import type { z } from "zod";
+import Link from "@/components/link";
 import { ABILITY_TYPES, abilityEffect, abilityNotes, type AbilityKind, sentences } from "@/lib/ability-text";
 import { ATTRIBUTE_KEYS, ATTRIBUTE_LIST, ATTRIBUTES, type AttributeKey, type StatBlock } from "@/lib/attributes";
 import type { Allowance } from "@/lib/characters";
@@ -17,6 +18,8 @@ import { FORUM_NPCS, NPC } from "@/lib/npcs/limits";
 import { DAMAGE, weaknessLine, type Weakness } from "@/lib/powers";
 import { RULES } from "@/lib/rules";
 import { EMPTY_CHARACTER, type CharacterDraft } from "@/lib/character-defaults";
+import { NPC_FREE, suggestion } from "@/lib/scale/canon";
+import { PLAIN_SCALE, PLAYERS_TOP, stepOf } from "@/lib/scale/rules";
 import { characterSchema, type CharacterInput } from "@/lib/schemas";
 import { abilityLimits, attributeCeiling, calculateTotal, getRank, isMove, maxHp, resolveAttack, slotOf, type Slot } from "@/lib/stats";
 import { moveTeam } from "@/lib/teams";
@@ -32,6 +35,8 @@ import { ImageUpload } from "../image-upload";
 import { pasteStyled } from "../paste";
 import { RankBadge } from "../rank-badge";
 import { useRanks } from "../ranks-context";
+import { ScaleBadge } from "../scale/badge";
+import { RestraintPicker, ScalePicker } from "../scale/picker";
 import { StatPanels } from "../stat-panels";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
@@ -45,7 +50,7 @@ import { AttackFields, SourceNames, SupportMove, WeaknessStep } from "./power-fi
 type Output = z.output<typeof characterSchema>;
 const STEPS: { title: string; fields: FieldPath<CharacterInput>[] }[] = [
   { title: "Identity", fields: ["kind", "name", "alias", "species", "factionIds", "backstory", "portraitUrl"] },
-  { title: "Stats", fields: ["stats"] },
+  { title: "Stats", fields: ["scale", "restraint", "stats"] },
   { title: "Abilities", fields: ["abilities"] },
   { title: "Weakness", fields: ["weaknesses", "resistance"] },
   { title: "Loadout", fields: ["cosmetics"] },
@@ -88,7 +93,7 @@ const sheetKind = (wanted: string, npc: boolean): DraftKind<CharacterDraft> => {
   };
 };
 
-export function CharacterForm({ characterId, defaults, wanted = "", startNpc = false, cast, staff = false, pointCap, owned, factions, allowed, holdsPlace = false }: { characterId?: string; /** They came here for an NPC, which has an unfinished sheet of its own. */ startNpc?: boolean; /** What there is room for in their supporting cast. Left out for the sheet of somebody's own character. */ cast?: NpcForm; staff?: boolean; defaults: CharacterDraft; /** Somebody from the wanted list, to start a new sheet with. */ wanted?: string; pointCap: number; owned: Wearable[]; factions: TeamChoice[]; allowed: Allowance; /** Whether this character already has their slot or token, so sending them in again takes nothing. */ holdsPlace?: boolean }) {
+export function CharacterForm({ characterId, defaults, wanted = "", startNpc = false, cast, staff = false, admin = false, pointCap, owned, factions, allowed, holdsPlace = false }: { characterId?: string; /** They came here for an NPC, which has an unfinished sheet of its own. */ startNpc?: boolean; /** What there is room for in their supporting cast. Left out for the sheet of somebody's own character. */ cast?: NpcForm; staff?: boolean; /** Admins can give every scale there is. */ admin?: boolean; defaults: CharacterDraft; /** Somebody from the wanted list, to start a new sheet with. */ wanted?: string; pointCap: number; owned: Wearable[]; factions: TeamChoice[]; allowed: Allowance; /** Whether this character already has their slot or token, so sending them in again takes nothing. */ holdsPlace?: boolean }) {
   const router = useRouter();
   const [step, setStep] = useState(0);
   const [reached, setReached] = useState(characterId ? STEPS.length - 1 : 0);
@@ -229,7 +234,12 @@ export function CharacterForm({ characterId, defaults, wanted = "", startNpc = f
                 <Identity register={register} control={control} setValue={setValue} errors={errors} factions={factions} npc={npc !== null} taken={taken} />
               </div>
             )}
-            {step === 1 && <Stats control={control} setValue={setValue} errors={errors} pointCap={pointCap} npc={npc} forForum={forForum ?? false} same={sameStats} />}
+            {step === 1 && (
+              <div className="space-y-10">
+                <Size control={control} setValue={setValue} errors={errors} npc={npc !== null} admin={admin} now={characterId ? defaults.scale : undefined} waits={npc !== null && !forForum} />
+                <Stats control={control} setValue={setValue} errors={errors} pointCap={pointCap} npc={npc} forForum={forForum ?? false} same={sameStats} />
+              </div>
+            )}
             {step === 2 && <Abilities register={register} control={control} setValue={setValue} errors={errors} />}
             {step === 3 && <WeaknessStep register={register} control={control} setValue={setValue} errors={errors} />}
             {step === 4 && <Look owned={owned} selected={getValues("cosmetics") ?? []} onChange={(ids) => setValue("cosmetics", ids, { shouldDirty: true })} />}
@@ -325,6 +335,43 @@ function scaleBuild(shape: StatBlock, cap: number): StatBlock {
     next[highest] -= 1;
   }
   return next;
+}
+
+/** How big somebody is comes before what they are good at. Until they choose, it goes by their name. */
+function Size({ control, setValue, errors, npc, admin, now, waits }: Omit<StepProps, "register"> & { npc: boolean; admin: boolean; /** What they have today. */ now?: number; /** An NPC that somebody else has to look at when it gets this big. */ waits: boolean }) {
+  const [scale, restraint, name, alias, kind, weaknesses] = useWatch({ control, name: ["scale", "restraint", "name", "alias", "kind", "weaknesses"] });
+  const usual = suggestion({ name: name ?? "", alias, kind, isNpc: npc });
+  const value = scale ?? usual?.scale ?? PLAIN_SCALE;
+  const special = (weaknesses as Weakness[]).some((w) => w.kind === "specific" || w.kind === "suppress");
+  return (
+    <section className="space-y-5">
+      <div className="max-w-3xl">
+        <h2 className="text-2xl">Scale</h2>
+        <p className="text-muted-foreground">
+          Points say how far somebody has come. Their scale says what they are, and training never changes that. Against somebody one step bigger half of every hit gets through. Two steps, and it takes a weakness, a plan or a great deal of nerve.{" "}
+          <Link href="/rules#scale" className="inline-link">
+            How scales work
+          </Link>
+        </p>
+      </div>
+      <div className="grid grid-cols-1 gap-x-12 gap-y-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+        <ScalePicker value={value} onChange={(next) => setValue("scale", next, { shouldDirty: true, shouldValidate: true })} usual={usual} admin={admin} error={errors.scale?.message} />
+        <div className="space-y-5">
+          <RestraintPicker value={restraint ?? usual?.restraint ?? null} onChange={(next) => setValue("restraint", next, { shouldDirty: true })} />
+          {stepOf(value) >= PLAYERS_TOP && !special && (
+            <p className="rounded-md bg-well px-4 py-3">
+              <strong>Somebody this big makes a better story with one particular weakness,</strong> such as Kryptonite, or magic. Smaller people can use it against them, and you can add it two steps from here.
+            </p>
+          )}
+          {waits && value > NPC_FREE && value > (now ?? 0) && (
+            <p className="rounded-md bg-well px-4 py-3" role="status">
+              <strong>A moderator looks at an NPC this big first.</strong> {now === undefined ? "Until then nobody else can see them." : "Until then they stay as they are."}
+            </p>
+          )}
+        </div>
+      </div>
+    </section>
+  );
 }
 
 /** The highest an attribute of a forum NPC can go with the slider. A number that is typed can be higher. */
@@ -552,8 +599,9 @@ function Review({ control, owned, editing, npc, forForum, atOnce }: { control: S
         <div>
           <h2 className="display text-5xl [overflow-wrap:anywhere]">{value.alias || value.name || "Unnamed"}</h2>
           <p className="mt-2 text-lg text-muted-foreground">{[value.alias && value.name, value.species].filter(Boolean).join(", ")}</p>
-          <div className="mt-3 flex items-center gap-4">
+          <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
             <RankBadge rank={getRank(total, ranks).rankName} />
+            <ScaleBadge scale={value.scale ?? suggestion({ ...value, isNpc: npc })?.scale ?? PLAIN_SCALE} />
             <span className="num font-bold">{total} points</span>
           </div>
         </div>

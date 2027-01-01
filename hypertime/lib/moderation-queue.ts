@@ -3,6 +3,7 @@ import { immunityQueue } from "./immunity";
 import { fileQueue } from "./nemesis/nemesis";
 import { strongest } from "./npcs/cast";
 import { npcRange } from "./npcs/limits";
+import { scaleQueue } from "./scale/setting";
 import { byPlace } from "./teams";
 import { eventQueue } from "./timeline/read";
 import type { Prisma } from "../generated/prisma/client";
@@ -20,7 +21,7 @@ export async function boosterSheets(now = new Date()) {
 
 /** Character sheets, threat files, immunities, Codex drafts and events for the Time Stream. Posts and card pictures go up without waiting. */
 export async function getQueue() {
-  const [sheets, codex, immunities, events, threats, totals] = await Promise.all([
+  const [sheets, codex, immunities, scales, events, threats, totals] = await Promise.all([
     db.character.findMany({
       where: WAITING,
       // Boosters first, then whoever has waited longest. They are read sooner, never more kindly.
@@ -35,6 +36,7 @@ export async function getQueue() {
       select: { id: true, title: true, category: true, summary: true, imageUrl: true, sourceUrl: true, createdAt: true, importedBy: { select: { id: true, username: true } } },
     }),
     immunityQueue(),
+    scaleQueue(),
     eventQueue(PAGE),
     fileQueue(PAGE),
     Promise.all([
@@ -62,7 +64,7 @@ export async function getQueue() {
     return { ...c, strongest: top, range, fits: range !== null && total >= range.floor && total <= range.cap };
   });
   const counted = (npc: boolean) => totals[0].find((t) => t.isNpc === npc)?._count ?? 0;
-  return { characters: all.filter((c) => !c.isNpc), npcs, files: threats.files, codex, immunities, events, totals: { characters: counted(false), npcs: counted(true), files: threats.total, codex: totals[1], immunities: immunities.length, events: totals[2] } };
+  return { characters: all.filter((c) => !c.isNpc), npcs, files: threats.files, codex, immunities, scales, events, totals: { characters: counted(false), npcs: counted(true), files: threats.total, codex: totals[1], immunities: immunities.length, scales: scales.length, events: totals[2] } };
 }
 export type Queue = Awaited<ReturnType<typeof getQueue>>;
 

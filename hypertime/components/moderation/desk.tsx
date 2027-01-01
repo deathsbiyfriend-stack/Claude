@@ -19,6 +19,7 @@ import { useViewer } from "../viewer-context";
 import { AdReview, NoPrizeReview, NothingFromTheRack, PictureReview, ReportedLetters, RunReview, USES } from "./comic-review";
 import { EventReview } from "./event-review";
 import { ImmunityDesk } from "./immunity-desk";
+import { ScaleDesk } from "./scale-desk";
 import { PhoneDesk } from "./phone-desk";
 import { ReviewForm, type ReviewAction } from "./review-form";
 import { SheetReview } from "./sheet-review";
@@ -30,6 +31,7 @@ type Item = { key: string; /** Where one list holds two kinds of thing. */ kind?
 const DONE: Record<ReviewAction, string> = { APPROVE: "Approved", DENY: "Sent back" };
 
 export function Desk({ queue, phone, comics, log, tab }: { queue: Queue; phone: { queue: PhoneQueue; count: number }; comics: { queue: ComicQueue; counts: { comics: number; comicArt: number; noPrizes: number } }; log: LogEntry[]; tab: string }) {
+  const viewer = useViewer();
   const characters: Item[] = queue.characters.map((c) => ({
     key: `${c.id}:${+new Date(c.updatedAt)}`,
     id: c.id,
@@ -40,7 +42,7 @@ export function Desk({ queue, phone, comics, log, tab }: { queue: Queue; phone: 
     since: c.submittedAt,
     booster: c.user.boosterTier,
     image: c.portraitUrl,
-    body: <SheetReview character={c} />,
+    body: <SheetReview character={c} admin={viewer?.role === "ADMIN"} />,
   }));
   const npcs: Item[] = queue.npcs.map((c) => ({
     key: `${c.id}:${+new Date(c.updatedAt)}`,
@@ -52,7 +54,7 @@ export function Desk({ queue, phone, comics, log, tab }: { queue: Queue; phone: 
     since: c.submittedAt,
     booster: c.user.boosterTier,
     image: c.portraitUrl,
-    body: <SheetReview character={c} strength={{ of: c.strongest, range: c.range, fits: c.fits }} />,
+    body: <SheetReview character={c} admin={viewer?.role === "ADMIN"} strength={{ of: c.strongest, range: c.range, fits: c.fits }} />,
   }));
   const threats: Item[] = queue.files.map((f) => ({
     key: `${f.id}:${+new Date(f.updatedAt)}`,
@@ -126,6 +128,7 @@ export function Desk({ queue, phone, comics, log, tab }: { queue: Queue; phone: 
     { value: "timeline", label: "Time Stream", count: queue.totals.events },
     { value: "codex", label: "Codex", count: queue.totals.codex },
     { value: "immunity", label: "Immunity", count: queue.totals.immunities },
+    { value: "scales", label: "Scales", count: queue.totals.scales },
     { value: "phone", label: "Phone", count: phone.count },
     { value: "comics", label: "Comics", count: comics.counts.comics },
     { value: "comic-art", label: "Comic art", count: comics.counts.comicArt },
@@ -161,6 +164,9 @@ export function Desk({ queue, phone, comics, log, tab }: { queue: Queue; phone: 
       </TabsContent>
       <TabsContent value="immunity">
         <ImmunityDesk requests={queue.immunities} />
+      </TabsContent>
+      <TabsContent value="scales">
+        <ScaleDesk requests={queue.scales} viewer={viewer && { id: viewer.id, admin: viewer.role === "ADMIN" }} />
       </TabsContent>
       <TabsContent value="phone">
         <PhoneDesk queue={phone.queue} />
@@ -294,6 +300,11 @@ const VERB: Record<string, string> = {
   CONFIRM_IMMUNITY: "confirmed an immunity for",
   DENY_IMMUNITY: "turned down an immunity for",
   END_IMMUNITY: "ended the immunity of",
+  SET_SCALE: "set the scale of",
+  GRANT_SCALE: "gave another scale to",
+  DENY_SCALE: "kept the scale of",
+  SHIFT_SCALE: "changed somebody’s size in a fight in",
+  ALL_OUT: "went all out on somebody much smaller in",
   TIMELINE_EVENT_CREATE: "added to the Time Stream",
   TIMELINE_EVENT_APPROVE: "approved the event",
   TIMELINE_EVENT_DENY: "sent back the event",

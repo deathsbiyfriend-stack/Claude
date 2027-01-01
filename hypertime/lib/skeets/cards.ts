@@ -6,7 +6,12 @@ import { toAttributeKey } from "../attributes";
 import type { CombatLog, TurnEvent } from "../combat-engine";
 import { tierName } from "../boosters/perks";
 import { immunityName } from "../immunity";
-import { DAMAGE, extraOf, immunityLine, powersOf, readStatuses, resistanceLine, STATUS, statusName, weaknessLine } from "../powers";
+import { suggestion } from "../scale/canon";
+import type { Spent } from "../scale/deeds";
+import type { GapLog } from "../scale/gap";
+import { SCALE, scaleName } from "../scale/rules";
+import { gapTitle, scaleEvent, spentLine } from "../scale/words";
+import { DAMAGE, extraOf, immunityLine, powersOf, readStatuses, resistanceLine, STATUS, statusName, staysOn, weaknessLine } from "../powers";
 import type { Queue } from "../moderation-queue";
 import { isMove } from "../stats";
 import { readMove, twistOf, type SupportFields } from "../support";
@@ -62,7 +67,8 @@ export function sheetCard(c: CharacterSheet) {
     .setURL(at(`/characters/${c.id}`))
     .setDescription(`${c.isNpc ? `${c.alias ? `${plain(c.name)}. ` : ""}${c.isSystemNpc ? "An NPC of the forum. Anybody can write as them." : `An NPC of **${plain(c.user.username)}**`}` : `${c.alias ? `${plain(c.name)}, played` : "Played"} by **${plain(c.user.username)}**`}${teams.length > 0 ? `\n${plain(teamLine(teams.map((t) => t.name)))}` : ""}${words ? `\n${words}` : ""}\n${statBars(c.stats)}`)
     .addFields(
-      { name: "Rank", value: `${c.rank.rankName}\n${count(c.stats.total, "point")}${c.place ? `, #${c.place}` : c.approved && c.unranked ? "\nBeyond the ranking" : ""}`, inline: true },
+      { name: "Rank", value: `${c.rank.rankName}\n${count(c.stats.total, "point")}`, inline: true },
+      { name: "Scale", value: `${scaleName(c.stats.scale)}\n${c.stats.might} might${c.place ? `, #${c.place}` : c.approved && c.unranked ? "\nBeyond the ranking" : ""}`, inline: true },
       { name: "In a fight", value: `${c.hp} HP\n${c.energyPool} energy`, inline: true },
       { name: "Record", value: `${count(c.record.wins, "win")}\n${count(c.record.losses, "loss", "losses")}${c.skirmishWins + c.skirmishLosses > 0 ? `\nSkirmishes: ${recordWords(c.skirmishWins, c.skirmishLosses)}` : ""}`, inline: true },
     );
@@ -80,7 +86,7 @@ const LONG = 3200;
 const cutShort = (text: string) => (text.length > LONG ? "\n\n**This is cut short.** Read the rest on the website before you decide." : "");
 const waiting = (at: Date) => `<t:${Math.floor(at.getTime() / 1000)}:R>`;
 
-export const reviewButtons = (type: "CHARACTER" | "CODEX" | "IMMUNITY" | "TIMELINE_EVENT" | "THREAT_FILE" | "COMIC_RUN" | "COMIC_COVER" | "COMIC_AD" | "NO_PRIZE", id: string, seen: Date, href: string) =>
+export const reviewButtons = (type: "CHARACTER" | "CODEX" | "IMMUNITY" | "SCALE" | "TIMELINE_EVENT" | "THREAT_FILE" | "COMIC_RUN" | "COMIC_COVER" | "COMIC_AD" | "NO_PRIZE", id: string, seen: Date, href: string) =>
   row(button(`rv:approve:${type}:${id}:${seen.getTime()}`, "Approve", ButtonStyle.Success), button(`rv:deny:${type}:${id}:${seen.getTime()}`, "Deny", ButtonStyle.Danger), link(href, "Open on the website"));
 
 /** Boosters are read sooner, so their cards say so. */
@@ -99,13 +105,19 @@ export const characterReview = (c: Queue["characters"][number], rivals: Rivals) 
   return sheetReview(c, "character", notes.length > 0 ? [{ name: "⚠️ Anomaly detected", value: notes.join("\n") }] : [], "/moderation?tab=characters");
 };
 
+/** Somebody whose scale is a whole step away from where the built-in list has them deserves a second look. */
+const sizeCheck = (c: Queue["characters"][number]) => {
+  const usual = suggestion(c);
+  return usual && c.stats && Math.abs(usual.scale - c.stats.scale) >= SCALE.underdog ? [{ name: "Scale", value: `${plain(usual.as)} usually stands at **${scaleName(usual.scale)}**. Ask yourself whether this fits.` }] : [];
+};
+
 function sheetReview(c: Queue["characters"][number], what: "character" | "NPC", more: { name: string; value: string }[], href: string) {
   const text = toDiscord(c.backstory, siteUrl());
   const e = embed(plain(calledBy(c)), COLOR.blue)
     .setURL(at(`/characters/${c.id}`))
     .setAuthor({ name: fromBooster(c.user.boosterTier, c.reviewedSheet ? `${what === "NPC" ? what : "Character"}, edited and sent in again` : `New ${what}`) })
     .setDescription(`${c.alias ? `${plain(c.name)}. ` : ""}${what === "NPC" ? "Supporting cast" : c.kind === "CANON" ? "Canon" : "Original"}${c.species ? `, ${plain(c.species)}` : ""}. Sent in by **${plain(c.user.username)}** ${waiting(c.submittedAt)}.\n\n${clip(text, LONG)}${cutShort(text)}`);
-  if (c.stats) e.addFields({ name: `${c.stats.total} points, ${c.stats.rank}`, value: statBars(c.stats) });
+  if (c.stats) e.addFields({ name: `${c.stats.total} points, ${c.stats.rank}, ${scaleName(c.stats.scale)}`, value: statBars(c.stats) }, ...sizeCheck(c));
   if (c.abilities.length) e.addFields({ name: "Abilities", value: clip(abilityList(c.abilities), 1024) });
   const powers = powerLines(powersOf(c));
   if (powers.length) e.addFields({ name: "Weaknesses", value: clip(powers.join("\n"), 1024) });
@@ -121,6 +133,16 @@ export function codexReview(c: Queue["codex"][number]) {
     .setAuthor({ name: `Codex entry, ${c.category.toLowerCase()}` })
     .setDescription(`Imported by **${plain(c.importedBy?.username ?? "someone who left")}** ${waiting(c.createdAt)}.\n\n${clip(plain(c.summary) || "No summary.", 1200)}`);
   return { embeds: [e], components: [reviewButtons("CODEX", c.id, c.createdAt, "/moderation?tab=codex")] };
+}
+
+/** Somebody in play who would like another scale. One yes is enough. */
+export function scaleReview(r: Queue["scales"][number]) {
+  const e = embed(`${plain(calledBy(r))}: ${scaleName(r.stats.scale)} to ${scaleName(r.scaleAsk)}`, COLOR.blue)
+    .setURL(at("/moderation?tab=scales"))
+    .setAuthor({ name: "Scale request" })
+    .setDescription(`Asked for by **${plain(r.user.username)}** ${waiting(r.scaleAskAt)}.\n\n${clip(plain(r.scaleAskWhy || "They did not say why."), 1500)}`)
+    .addFields({ name: "On the built-in list", value: r.usual ? `${plain(r.usual.as)} usually stands at **${scaleName(r.usual.scale)}**` : "Nobody by this name, so go by their story" });
+  return { embeds: [withPicture(e, r.portraitUrl)], components: [reviewButtons("SCALE", r.id, r.scaleAskAt, "/moderation?tab=scales")] };
 }
 
 /** The first yes leaves this waiting, with whoever said it on the card. */
@@ -189,7 +211,7 @@ export function wantedCard(w: Wanted): Card {
 export type Corner = { characterId: string; name: string; hp: number; maxHp: number; energy: number; maxEnergy: number; defending?: boolean; statuses?: unknown };
 export const cornerField = (f: Corner, mark = "") => ({
   name: `${mark}${clip(f.name, 80)}`,
-  value: `${bar(f.hp, f.maxHp)} ${f.hp}/${f.maxHp} HP\n${bar(f.energy, f.maxEnergy)} ${f.energy}/${f.maxEnergy} energy${f.defending ? "\nOn guard" : ""}${readStatuses(f.statuses).map((s) => `\n${statusName(s)}, ${count(s.turns, "turn")}`).join("")}`,
+  value: `${bar(f.hp, f.maxHp)} ${f.hp}/${f.maxHp} HP\n${bar(f.energy, f.maxEnergy)} ${f.energy}/${f.maxEnergy} energy${f.defending ? "\nOn guard" : ""}${readStatuses(f.statuses).map((s) => `\n${statusName(s)}${staysOn(s) ? "" : `, ${count(s.turns, "turn")}`}`).join("")}`,
   inline: true,
 });
 
@@ -197,20 +219,28 @@ export const cornerField = (f: Corner, mark = "") => ({
 export function aside(e: TurnEvent): string | null {
   if (e.type === "time") return "Time ran out.";
   if (e.type === "regrow" || e.type === "unfocused") return plain(mendingEvent(e));
+  if (e.type === "tide" || e.type === "defied" || e.type === "low") return plain(scaleEvent(e));
   const who = plain(e.who);
   if (e.type === "status") return e.shrugged ? null : `${who} is ${STATUS[e.status].label.toLowerCase()}.`;
   if (e.type === "tick") return e.damage > 0 ? `${STATUS[e.status].label} took ${e.damage} more from ${who}.` : null;
   return e.type === "lost" ? `${who} lost a turn.` : null;
 }
 
+/** What size did to a hit, when it did something worth a word, and what somebody spent on it. */
+export function sizeWords(gap: GapLog | null | undefined, spent?: Spent | null) {
+  const title = gap && gapTitle(gap);
+  return [spent && `${spentLine(spent)}.`, title && `*${plain(title)}.*`].filter(Boolean).join(" ") || null;
+}
+
 export function turnLine(log: CombatLog) {
-  return [whatHappened(log), ...(log.events ?? []).map(aside)].filter(Boolean).join(" ");
+  return [whatHappened(log), sizeWords(log.attack?.gap, log.spent), ...(log.events ?? []).map(aside)].filter(Boolean).join(" ");
 }
 
 function whatHappened(log: CombatLog) {
   const actor = `**${plain(log.actor.name)}**`;
   if (log.action === "yield") return `${actor} yielded.`;
   if (log.action === "defend") return `${actor} took a guard${log.energyRestored ? ` and got ${log.energyRestored} energy back` : ""}.`;
+  if (log.action === "prepare") return `${actor} prepared for what comes next.`;
   if (log.action === "item") return `${actor} used ${plain(log.move)} and healed ${log.healed} HP.`;
   if (log.support) return plain(supportLine(log.actor.name, log.move, log.support)).replace(plain(log.actor.name), actor);
   const type = log.attack?.type ? ` ${DAMAGE[log.attack.type].label.toLowerCase()}` : "";

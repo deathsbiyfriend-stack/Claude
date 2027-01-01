@@ -12,7 +12,10 @@ import { SKIRMISH, winPay } from "@/lib/skirmish/rules";
 import { clockWords, endWords, payLine, PAY_RULE, versus } from "@/lib/skirmish/words";
 import { cn } from "@/lib/utils";
 import { Portrait } from "../avatar";
+import { mismatch } from "@/lib/scale/match";
 import { Chip, Face, HavenSign, TimeLeft, Vital } from "../combat/parts";
+import { ShiftTool, SizeChips } from "../scale/shift-tool";
+import { SizeNote } from "../scale/size-note";
 import { option } from "../combat/move-picker";
 import { FormError } from "../field";
 import { Picker } from "../timeline/picker";
@@ -72,6 +75,7 @@ function Lobby({ fight, locked, askable }: Props) {
   const players = new Set(inside.map((s) => s.userId)).size;
   const mineReady = me.there.length > 0 && me.there.every((s) => s.ready);
   const waiting = [...new Set(inside.filter((s) => !s.ready).map((s) => s.player))];
+  const uneven = fight.sizes && mismatch(fight.sizes.A, fight.sizes.B);
   return (
     <>
       <Versus big A={view("A")} B={view("B")} top={<div className="mb-5 flex flex-wrap items-center justify-between gap-2"><SkirmishTag>Skirmish, not begun</SkirmishTag></div>} />
@@ -94,6 +98,12 @@ function Lobby({ fight, locked, askable }: Props) {
           <LobbySide key={side} side={side} fight={fight} locked={locked} pending={pending} post={post} />
         ))}
       </div>
+
+      {uneven && (
+        <div className="px-5 pb-5">
+          <SizeNote match={uneven} tools={fight.sizes!.tools} />
+        </div>
+      )}
 
       {!locked && <Join fight={fight} post={post} pending={pending} />}
       {!locked && me.owner && askable.length > 0 && <Ask fight={fight} askable={askable} post={post} pending={pending} />}
@@ -404,6 +414,11 @@ function CornerTile({ f, face, player, round, turn, all }: { f: Corner; face: st
         </p>
         <p className="truncate text-sm text-muted-foreground">{player}</p>
         <Vital of={f} all={all} />
+        {f.scale !== undefined && f.state !== "OUT" && (
+          <p className="mt-1.5 flex flex-wrap gap-1">
+            <SizeChips of={f} />
+          </p>
+        )}
       </div>
     </li>
   );
@@ -476,6 +491,11 @@ function Live({ fight, locked }: { fight: SkirmishView; locked: boolean }) {
             )
           )}
           {!fight.pausedAt && me.owner && <span className="text-sm text-muted-foreground">{fight.pausesLeft === 0 ? "No pauses left." : `Up to a week, ${fight.pausesLeft === 1 ? "once" : "twice"} more.`}</span>}
+        </div>
+      )}
+      {me.mod && !locked && (
+        <div className={row}>
+          <ShiftTool encounterId={fight.encounterId} fighters={fighters} />
         </div>
       )}
       {me.mod && <Staff post={post} pending={pending} />}

@@ -15,7 +15,7 @@ import type { Sheet } from "../sheet-diff";
 import { siteUrl } from "../site-url";
 import { byPlace, teamLine } from "../teams";
 import { wantedList } from "../wanted";
-import { at, calledBy, characterReview, codexReview, COLOR, cornerField, embed, eventReview, fixedPointCard, immunityReview, immunityWords, link, npcReview, row, threadCard, turnLine, wantedCard, withPicture, type FeedThread } from "./cards";
+import { at, calledBy, characterReview, codexReview, COLOR, cornerField, embed, eventReview, fixedPointCard, immunityReview, immunityWords, link, npcReview, row, scaleReview, threadCard, turnLine, wantedCard, withPicture, type FeedThread } from "./cards";
 import { boardCard, bossesSince, callCard, callClosed, endLine, lastMoves, threatReview } from "./bosses";
 import * as skirmish from "./skirmishes";
 import { comicCard, comicPending, comicSelect, adReview, monthCard, noPrizeReview, pictureReview, runReview } from "./comics";
@@ -511,6 +511,7 @@ async function review() {
     ...queue.events.map((e) => ({ key: reviewKey("TIMELINE_EVENT", e.id), seen: e.updatedAt, card: eventReview(e) })),
     ...queue.files.map((r) => ({ key: reviewKey("THREAT_FILE", r.id), seen: r.updatedAt, card: threatReview(r) })),
     ...queue.immunities.map((r) => ({ key: reviewKey("IMMUNITY", r.id), seen: r.createdAt, card: immunityReview(r) })),
+    ...queue.scales.map((r) => ({ key: reviewKey("SCALE", r.id), seen: r.scaleAskAt, card: scaleReview(r) })),
     ...rack.runs.map((r) => ({ key: reviewKey("COMIC_RUN", r.id), seen: r.updatedAt, card: runReview(r) })),
     ...rack.pictures.map((p) => ({ key: reviewKey("COMIC_COVER", p.id), seen: p.updatedAt, card: pictureReview(p) })),
     ...rack.ads.map((a) => ({ key: reviewKey("COMIC_AD", a.id), seen: a.updatedAt, card: adReview(a) })),
@@ -543,6 +544,7 @@ async function review() {
 
 async function stillPending(type: string, id: string) {
   if (type === "IMMUNITY") return (await db.immunity.count({ where: { id, status: { in: ["ASKED", "GRANTED"] } } })) > 0;
+  if (type === "SCALE") return (await db.character.count({ where: { id, scaleAsk: { not: null }, droppedAt: null } })) > 0;
   const comic = await comicPending(type, id);
   if (comic !== null) return comic;
   const where = { id, moderationStatus: "PENDING" as const };
@@ -559,11 +561,17 @@ async function immunityOutcome(id: string) {
   return { action: "DENY", moderator: { username: by?.username ?? "somebody who left" }, createdAt: r.endedAt, comment: r.endedReason };
 }
 
+/** What came of a request for another scale. Taken back, it just closes. */
+async function scaleOutcome(id: string) {
+  const last = await db.moderationAction.findFirst({ where: { targetType: "CHARACTER", targetId: id, action: { in: ["GRANT_SCALE", "DENY_SCALE", "SET_SCALE"] }, createdAt: { gt: new Date(Date.now() - DAY) } }, orderBy: { createdAt: "desc" }, include: { moderator: { select: { username: true } } } });
+  return last && { action: last.action === "DENY_SCALE" ? "DENY" : "APPROVE", moderator: last.moderator, createdAt: last.createdAt, comment: last.comment };
+}
+
 /** Posts and pictures used to wait here as well. A card for one of those closes by itself, because it is up now. */
 const FREE = ["POST", "CARD_PICTURE"];
 
 async function closeReview(post: { key: string; channelId: string | null; messageId: string | null; state: Prisma.JsonValue }, type: string, id: string) {
-  const last = type === "IMMUNITY" ? await immunityOutcome(id) : await db.moderationAction.findFirst({ where: { targetType: type, targetId: id, action: { in: ["APPROVE", "DENY", "TIMELINE_EVENT_APPROVE", "TIMELINE_EVENT_DENY", "NO_PRIZE_AWARD", "NO_PRIZE_DECLINE"] } }, orderBy: { createdAt: "desc" }, include: { moderator: { select: { username: true } } } });
+  const last = type === "IMMUNITY" ? await immunityOutcome(id) : type === "SCALE" ? await scaleOutcome(id) : await db.moderationAction.findFirst({ where: { targetType: type, targetId: id, action: { in: ["APPROVE", "DENY", "TIMELINE_EVENT_APPROVE", "TIMELINE_EVENT_DENY", "NO_PRIZE_AWARD", "NO_PRIZE_DECLINE"] } }, orderBy: { createdAt: "desc" }, include: { moderator: { select: { username: true } } } });
   const [old] = JSON.parse(String((post.state as State).card ?? "[{}]"));
   const ok = last?.action.endsWith("APPROVE") || last?.action === "NO_PRIZE_AWARD";
   const e = new EmbedBuilder()
@@ -606,7 +614,7 @@ const DID: Record<string, string> = {
   END_FIGHT: "called off the fight in", BAN: "banned", UNBAN: "lifted the ban on", RESET_LINK: "made a password link for", SET_STATS: "set the attributes of", UNRANK: "moved out of the ranking:", RANK: "put back in the ranking:", REMOVE_BANNER: "removed the banner of", REMOVE_POST: "removed a post in", REMOVE_THREAD: "removed the thread", REJECT: "took back the approval of", REMOVE_WANTED: "took a wish off the wanted list for",
   TIMELINE_EVENT_CREATE: "added to the Time Stream", TIMELINE_EVENT_APPROVE: "approved the event", TIMELINE_EVENT_DENY: "sent back the event", TIMELINE_EVENT_DELETE: "took this off the Time Stream:", TIMELINE_FIXED_POINT_CREATE: "made a Fixed Point of", TIMELINE_FIXED_POINT_EDIT: "changed the Fixed Point", TIMELINE_ERA_EDIT: "changed the era", TIMELINE_FLASHPOINT_CREATE: "added the Flashpoint", TIMELINE_BRANCH_CREATE: "opened the branch", TIMELINE_BRANCH_ARCHIVE: "archived the branch",
   PULSE_UP: "let onto Pulse", PULSE_DOWN: "took off Pulse", PULSE_BACK: "put back on Pulse", PHONE_VERIFY: "gave the tick on Pulse to", PHONE_UNVERIFY: "took the tick on Pulse from", PHONE_RESERVE: "kept back a handle:", PHONE_RELEASE: "freed up a handle:", PHONE_DESK: "added a news desk:", PHONE_DESK_EDIT: "changed the news desk", PHONE_DESK_CLOSE: "closed the news desk",
-  DISCORD_CONFIG_SET: "chose the Discord", SWAP_WEAKNESS: "approved new weaknesses for", GRANT_IMMUNITY: "gave a first yes to an immunity for", CONFIRM_IMMUNITY: "confirmed an immunity for", DENY_IMMUNITY: "turned down an immunity for", END_IMMUNITY: "ended the immunity of", BOOSTER_ADJUST: "changed the booster perks of", EDIT: "edited",
+  DISCORD_CONFIG_SET: "chose the Discord", SWAP_WEAKNESS: "approved new weaknesses for", GRANT_IMMUNITY: "gave a first yes to an immunity for", CONFIRM_IMMUNITY: "confirmed an immunity for", DENY_IMMUNITY: "turned down an immunity for", SET_SCALE: "set the scale of", GRANT_SCALE: "gave another scale to", DENY_SCALE: "kept the scale of", SHIFT_SCALE: "changed somebody’s size in a fight in", ALL_OUT: "went all out on somebody much smaller in", END_IMMUNITY: "ended the immunity of", BOOSTER_ADJUST: "changed the booster perks of", EDIT: "edited",
   NPC_DELETE: "deleted the NPC", NPC_TRANSFER: "moved the NPC", NPC_ADOPT: "found a new player for the NPC", NPC_HARD_DELETE: "erased the NPC",
   NEMESIS_DESIGNATE: "chose their Nemesis:", NEMESIS_UNDESIGNATE: "let their Nemesis stand down:", NEMESIS_FILE_CREATE: "wrote a threat file for", NEMESIS_FILE_EDIT: "changed the threat file of", NEMESIS_FILE_DELETE: "deleted the threat file of",
   COMIC_DELETE: "took a comic off the rack:", COMIC_HARD_DELETE: "erased a comic:", COMIC_ISSUE_REMOVE: "took an issue out of", COMIC_LETTER_REMOVE: "removed a letter:", COMIC_LETTER_KEEP: "let a reported letter stay in",

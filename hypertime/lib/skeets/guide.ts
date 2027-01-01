@@ -182,6 +182,8 @@ What happens on a phone is part of the story, and the rules hold there too. Mode
 - Take your turn with \`/combat show\`. There are no dice: every button says exactly what it will do.
 - You win when the other side runs out of HP, or yields.
 
+**Size matters.** Everybody has a scale, from Civilian up to Abstract. Two steps up, a plain punch does nothing at all, so bring what they are weak to, prepare, or spend your leverage. ${page("/rules#scale", "How scales work")}.
+
 **Team against team?** That is a skirmish, with up to ${SKIRMISH.most} on each side. Anybody on your side can take the next move, so nobody waits for one person, and support moves keep the others standing. ${page("/skirmishes", "Pick a side")} or open one yourself. \`/combat skirmishes\` shows who still needs people. Everybody who wins gets ${SKIRMISH.coins} coins for each player who took part.
 
 **Coins** come from playing: ${REWARDS.characterApproved} for an approved character, ${REWARDS.postApproved} for each post plus ${WRITING_PAY.coins} for every ${WRITING_PAY.every} characters in it, and ${REWARDS.threadMilestone} when a thread you started reaches ${MILESTONE_REPLIES} replies. Everybody who joins this server with your \`/invite link\` brings you ${REWARDS.invited} more. A reply of 1,500 characters earns ${coinsForPost(1500)}.
@@ -237,7 +239,7 @@ If you stop, everything on the forum stays for ${GRACE_DAYS} more days. \`/boost
     words: () => `Type \`/\` in ${room("ask-the-bot")} and choose a command. Only you see my answers, unless you share them.
 
 - \`/link\` connects your forum account. Do this one first.
-- \`/sheet\` shows a character, and \`/ranking\` is the leaderboard.
+- \`/sheet\` shows a character, and \`/ranking\` is the leaderboard, for everybody or for one scale.
 - \`/forum post\` and \`/forum reply\` write on the website from here.
 - \`/coins\`, \`/shop\` and \`/inventory\` are your things.
 - \`/roll 2d6+3\` rolls dice, and \`/roll strength\` uses your character.

@@ -4,11 +4,14 @@ import { RotateCcw } from "lucide-react";
 import { useCallback, useEffect, useRef, type ReactNode } from "react";
 import type { CombatLog, TurnEvent } from "@/lib/combat-engine";
 import { DAMAGE, STATUS } from "@/lib/powers";
+import type { Spent } from "@/lib/scale/deeds";
 import type { AttackLog, Change } from "@/lib/stats";
 import { mendingEvent, supportHeadline } from "@/lib/support-words";
 import { cn } from "@/lib/utils";
 import { useCalm } from "../providers/motion-provider";
 import { Button } from "../ui/button";
+import { GapStrip } from "../scale/gap-strip";
+import { scaleEvent, spentLine } from "@/lib/scale/words";
 import { Softened, SupportWorking } from "./support-log";
 
 const seen = new Set<string>();
@@ -41,7 +44,7 @@ function Twist({ change: c }: { change: Change }) {
 }
 
 /** How a hit was worked out, from what the attacker brings to what gets past the guard. */
-export function Working({ attack, name, className }: { attack: AttackLog; name: string; className?: string }) {
+export function Working({ attack, from, name, className }: { attack: AttackLog; from: string; name: string; className?: string }) {
   return (
     <div className={cn("space-y-3", className)}>
       <div className="flex flex-wrap items-end gap-x-4 gap-y-2">
@@ -68,7 +71,9 @@ export function Working({ attack, name, className }: { attack: AttackLog; name: 
         <Term value={attack.guard} label={`${name}'s guard${attack.guardedBy === "intelligence" ? ", from Intelligence" : ""}${attack.defending ? ", doubled" : ""}`} />
         {attack.opening > 0 && <Term sign="−" value={attack.opening} label="Opening" />}
         {attack.opening > 0 && <Term sign="=" value={attack.guard - attack.opening} label="Blocked" />}
+        {(attack.plan ?? 0) > 0 && <Term sign="+" value={attack.plan} label="Their plan" />}
       </div>
+      {attack.gap && <GapStrip gap={attack.gap} from={from} to={name} />}
     </div>
   );
 }
@@ -89,6 +94,10 @@ export function eventLine(e: TurnEvent): string {
       return `${e.who} is ${STATUS[e.status].label.toLowerCase()} and loses a turn.`;
     case "time":
       return "The fight has gone on long enough. Whoever has more of their HP left takes it.";
+    case "tide":
+    case "defied":
+    case "low":
+      return scaleEvent(e);
   }
 }
 
@@ -175,8 +184,10 @@ export function CombatLogCard({ id, log, fresh }: { id: string; log: CombatLog; 
             {log.energyRestored > 0 && `, ${log.energyRestored} energy restored`}
             {attack?.type && `, ${DAMAGE[attack.type].label.toLowerCase()} damage`}
           </p>
+          {log.spent && <SpentNote spent={log.spent} />}
+          {log.action === "prepare" && <Prepared />}
 
-          {attack && <Working attack={attack} name={target.name} className="mt-4" />}
+          {attack && <Working attack={attack} from={actor.name} name={target.name} className="mt-4" />}
           {log.support && <SupportWorking s={log.support} className="mt-4" />}
           {log.events && log.events.length > 0 && (
             <ul className="mt-4 space-y-1 border-t pt-3 font-semibold">
@@ -196,7 +207,7 @@ export function CombatLogCard({ id, log, fresh }: { id: string; log: CombatLog; 
                 <span data-damage className="display num block origin-left text-6xl text-crimson-ink">
                   {log.damage}
                 </span>
-                <span className="text-sm text-muted-foreground">damage{attack && log.damage === 1 && (attack.force ?? attack.attack) - (attack.guard - attack.opening) < 1 ? ", the least a hit can do" : ""}</span>
+                <span className="text-sm text-muted-foreground">damage{attack && log.damage === 1 && !attack.gap && (attack.force ?? attack.attack) - (attack.guard - attack.opening) < 1 ? ", the least a hit can do" : ""}</span>
                 <Softened hit={log} />
               </span>
               {!calm && (
@@ -236,6 +247,17 @@ export function CombatLogCard({ id, log, fresh }: { id: string; log: CombatLog; 
   );
 }
 
+/** What they spent of their leverage on this move. */
+export function SpentNote({ spent }: { spent: Spent }) {
+  return (
+    <p data-event className="mt-1.5 flex items-center gap-2 font-bold text-gold-ink">
+      <span className="sc-pip" data-on aria-hidden />
+      {spentLine(spent)}
+    </p>
+  );
+}
+export const Prepared = () => <p className="mt-3 text-muted-foreground">Their next attack counts in full, whoever it is for, with half of their Intelligence on top. Until then they are guarding.</p>;
+
 function headline(log: CombatLog): string {
   const { actor, target, move } = log;
   switch (log.action) {
@@ -245,6 +267,8 @@ function headline(log: CombatLog): string {
       return log.support ? supportHeadline(actor.name, move, log.support) : `${actor.name} uses ${move} on ${target.name}`;
     case "defend":
       return `${actor.name} takes a guard`;
+    case "prepare":
+      return `${actor.name} prepares`;
     case "item":
       return `${actor.name} uses a ${move}`;
     case "yield":

@@ -9,6 +9,7 @@ import "./cards.css";
 import "./posts.css";
 import "./nemesis.css";
 import "./skirmish.css";
+import "./scale.css";
 import "./comics.css";
 import { MotionProvider } from "@/components/providers/motion-provider";
 import { MusicProvider } from "@/components/providers/music-provider";

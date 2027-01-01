@@ -5,7 +5,7 @@ import { DAMAGE } from "@/lib/powers";
 import type { SkirmishEvent, SkirmishLog } from "@/lib/skirmish/engine";
 import { endingOf, endWords, payLine, skirmishEvent, skirmishHeadline } from "@/lib/skirmish/words";
 import { cn } from "@/lib/utils";
-import { eventLine, Working } from "../combat/combat-log-card";
+import { eventLine, Prepared, SpentNote, Working } from "../combat/combat-log-card";
 import { ofDuel, Struck, Sum, usePlay } from "../combat/log-parts";
 import { SupportWorking } from "../combat/support-log";
 import { SkirmishTag } from "./bits";
@@ -78,11 +78,13 @@ export function SkirmishLogCard({ id, log, fresh }: { id: string; log: SkirmishL
               {skirmishHeadline(log)}
             </p>
             <p className="mt-0.5 text-sm text-muted-foreground [overflow-wrap:anywhere]">{about.join(", ")}</p>
-            {one && <Working attack={one.attack} name={one.target.name} className="mt-4" />}
+          {log.spent && <SpentNote spent={log.spent} />}
+          {log.action === "prepare" && <Prepared />}
+            {one && <Working attack={one.attack} from={log.actor.name} name={one.target.name} className="mt-4" />}
             {wide && (
               <ul className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2">
                 {log.hits.map((h) => (
-                  <Struck key={h.target.characterId} hit={h} />
+                  <Struck key={h.target.characterId} hit={h} by={log.actor.name} />
                 ))}
               </ul>
             )}

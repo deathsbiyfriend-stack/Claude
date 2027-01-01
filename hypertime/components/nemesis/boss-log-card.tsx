@@ -4,7 +4,7 @@ import type { BossEvent, BossLog } from "@/lib/nemesis/engine";
 import { bossEvent, bossHeadline, endWords, listOf, outcomeOf } from "@/lib/nemesis/words";
 import { DAMAGE } from "@/lib/powers";
 import { cn } from "@/lib/utils";
-import { eventLine, Working } from "../combat/combat-log-card";
+import { eventLine, Prepared, SpentNote, Working } from "../combat/combat-log-card";
 import { ofDuel, Struck, Sum, usePlay } from "../combat/log-parts";
 import { SupportWorking } from "../combat/support-log";
 import { Steps } from "./bits";
@@ -117,11 +117,13 @@ export function BossLogCard({ id, log, fresh }: { id: string; log: BossLog; fres
             {bossHeadline(log)}
           </p>
           <p className="mt-0.5 text-sm text-muted-foreground">{spent.join(", ")}</p>
-          {hit && !wide && <Working attack={hit.attack} name={hit.target.name} className="mt-4" />}
+          {log.spent && <SpentNote spent={log.spent} />}
+          {log.action === "prepare" && <Prepared />}
+          {hit && !wide && <Working attack={hit.attack} from={log.actor.name} name={hit.target.name} className="mt-4" />}
           {wide && (
             <ul className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2">
               {log.hits.map((h) => (
-                <Struck key={h.target.characterId} hit={h} />
+                <Struck key={h.target.characterId} hit={h} by={log.actor.name} />
               ))}
               {log.hits.length === 0 && <li className="text-muted-foreground">It hits nobody.</li>}
             </ul>

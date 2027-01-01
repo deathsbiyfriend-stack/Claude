@@ -9,7 +9,7 @@ import { readFile, shiftLine, TIERS, wayLine, whenLine, spotLine, openFile, type
 import type { FileQueue } from "../nemesis/nemesis";
 import { bossEvent, bossHeadline, endWords, listOf, threat } from "../nemesis/words";
 import type { TurnEvent } from "../combat-engine";
-import { aside, at, button, calledBy, COLOR, embed, link, reviewButtons, row, withPicture, type Card } from "./cards";
+import { aside, at, button, calledBy, COLOR, embed, link, reviewButtons, row, withPicture, sizeWords, type Card } from "./cards";
 import { bar, clip, count, plain } from "./text";
 
 /** Boss fights, as Skeets tells them. */
@@ -45,7 +45,7 @@ export type BossRow = Prisma.BossFightGetPayload<{ select: typeof bossSelect }>;
 /** Everything going on, and whatever ended since then. */
 export const bossesSince = (since: Date) => db.bossFight.findMany({ where: { OR: [{ outcome: null }, { endedAt: { gt: since } }], encounter: { thread: visibleThreads(null) } }, orderBy: { createdAt: "asc" }, take: 50, select: bossSelect });
 
-const PLAIN: TurnEvent["type"][] = ["status", "tick", "drain", "lost", "time", "regrow", "unfocused"];
+const PLAIN: TurnEvent["type"][] = ["status", "tick", "drain", "lost", "time", "regrow", "unfocused", "tide", "defied", "low"];
 const said = (e: BossEvent, nemesis: string) => ((PLAIN as string[]).includes(e.type) ? aside(e as TurnEvent) : plain(bossEvent(e as Exclude<BossEvent, TurnEvent>, nemesis) ?? "") || null);
 
 /** One move, in a line or two. */
@@ -53,7 +53,7 @@ export function bossLine(log: BossLog): string {
   const [hit] = log.hits;
   const done = log.hits.length > 1 ? `, and hits ${listOf(log.hits.map((h) => `${plain(h.target.name)} for **${h.damage}**`))}` : hit ? ` for **${hit.damage}** damage` : log.healed > 0 ? ` and brings back ${log.healed} HP` : "";
   // The clock's own work comes with the next post, and it is old news by then.
-  return [`${plain(bossHeadline(log))}${done}.`, log.guess && `“${plain(log.guess.text)}” ${log.guess.right ? "**was right**." : "was not it."}`, // Getting ready for something, and that it is coming, are the same news.
+  return [`${plain(bossHeadline(log))}${done}.`, sizeWords(hit?.attack.gap, log.spent), log.guess && `“${plain(log.guess.text)}” ${log.guess.right ? "**was right**." : "was not it."}`, // Getting ready for something, and that it is coming, are the same news.
     ...log.events.filter((e) => e.type !== "telegraph").map((e) => said(e, log.nemesis))].filter(Boolean).join(" ");
 }
 

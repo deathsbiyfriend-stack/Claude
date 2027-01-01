@@ -16,6 +16,7 @@ export type CardView = {
   handle: string | null;
   team: { name: string; slug: string; color: string } | null;
   rank: { name: string; order: number };
+  scale: number;
   total: number;
   stats: StatBlock;
   /** What nothing can do to them, in a few words. Only while an immunity is in force. */
@@ -49,6 +50,6 @@ export function namesOn(view: Pick<CardView, "name" | "alias">, shows: Design["n
 
 /** Shows off decorations to somebody who has no character yet. */
 export const STAND_IN: CardView = {
-  id: "stand-in", name: "Your character", alias: null, player: "you", handle: "you", team: null, rank: { name: "Rookie", order: 0 }, total: 99, immune: null,
+  id: "stand-in", name: "Your character", alias: null, player: "you", handle: "you", team: null, rank: { name: "Rookie", order: 0 }, total: 99, scale: 10, immune: null,
   stats: { strength: 17, speed: 17, durability: 17, energy: 16, combat: 16, intelligence: 16 }, portraitUrl: "/art/portraits/hawkgirl.webp", loadout: {}, pictures: [], design: DEFAULT_DESIGN, look: null, booster: 0, cast: null, nemesis: false, record: { wins: 0, losses: 0 },
 };

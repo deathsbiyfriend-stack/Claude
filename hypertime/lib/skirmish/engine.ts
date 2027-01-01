@@ -4,6 +4,8 @@ import type { Hit } from "../nemesis/engine";
 import { afflict, costsTurn, extraOf, has, type StatusKey } from "../powers";
 import { RULES } from "../rules";
 import { energyCost, isMove, isSupport, liveSpeed, resolveAttack, shutDownBy, type AbilitySpec, type AttackLog } from "../stats";
+import { bringLow, defies, prepare, sinksIn, unprepare, use, weigh, whyNoPlan, whyNotHow, type Spent } from "../scale/deeds";
+import type { Effort } from "../scale/rules";
 import { SKIRMISH } from "./rules";
 
 /**
@@ -58,6 +60,7 @@ export type SkirmishAction =
   | { type: "strike"; on: string }
   | { type: "ability"; abilityId: string; /** Whoever it is for. Nobody, when it reaches everybody by itself. */ on?: string[] }
   | { type: "defend" }
+  | { type: "prepare" }
   | { type: "cover"; on: string }
   | { type: "item"; name: string; heal: number; on?: string | null }
   | { type: "yield" };
@@ -78,6 +81,8 @@ export type SkirmishLog = {
   energySpent: number;
   energyRestored: number;
   support?: SupportLog;
+  /** What they spent on this move. */
+  spent?: Spent;
   /** What happened since the post before this one, without anybody choosing it. */
   before: SkirmishEvent[];
   events: SkirmishEvent[];
@@ -103,15 +108,16 @@ export const upNow = (b: Skirmish) => (b.s.outcome ? [] : ready(b, b.s.side));
 const shot = (f: Fighter, before: number): FighterSnapshot => ({ characterId: f.characterId, name: f.name, hp: f.hp, maxHp: f.maxHp, energy: f.energy, maxEnergy: f.maxEnergy, hpBefore: before });
 
 /** One hit, worked out and not yet done. `wide` is for an attack that hits a whole side. */
-export const hitOn = (from: Fighter, to: Fighter, ability: AbilitySpec | null, wide = false): { damage: number; log: AttackLog } =>
-  resolveAttack(from, to, ability ?? undefined, RULES, wide ? { also: [{ kind: "wide", label: "Hits everybody", by: RULES.sweepHit }] } : {});
+export const hitOn = (from: Fighter, to: Fighter, ability: AbilitySpec | null, wide = false, how: Effort = {}): { damage: number; log: AttackLog } =>
+  resolveAttack(from, to, ability ?? undefined, RULES, wide ? { also: [{ kind: "wide", label: "Hits everybody", by: RULES.sweepHit }] } : {}, how);
 
 /** Whether this attack goes for everybody at once. Against one person it is an ordinary hit. */
 export const sweeps = (b: Field, by: Corner, ability: AbilitySpec | null) => ability?.extra === "sweeping" && standing(b, across(by.side)).length > 1;
 
-/** Whoever a hit really lands on: the person it was meant for, somebody covering them, or their bodyguard. Nobody steps in front of something that drains. */
-export function takes(b: Field, by: Corner, id: string, ability: AbilitySpec | null): { to: Corner; meantFor: string | null; less: number } {
+/** Whoever a hit really lands on: the person it was meant for, somebody covering them, or their bodyguard. Nobody steps in front of something that drains, and nobody is in time for an underdog's gambit. */
+export function takes(b: Field, by: Corner, id: string, ability: AbilitySpec | null, how: Effort = {}): { to: Corner; meantFor: string | null; less: number } {
   const meant = standing(b).find((f) => f.characterId === id)!;
+  if (how.leverage === "gambit") return { to: meant, meantFor: null, less: 0 };
   const near = standing(b, meant.side).filter((f) => f !== by && f !== meant);
   const cover = near.find((f) => f.covering === id);
   if (cover) return { to: cover, meantFor: meant.name, less: 0 };
@@ -123,6 +129,8 @@ export function takes(b: Field, by: Corner, id: string, ability: AbilitySpec | n
 export function whyNotHere(b: Skirmish, f: Corner, ability: AbilitySpec): string | null {
   return whyNot(f, ability) ?? (isSupport(ability) ? whyNoSupport(f, ability, sideOf(b, f.side), { haven: b.s.havens[f.side] }) : null);
 }
+/** Everybody on the other side, which is who somebody needs leverage against. */
+export const foesOf = (b: Field, f: Corner) => standing(b, across(f.side));
 /** Everybody an attack may be aimed at. */
 export const inReach = (b: Skirmish, f: Corner) => [...standing(b, across(f.side)), ...(b.friendlyFire ? standing(b, f.side).filter((x) => x !== f && x.characterId !== f.characterId) : [])];
 
@@ -157,11 +165,11 @@ class Run {
     if (from) from.tally.healed += hp;
   }
 
-  land(from: Corner, to: Corner, ability: AbilitySpec | null, { wide = false, meantFor = null as string | null, less = 0 } = {}): Hit {
-    const { damage: full, log } = hitOn(from, to, ability, wide);
+  land(from: Corner, to: Corner, ability: AbilitySpec | null, { wide = false, meantFor = null as string | null, less = 0, how = {} as Effort } = {}): Hit {
+    const { damage: full, log } = hitOn(from, to, ability, wide, how);
     const damage = full > 0 ? Math.max(1, full - less) : 0;
     const before = to.hp;
-    const { lost, shielded, shieldBy, returned } = wound(to, damage);
+    const { lost, shielded, shieldBy, returned } = wound(to, damage, true, how.leverage === "gambit");
     if (from.side !== to.side) {
       from.tally.damage += lost + shielded;
       if (log.changes?.some((c) => c.kind === "weak")) from.tally.weak += 1;
@@ -173,10 +181,11 @@ class Run {
       if (to.covering === null) to.watch = null;
     }
     this.credit(shieldBy, shielded);
-    if (to.hp === 0) this.drop(to);
+    bringLow(to, log, standing(this.b, across(to.side)), this.events);
+    if (to.hp === 0 && !defies(to, foesOf(this.b, to), this.events)) this.drop(to);
     else {
       this.shaken(to, lost);
-      if (damage > 0 && ability) {
+      if (damage > 0 && ability && sinksIn(log)) {
         if (shutDownBy(to, ability.sources)) to.statuses = afflict(to.statuses, "suppressed", damage);
         const key = extraOf(ability.extra)?.leaves;
         if (key) this.leave(from, to, key, damage);
@@ -270,7 +279,7 @@ class Run {
         if (e.type === "regrow") this.credit(e.by, e.healed);
         if (e.type === "tick") this.credit(e.shieldBy, e.shielded ?? 0);
       }
-      if (f.hp === 0) this.drop(f);
+      if (f.hp === 0 && !defies(f, foesOf(b, f), this.events)) this.drop(f);
     }
   }
   log(encounterId: string, round: number, part: Partial<SkirmishLog> & Pick<SkirmishLog, "side" | "action" | "move" | "actor">): SkirmishLog {
@@ -300,7 +309,7 @@ const over = (b: Skirmish) => {
 };
 
 /** One move by one person. Anybody on the side whose move it is may make it, if they have not moved this round. */
-export function makeMove(encounterId: string, from: Skirmish, id: string, action: SkirmishAction): Done {
+export function makeMove(encounterId: string, from: Skirmish, id: string, action: SkirmishAction, how: Effort = {}): Done {
   over(from);
   const run = new Run(from);
   const { b } = run;
@@ -329,11 +338,21 @@ export function makeMove(encounterId: string, from: Skirmish, id: string, action
   me.covering = null;
   me.watch = me.watch && me.watch.turns > 1 ? { ...me.watch, turns: me.watch.turns - 1 } : null;
   let used: AbilitySpec | null = null;
+  // What they add to it is checked before anything else, and paid for.
+  const foes = foesOf(b, me);
+  const chosenMove = action.type === "ability" ? me.abilities.find((a) => a.id === action.abilityId && isMove(a)) : undefined;
+  const attacks = action.type === "strike" || Boolean(chosenMove && !isSupport(chosenMove));
+  const aimed = action.type === "strike" ? action.on : action.type === "ability" && !(chosenMove && sweeps(b, me, chosenMove)) ? action.on?.[0] : undefined;
+  const wrong = whyNotHow(me, foes, how, { attack: attacks, target: attacks && aimed ? run.find(aimed) : null });
+  if (wrong) throw new IllegalMove(`${wrong}.`);
+  const weighed = weigh(me, how);
+  const spent = use(me, how, run.events);
+  if (spent) part.spent = spent;
   const aim = (on: string | undefined) => {
     const target = inReach(b, me).find((f) => f.characterId === on);
     if (!target) throw new IllegalMove(b.friendlyFire ? "Choose somebody else who is still standing." : `Choose somebody from ${b.names[across(me.side)]} who is still standing.`);
-    const { to, meantFor, less } = takes(b, me, target.characterId, used);
-    return run.land(me, to, used, { meantFor, less });
+    const { to, meantFor, less } = takes(b, me, target.characterId, used, how);
+    return run.land(me, to, used, { meantFor, less, how: weighed });
   };
   let helping: Parameters<typeof castSupport>[0] | null = null;
   switch (action.type) {
@@ -351,7 +370,7 @@ export function makeMove(encounterId: string, from: Skirmish, id: string, action
         const side = sideOf(b, me.side);
         helping = { caster: me, a: ability, side, on: chosen(me, ability, side, action.on ?? []), late: (m) => (m.characterId !== id && (m as Corner).moved < s.round ? 1 : 0) };
       } else if (sweeps(b, me, ability)) {
-        part.hits = standing(b, across(me.side)).map((f) => run.land(me, f, ability, { wide: true }));
+        part.hits = standing(b, across(me.side)).map((f) => run.land(me, f, ability, { wide: true, how: weighed }));
       } else {
         part.hits = [aim(action.on?.[0] ?? standing(b, across(me.side))[0]?.characterId)];
         if (ability.extra === "draining") {
@@ -368,6 +387,13 @@ export function makeMove(encounterId: string, from: Skirmish, id: string, action
       part.energyRestored = defendRestores(me);
       me.energy += part.energyRestored;
       break;
+    case "prepare": {
+      const no = whyNoPlan(me, foes);
+      if (no) throw new IllegalMove(`${me.name} cannot prepare now. ${no}.`);
+      move = "Prepare";
+      prepare(me);
+      break;
+    }
     case "cover": {
       const on = standing(b, me.side).find((f) => f.characterId === action.on && f !== me);
       if (!on) throw new IllegalMove("Choose somebody else on your side who is still standing.");
@@ -393,6 +419,7 @@ export function makeMove(encounterId: string, from: Skirmish, id: string, action
       break;
     }
   }
+  if (attacks) unprepare(me);
   finish(me);
   if (used) spend(me, used);
   me.moved = s.round;

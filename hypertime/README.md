@@ -43,6 +43,7 @@ Register on the site, then run `npm run make-admin -- you@example.com`. After th
 | `proxy.ts` | Keeps signed-out visitors away from private pages. Next.js 16 renamed `middleware.ts` to this |
 | `lib/rules.ts` | Every tunable number in the game |
 | `lib/stats.ts`, `lib/combat.ts` | The stat and combat engine, with no database access, so it is easy to test |
+| `lib/scale/` | How big somebody is, and what that does to a hit. See [Scale](#scale) |
 | `lib/account.ts` | One-time links, passwords and email addresses |
 | `lib/session-account.ts` | Decides on every request whether a session still counts: not banned, and no newer password |
 | `lib/bans.ts`, `lib/ban-rules.ts` | Bans, and who may ban whom |
@@ -80,7 +81,7 @@ The forum's name and tagline are in `lib/site.ts`.
 - **Two canon characters each, four at most.** The other two slots are bought in the shop. Original characters have no limit. Everyone has room for one for free, and it opens up again if that one is dropped. Each other application spends one OC token (`characters.tokenSpent`). The token comes back if the character is deleted before it was ever approved. The limits are in `lib/rules.ts` and the prices are in the shop tab. They apply to staff as well.
 - **A dropped character keeps their posts.** The row stays because other people's threads depend on it. It gives up its slot, its teams and its place on the roster, and `/announcements` says it is free to claim. A moderator rejecting an approved character does the same, except that the player keeps the sheet and can send it in again. The notice uses the name a moderator approved, so nobody can publish an unread edit by dropping it.
 - **Profiles are safe to customize.** Players choose from fixed options and one colour, never their own CSS. Text contrast is worked out from the colour and tested. Scenes stop when they are off screen, when someone pauses them, and for anyone who asks for less motion. Lightning is dim and at least seven seconds apart.
-- **Admins can set any attributes.** The button is on every character's page. It skips the point cap and the queue, tells the player, and is written to the moderation log.
+- **Admins can set any attributes.** The button is on every character's page. It skips the point cap and the queue, tells the player, and is written to the moderation log. Attributes are not the same as [scale](#scale).
 
 - **Damage types and weaknesses.** Attacks do one of ten kinds of damage and can have one extra, such as burning or piercing. Every new sheet is weak to at least one kind, and may resist one. Sheets from before this fight as they always did until their player edits them. The numbers are in `lib/rules.ts`, the words in `lib/powers.ts`, and the sum in `resolveAttack` in `lib/stats.ts`: weaknesses first, then resistances, then the guard, all printed in the thread. They are kept small on purpose. With no dice, a bigger bonus would decide a fight before it starts.
 - **Immunity is not for sale.** A player asks from the character’s page, and two different members of staff have to agree, neither of them the player. It costs one more weakness and a passive ability, at most one in ten characters can have one, and `/registry` lists them all for everyone to see.
@@ -142,6 +143,17 @@ Players can make supporting cast for their stories. An NPC is a row in `characte
 - **Deleting is `droppedAt`.** The player can bring them back for 30 days (`cast.ts`). After that an admin can erase them (`office.ts`). Their posts stay, and say "Unknown character".
 - **The forum's NPCs** (`isSystemNpc`) are made by staff, have no limits, and can be written and fought as by everybody. `playedById` on a fighter says who makes their moves. Somebody who brings an NPC of their own, or one of the forum's, plays both sides.
 - **Nobody's NPCs.** If a player is banned for good, theirs disappear from public lists (`ADRIFT` in `filters.ts`) until an admin hands them to somebody at `/admin?tab=npcs`.
+
+## Scale
+
+Points say how far a character has come, and a scale says what they are. There are six steps, from Civilian to Abstract, each with a low, middle and high end. The rules are in `lib/scale`, and every number is in `rules.ts`:
+
+- **One step can be made up for with training, two cannot.** `crossGap` in `gap.ts` runs at the end of `resolveAttack`, after weaknesses, resistances and the guard, so duels, skirmishes and boss fights all get it. One step up, half of a hit gets through. Two steps up, a plain strike does nothing and an ability does a tenth, at most 1% of their full HP.
+- **Ways around it**: anything on the other one's sheet that they are weak to, a turn spent preparing, an attack with the Equalizer extra, and leverage, which the smaller one has more of. Each has its own ceiling (`SCALE.through`), because with no dice a way around that always works would decide the fight.
+- **Whoever is bigger** holds back or goes all out, by what it says on their sheet (`characters.restraint`). Somebody who never kills and does anyway is in the moderation log and on the phone.
+- **Who sets it.** `canon.ts` knows where more than three hundred DC characters usually stand, and everybody who was here before scales were got theirs from it (`fillScales` in `setting.ts`, once, from `lib/jobs.ts`). Players choose up to Herald on a sheet a moderator reads, and ask later from the character's page. Admins set anybody's there or in Admin, Scales. Cosmic and Abstract are for admins to give, and take somebody out of the ranking.
+- **A fight keeps the scales it began with** (`combatants.scale`). One from before scales has none, and everybody in it counts as the same size. Staff can move somebody up or down for one fight, with a reason (`/api/fights/[id]/shift`).
+- **The ranking goes by might**, `points × 2^(scale / 10 − 1)`. It is a generated column, so the database and `might()` have to say the same thing, which a test checks.
 
 ## Support moves
 

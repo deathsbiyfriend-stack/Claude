@@ -1,0 +1,46 @@
+/*
+ * Scales. Six bars that rise like a signal, filled up to the step somebody stands on. The badge is night blue in both
+ * editions, so that it never looks like the badge of a rank next to it.
+ */
+.sc { --sc: #c3cbe6; }
+.sc[data-step="1"] { --sc: #ffb35c; }
+.sc[data-step="2"] { --sc: #5fdc96; }
+.sc[data-step="3"] { --sc: #6db4ff; }
+.sc[data-step="4"] { --sc: #c79bff; }
+.sc[data-step="5"] { --sc: #ffffff; }
+/* On white they have to be darker. A badge, a card and the chosen tab are dark in both editions. */
+:root:not(.dark) :is(.sc-bars, .sc-ladder > .sc):not(:is(.sc-badge, .hc, [aria-current]) *) {
+  &[data-step="0"] { --sc: #76819f; }
+  &[data-step="1"] { --sc: #d9730d; }
+  &[data-step="2"] { --sc: #149350; }
+  &[data-step="3"] { --sc: #1f74e6; }
+  &[data-step="4"] { --sc: #8d4be6; }
+}
+
+.sc-bars { display: inline-flex; height: 1em; align-items: flex-end; gap: 0.1em; }
+.sc-bars > i { width: 0.19em; height: calc(28% + var(--i) * 14.4%); background: currentcolor; opacity: 0.24; transform-origin: bottom; }
+.sc-bars > i[data-on] { background: var(--sc); opacity: 1; }
+/* The top bar says where on the step they are: short, three quarters, or with a cap on it. */
+.sc-bars[data-q="low"] > i[data-top] { clip-path: inset(46% 0 0); }
+.sc-bars[data-q="mid"] > i[data-top] { clip-path: inset(18% 0 0); }
+.sc-bars[data-q="high"] > i[data-top] { box-shadow: 0 -0.16em 0 -0.02em #ffc629; }
+.sc[data-step="5"] .sc-bars > i[data-on], .sc-bars.sc[data-step="5"] > i[data-on] { background: linear-gradient(0deg, #6db4ff, #c79bff 34%, #ff8fb1 62%, #ffe08a); }
+
+.sc-badge { width: fit-content; align-items: center; border-radius: 0.25rem; background: #0a1130; color: #eef2ff; font-weight: 800; font-stretch: 80%; white-space: nowrap; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--sc) 55%, transparent); }
+
+/* One point of leverage: a diamond, full or spent. */
+.sc-pip { display: inline-block; width: 0.72rem; height: 0.72rem; flex-shrink: 0; transform: rotate(45deg); border: 2px solid var(--gold-ink); }
+.sc-pip[data-on] { background: #ffc629; }
+.sc-pip[data-out] { background: #ffc629; animation: sc-pip 1.1s ease-in-out infinite alternate; }
+@keyframes sc-pip { to { opacity: 0.35; } }
+
+/* What size did to a hit. The colour of the edge says who it was good for. */
+.sc-strip { --edge: var(--muted-foreground); border-left: 5px solid var(--edge); background: color-mix(in srgb, var(--edge) 13%, var(--card)); }
+.sc-strip[data-tone="through"] { --edge: #ffc629; }
+.sc-strip[data-tone="held"] { --edge: var(--shield); }
+.sc-strip[data-tone="out"] { --edge: var(--crimson); }
+
+/* The ladder somebody is chosen on. The smallest stands lowest, as on the bars. */
+.sc-ladder > label { border-left: 6px solid color-mix(in srgb, var(--sc) 45%, transparent); }
+.sc-ladder > label:has(:checked) { border-left-color: var(--sc); }
+:root:not(.dark) .sc-ladder > .sc[data-step="5"] { --sc: #c0478f; }

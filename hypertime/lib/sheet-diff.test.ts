@@ -11,6 +11,8 @@ const sheet = (over: Partial<Sheet> = {}): Sheet => ({
   abilities: [ability("Lightning throw"), ability("Run", { type: "TRAVEL" })],
   weaknesses: [],
   resistance: null,
+  scale: 10,
+  restraint: null,
   ...over,
 });
 

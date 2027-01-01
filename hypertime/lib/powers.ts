@@ -44,11 +44,13 @@ export const STATUS = {
   weakened: { label: "Weakened", turns: 2, does: "For two turns, hits a quarter less hard." },
   exposed: { label: "Exposed", turns: 2, does: "Until after your next turn, has half their guard, and resistances count 25 points less." },
   suppressed: { label: "Suppressed", turns: 1, does: "For one turn, cannot use anything that comes from gear." },
+  low: { label: "Brought low", turns: 2, does: "For two turns, counts as a step smaller to anybody below them. Two steps, if it was something that shuts them down." },
   necrotic: { label: "Necrotic", turns: 3, does: "For three turns, everything that heals them does half as much." },
   cursed: { label: "Cursed", turns: 2, does: "For two turns, nothing heals them." },
   regenerating: { label: "Regenerating", turns: 3, good: true, does: "Gets HP back at the start of each turn." },
   shielded: { label: "Shielded", turns: 2, good: true, does: "Damage hits the shield before it hits them. What an attack leaves behind still gets through." },
   absorbing: { label: "Absorbing", turns: 2, good: true, does: "The next hit lands, and then comes back to them as HP." },
+  prepared: { label: "Prepared", turns: 999, good: true, does: "Their next attack counts in full against anybody bigger, with half their Intelligence on top." },
   blessed: { label: "Blessed", turns: 3, good: true, does: "For three turns, everything that heals them does a quarter more." },
 } as const satisfies Record<string, { label: string; turns: number; does: string; good?: true }>;
 export type StatusKey = keyof typeof STATUS;
@@ -68,6 +70,8 @@ export type Status = {
   /** Shielded: what is left of it, and what it began with. Absorbing: how much of a hit can come back. */
   hp?: number;
   full?: number;
+  /** Brought low: how far, in tenths of a step. */
+  down?: number;
   /** Whoever gave it to them. */
   by?: string;
   /** That takes their concentration, so a heavy hit on them ends it. */
@@ -149,6 +153,7 @@ export const EXTRAS = {
   pierce25: { label: "Piercing", does: "Resistances count 25 points less.", price: share(0.25), pierce: 25 },
   pierce50: { label: "Armor-piercing", does: "Resistances count 50 points less.", price: share(0.5), pierce: 50 },
   breaker: { label: "Immunity breaker", does: "Gets through an immunity, for half the damage.", price: share(1) },
+  equalizer: { label: "Equalizer", does: "Made for somebody bigger. Counts in full, however far above them the other one is. Only for characters below Herald, and only one on a sheet.", price: share(0.5), minCooldown: 3 },
   ultimate: { label: "Ultimate", does: `Once in a fight, with ${RULES.ultimatePower} more power. Costs at least ${RULES.ultimateCost} energy.`, price: flat(0), minCost: RULES.ultimateCost },
 } as const satisfies Record<string, Extra>;
 export type ExtraKey = keyof typeof EXTRAS;
@@ -246,6 +251,8 @@ const list = (value: unknown) => (Array.isArray(value) ? (value as Record<string
 export const readWeaknesses = (value: unknown): Weakness[] =>
   list(value).filter((w) => (w.kind === "broad" ? isDamageType(w.type) : w.kind === "drawback" ? own(DRAWBACKS, w.drawback) : (w.kind === "specific" || w.kind === "suppress") && typeof w.source === "string")) as unknown as Weakness[];
 export const readResistances = (value: unknown): Resistance[] => list(value).filter((r) => isDamageType(r.type) && own(ORIGINS, r.origin)) as unknown as Resistance[];
+/** Something that stays until it is used has no turns to count. */
+export const staysOn = (s: { turns: number }) => s.turns >= 99;
 export const readStatuses = (value: unknown): Status[] => list(value).filter((s) => own(STATUS, s.key) && Number(s.turns) > 0) as unknown as Status[];
 
 type Held = { weaknesses: unknown; resistances: unknown; immunities?: { kind: string; subject: string; weakness: string; weaknessReason: string }[] };

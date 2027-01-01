@@ -4,7 +4,7 @@ import { threadTurned } from "../comics/count";
 import { db, type Tx } from "../db";
 import { finishDraft } from "../drafts";
 import { getRanks } from "../economy";
-import { fighterInclude, takeItem, toAbilitySpecs, toFighter } from "../fighters";
+import { fighterData, fighterInclude, takeItem, toAbilitySpecs, toFighter } from "../fighters";
 import { assertFonts } from "../font-shop";
 import { createThread, onPosted, visibleThreads } from "../forum";
 import { audit } from "../moderation";
@@ -13,6 +13,7 @@ import { isMod, type Viewer } from "../roles";
 import { RULES } from "../rules";
 import { getRank, maxEnergy, maxHp, type Rank } from "../stats";
 import { callOff as stopped, makeMove, plainLog, ready as readyOn, startSkirmish, summarize, takeOut, timeUp, type Corner, type SideKey, type Skirmish as Battle, type SkirmishEvent, type SkirmishState } from "./engine";
+import { assertEffort, noteAllOut } from "../scale/fights";
 import { payFor, settle } from "./rewards";
 import { SKIRMISH } from "./rules";
 import type { ActInput, SkirmishSettings } from "./schemas";
@@ -69,7 +70,7 @@ async function save(tx: Tx, fight: FightRow, b: Battle, pending: SkirmishEvent[]
   const rows = new Map(fight.encounter.combatants.map((r) => [r.characterId, r]));
   for (const f of b.fighters) {
     const row = rows.get(f.characterId);
-    if (row) await tx.combatant.update({ where: { id: row.id }, data: { hp: f.hp, maxHp: f.maxHp, energy: f.energy, defending: f.defending, cooldowns: f.cooldowns, statuses: f.statuses } });
+    if (row) await tx.combatant.update({ where: { id: row.id }, data: fighterData(f) });
   }
   const { outcome } = b.s;
   const pay = outcome?.winner ? await payFor(tx, fight, b, outcome.winner) : null;
@@ -392,7 +393,7 @@ async function launch(fightId: string, by?: string) {
       const c = sheets.find((x) => x.id === seat.characterId)!;
       const stats = pickStats(c.stats!);
       const [hp, energy] = [maxHp(stats, getRank(c.stats!.total, ranks)), maxEnergy(stats, toAbilitySpecs(c.abilities))];
-      await tx.combatant.create({ data: { encounterId: fight.encounterId, characterId: c.id, playedById: seat.userId, challenger: seat.side === "A", hp, maxHp: hp, energy, maxEnergy: energy } });
+      await tx.combatant.create({ data: { encounterId: fight.encounterId, characterId: c.id, playedById: seat.userId, challenger: seat.side === "A", hp, maxHp: hp, energy, maxEnergy: energy, scale: c.stats!.scale } });
     }
     const rows = await tx.combatant.findMany({ where: { encounterId: fight.encounterId }, include: fighterInclude });
     const team = (side: SideKey) => seats.filter((s) => s.side === side).map((s) => toFighter(rows.find((r) => r.characterId === s.characterId)!, ranks));
@@ -421,6 +422,7 @@ async function launch(fightId: string, by?: string) {
 /** One move by anybody: plays it, saves everybody, and posts the log to the thread with what they wrote. */
 export async function act(viewer: Viewer, fightId: string, input: ActInput) {
   await assertFonts(viewer.id, input.narration);
+  assertEffort(input.how ?? {}, input.narration);
   // Whatever the clock has decided in the meantime comes first.
   await tick(fightId);
   const done = await db.$transaction(async (tx) => {
@@ -434,7 +436,7 @@ export async function act(viewer: Viewer, fightId: string, input: ActInput) {
     if (!giving && (input.round !== b.s.round || input.side !== b.s.side)) throw new ApiError(409, "The fight has moved on since you looked. What you wrote is still here, so look again and choose your move.");
 
     const { action } = input;
-    const { battle, log } = makeMove(fight.encounterId, b, input.characterId, action.type === "item" ? { ...(await takeItem(tx, viewer.id, action.itemId)), on: action.on } : action);
+    const { battle, log } = makeMove(fight.encounterId, b, input.characterId, action.type === "item" ? { ...(await takeItem(tx, viewer.id, action.itemId)), on: action.on } : action, input.how);
     log.before = fight.pending as unknown as SkirmishEvent[];
     // Giving up while it is the other side's move does not give them more time for it.
     const coins = await save(tx, fight, battle, [], { fresh: !giving || battle.s.side !== b.s.side || battle.s.round !== b.s.round });
@@ -446,6 +448,7 @@ export async function act(viewer: Viewer, fightId: string, input: ActInput) {
   if (input.narration) await finishDraft(viewer.id, `fight:${done.fight.encounterId}`);
   const coins = input.narration ? await onPosted(done.post) : 0;
   await tell({ ...done, by: viewer.id, events: done.log.events });
+  if (done.log.actor) await noteAllOut(viewer, { encounterId: done.fight.encounterId, threadId: done.fight.encounter.threadId, since: done.fight.startedAt ?? done.fight.createdAt }, done.log.actor, (done.log.hits ?? []).map((h) => ({ on: h.target.name, log: h.attack })));
   return { postId: done.post, coins, log: done.log };
 }
 

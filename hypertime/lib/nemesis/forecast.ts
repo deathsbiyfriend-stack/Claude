@@ -4,6 +4,8 @@ import { getRank, maxEnergy, maxHp, type AbilitySpec, type Rank } from "../stats
 import type { Arena } from "./arena";
 import type { ThreatFile } from "./file";
 import { bossAnswer, bossMove, heroMove, hitOn, legendaryOf, poolOf, standing, startBattle, stepsFor, telegraphOf, whyNoAnswer, whyNotHere, yetToMove, type Battle, type BossAction, type Hero, type HeroAction } from "./engine";
+import { whyNotHow } from "../scale/deeds";
+import type { Effort } from "../scale/rules";
 import { attacksOf, pointsFor } from "./file";
 import { nameKey } from "../names";
 import type { ReadingKey } from "./words";
@@ -16,6 +18,13 @@ import type { ReadingKey } from "./words";
 export type Plan = "force" | "clever" | "rush" | "wall";
 const usable = (b: Battle, f: Fighter, pool: AbilitySpec[], free = false) => pool.filter((a) => whyNotHere(b, f, a, free) === null);
 
+/** Somebody smaller spends their leverage one point at a time, as long as it does more than the same attack without it. */
+function lean(b: Battle, h: Hero, action: HeroAction): Effort {
+  if (action.type !== "strike" && action.type !== "ability") return {};
+  const ability = action.type === "ability" ? h.abilities.find((a) => a.id === action.abilityId)! : null;
+  const how: Effort = { leverage: "pierce" };
+  return whyNotHow(h, [b.boss], how, { attack: true, target: b.boss }) === null && hitOn(b, h, b.boss, ability, false, how).damage > hitOn(b, h, b.boss, ability).damage * 1.5 ? how : {};
+}
 function heroChoice(b: Battle, h: Hero, plan: Plan): HeroAction {
   const fallen = b.heroes.find((x) => x.state === "DOWN" && !x.helped);
   const options = [null, ...usable(b, h, attacksOf(h.abilities))].map((a) => ({ a, hit: hitOn(b, h, b.boss, a) }));
@@ -69,7 +78,8 @@ export function playOut(file: ThreatFile, arena: Arena | null, boss: Fighter, he
     if (b.s.side === "NEMESIS") b = bossMove("", b, bossChoice(b)).battle;
     else {
       const [next] = yetToMove(b);
-      b = heroMove("", b, next.characterId, heroChoice(b, next, plan)).battle;
+      const action = heroChoice(b, next, plan);
+      b = heroMove("", b, next.characterId, action, lean(b, next, action)).battle;
       for (let n = 0; n < 4 && !b.s.outcome && b.s.side === "HEROES" && whyNoAnswer(b) === null; n++) {
         const moves = [null, ...usable(b, b.boss, legendaryOf(b), true)].filter((a) => pointsFor(a) <= b.s.points && !b.s.used.includes(a ? nameKey(a.name) : "strike"));
         if (moves.length === 0) break;
@@ -94,7 +104,7 @@ export function reading(file: ThreatFile, arena: Arena | null, boss: Fighter, he
 }
 
 /** Somebody to try a threat file on: as strong as this in all, no better at one thing than at another, with two plain attacks. */
-export function sparring(total: number, ranks: Rank[], count: number): Fighter[] {
+export function sparring(total: number, ranks: Rank[], count: number, scale?: number): Fighter[] {
   const each = Math.floor(total / ATTRIBUTE_KEYS.length);
   const stats = Object.fromEntries(ATTRIBUTE_KEYS.map((k, i) => [k, each + (i < total % ATTRIBUTE_KEYS.length ? 1 : 0)])) as StatBlock;
   const rank = getRank(total, ranks);
@@ -103,5 +113,5 @@ export function sparring(total: number, ranks: Rank[], count: number): Fighter[]
     { id: "heavy", name: "Heavy", type: "ACTIVE", attribute: "energy", cost: 25, cooldown: 2, damageType: "heat", extra: null, origin: "innate", sources: [] },
   ];
   const [hp, energy] = [maxHp(stats, rank), maxEnergy(stats, abilities)];
-  return Array.from({ length: count }, (_, i) => ({ characterId: `hero-${i}`, name: `Hero ${i + 1}`, stats, rank, abilities, hp, maxHp: hp, energy, maxEnergy: energy, defending: false, cooldowns: {}, statuses: [], weaknesses: [], resistances: [], immunity: null }));
+  return Array.from({ length: count }, (_, i) => ({ characterId: `hero-${i}`, name: `Hero ${i + 1}`, stats, rank, abilities, hp, maxHp: hp, energy, maxEnergy: energy, defending: false, cooldowns: {}, statuses: [], weaknesses: [], resistances: [], immunity: null, scale }));
 }

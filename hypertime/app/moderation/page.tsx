@@ -17,7 +17,7 @@ export default async function ModerationPage({ searchParams }: PageProps<"/moder
   if (!viewer || !isMod(viewer)) notFound();
   const [{ tab }, queue, log, boosters, phone, comics, counts] = await Promise.all([searchParams, getQueue(), getModerationLog(), boosterSheets(), phoneQueue(viewer), comicQueue(50, viewer), comicsWaiting()]);
   const onPhone = phone.posts.length + phone.comments.length + phone.statuses.length + phone.reports.length;
-  const waiting = onPhone + queue.totals.characters + queue.totals.npcs + queue.totals.files + queue.totals.events + queue.totals.codex + queue.totals.immunities + counts.comics + counts.comicArt + counts.noPrizes;
+  const waiting = onPhone + queue.totals.characters + queue.totals.npcs + queue.totals.files + queue.totals.events + queue.totals.codex + queue.totals.immunities + queue.totals.scales + counts.comics + counts.comicArt + counts.noPrizes;
   return (
     <div className="page pb-16">
       <PageHeader title="Moderation">

@@ -6,7 +6,7 @@ import { namesOf, readSaved, type Saved } from "../skirmish/fights";
 import { clockWords, endWords, skirmishEvent, skirmishHeadline, versus, type Ending } from "../skirmish/words";
 import { supportLine } from "../support-words";
 import type { TurnEvent } from "../combat-engine";
-import { aside, at, calledBy, COLOR, embed, link, row, type Card } from "./cards";
+import { aside, at, calledBy, COLOR, embed, link, row, sizeWords, type Card } from "./cards";
 import { bar, clip, count, plain } from "./text";
 
 /** Skirmishes, as Skeets tells them. */
@@ -41,7 +41,7 @@ export type SkirmishRow = Prisma.SkirmishGetPayload<{ select: typeof skirmishSel
 export const skirmishesSince = (since: Date) => db.skirmish.findMany({ where: { OR: [{ outcome: null }, { endedAt: { gt: since } }], encounter: { thread: visibleThreads(null) } }, orderBy: { createdAt: "asc" }, take: 50, select: skirmishSelect });
 
 const SIDES = ["A", "B"] as const;
-const TURN: TurnEvent["type"][] = ["status", "tick", "drain", "lost", "regrow", "unfocused"];
+const TURN: TurnEvent["type"][] = ["status", "tick", "drain", "lost", "regrow", "unfocused", "tide", "defied", "low"];
 const said = (e: SkirmishEvent) => ((TURN as string[]).includes(e.type) ? aside(e as TurnEvent) : e.type === "round" ? null : e.type === "time" ? "The rounds are over." : plain(skirmishEvent(e as Exclude<SkirmishEvent, TurnEvent>)));
 
 /** One move, in a line or two. */
@@ -50,7 +50,7 @@ export function skirmishLine(log: SkirmishLog): string {
   if (log.action === "end") return log.events.map(said).filter(Boolean).join(" ") || "The fight is over.";
   const done = log.hits.length > 1 ? `, for ${log.hits.map((h) => `**${h.damage}** on ${plain(h.target.name)}`).join(", ")}` : log.hits[0] ? ` for **${log.hits[0].damage}** damage` : log.healed > 0 && !log.support ? ` and brings back ${log.healed} HP` : "";
   const first = log.support ? plain(supportLine(log.actor.name, log.move, log.support)) : `${plain(skirmishHeadline(log))}${done}.`;
-  return [first, ...log.events.map(said)].filter(Boolean).join(" ");
+  return [first, sizeWords(log.hits[0]?.attack.gap, log.spent), ...log.events.map(said)].filter(Boolean).join(" ");
 }
 
 const board = (f: SkirmishRow) => `/threads/${f.encounter.threadId}#fight`;

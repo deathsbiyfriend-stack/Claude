@@ -57,14 +57,14 @@ const floor = (n: number) => Math.floor(n + 1e-9);
 
 // ---- HP going down
 
-/** Takes damage off somebody: their shield first, then their HP. A hit can also give something back, if they were ready for it. */
-export function wound(f: Fighter, damage: number, hit = true): { lost: number; shielded: number; /** Whoever had put the shield there. */ shieldBy?: string; returned: number } {
-  const shield = f.statuses.find((s) => s.key === "shielded");
+/** Takes damage off somebody: their shield first, then their HP. A hit can also give something back, if they were ready for it. Nothing like that is in the way of an underdog's gambit. */
+export function wound(f: Fighter, damage: number, hit = true, past = false): { lost: number; shielded: number; /** Whoever had put the shield there. */ shieldBy?: string; returned: number } {
+  const shield = past ? undefined : f.statuses.find((s) => s.key === "shielded");
   const shielded = Math.min(shield?.hp ?? 0, damage);
   if (shield && shielded > 0) f.statuses = shielded >= shield.hp! ? f.statuses.filter((s) => s !== shield) : f.statuses.map((s) => (s === shield ? { ...s, hp: s.hp! - shielded } : s));
   const lost = Math.min(f.hp, damage - shielded);
   f.hp -= lost;
-  const ready = hit && !(damage > 0 && lost === 0) ? f.statuses.find((s) => s.key === "absorbing") : undefined;
+  const ready = hit && !past && !(damage > 0 && lost === 0) ? f.statuses.find((s) => s.key === "absorbing") : undefined;
   if (!ready || f.hp === 0) return { lost, shielded, shieldBy: shield?.by, returned: 0 };
   f.statuses = f.statuses.filter((s) => s !== ready);
   return { lost, shielded, shieldBy: shield?.by, returned: give(f, Math.min(lost, ready.hp ?? 0)).healed };

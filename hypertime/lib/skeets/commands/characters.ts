@@ -1,3 +1,4 @@
+import { scaleName, SCALES, stepOf } from "../../scale/rules";
 import { SlashCommandBuilder } from "discord.js";
 import { ApiError } from "../../api";
 import { getCharacter, RANKED } from "../../characters";
@@ -33,27 +34,30 @@ async function claimList(q: string, page: number) {
   return { embeds: [all.length === 1 ? withPicture(e, all[0].portraitUrl) : e], components: turner("claims", now, pages, [q.replace(/:/g, "").slice(0, 40)]) };
 }
 
-async function ranking(page: number, viewer: Viewer | null) {
-  const all = await db.character.findMany({ where: RANKED, orderBy: [{ stats: { total: "desc" } }, { name: "asc" }], select: { id: true, name: true, alias: true, userId: true, stats: { select: { total: true, rank: true } }, user: { select: { username: true } } } });
+async function ranking(page: number, viewer: Viewer | null, step: number | null = null) {
+  const size = step === null ? null : SCALES[step];
+  const everybody = await db.character.findMany({ where: RANKED, orderBy: [{ stats: { might: "desc" } }, { name: "asc" }], select: { id: true, name: true, alias: true, userId: true, stats: { select: { total: true, rank: true, scale: true, might: true } }, user: { select: { username: true } } } });
+  const all = step === null ? everybody : everybody.filter((c) => stepOf(c.stats!.scale) === step);
+  if (all.length === 0 && size) return { embeds: [embed(`Nobody stands at ${size.label} yet`).setDescription("There is room at the top of that list, then.")] };
   if (all.length === 0) return { embeds: [embed("Nobody is ranked yet").setDescription("The leaderboard fills up as characters are approved.")] };
   const { at: now, pages, items } = pageOf(all, page, 10);
-  // Characters with the same total share a place, as they do on the website.
-  const place = (total: number) => all.findIndex((c) => c.stats!.total === total) + 1;
+  // Characters with the same might share a place, as they do on the website.
+  const place = (might: number) => all.findIndex((c) => c.stats!.might === might) + 1;
   const mine = viewer ? all.filter((c) => c.userId === viewer.id) : [];
   return {
     embeds: [
-      embed("Ranking")
-        .setURL(at("/roster"))
-        .setDescription(stack(items.map((c) => `${c.userId === viewer?.id ? "➤ " : ""}**${place(c.stats!.total)}.** [${plain(calledBy(c))}](${at(`/characters/${c.id}`)}), ${c.stats!.total} points, ${c.stats!.rank}. ${plain(c.user.username)}`)))
-        .setFooter({ text: mine.length ? `Yours: ${mine.slice(0, 5).map((c) => `${calledBy(c)} #${place(c.stats!.total)}`).join(", ")}` : count(all.length, "character") }),
+      embed(size ? `Ranking: ${size.label}` : "Ranking")
+        .setURL(at(size ? `/roster?scale=${size.key.toLowerCase()}` : "/roster"))
+        .setDescription(stack(items.map((c) => `${c.userId === viewer?.id ? "➤ " : ""}**${place(c.stats!.might)}.** [${plain(calledBy(c))}](${at(`/characters/${c.id}`)}), **${c.stats!.might}** might, ${scaleName(c.stats!.scale)}, ${c.stats!.total} points. ${plain(c.user.username)}`)))
+        .setFooter({ text: mine.length ? `Yours: ${mine.slice(0, 5).map((c) => `${calledBy(c)} #${place(c.stats!.might)}`).join(", ")}` : count(all.length, "character") }),
     ],
-    components: turner("ranking", now, pages),
+    components: turner("ranking", now, pages, step === null ? [] : [String(step)]),
   };
 }
 
 export const characterPages: Pages = {
   claims: ([q = ""], page) => claimList(q, page),
-  ranking: (_, page, viewer) => ranking(page, viewer),
+  ranking: ([step], page, viewer) => ranking(page, viewer, step ? Math.min(SCALES.length - 1, Number(step)) : null),
 };
 
 export const characters: Module = {
@@ -93,7 +97,7 @@ export const characters: Module = {
             if (!user) throw new ApiError(404, `Nobody on the forum is called “${clip(typed!, 40)}”.`);
             const mine = user.id === viewer?.id && !i.options.getBoolean("share");
             const all = await db.character.findMany({ where: { userId: user.id, droppedAt: null, isSystemNpc: false, ...(!mine && ON_SHOW) }, orderBy: [{ isNpc: "asc" }, { approved: "desc" }, { stats: { total: "desc" } }], take: 40, include: { stats: true } });
-            const state = (c: (typeof all)[number]) => (c.approved ? `${c.stats!.total} points, ${c.stats!.rank}` : c.moderationStatus === "PENDING" ? "waiting for a moderator" : "needs changes");
+            const state = (c: (typeof all)[number]) => (c.approved ? `${c.stats!.total} points, ${c.stats!.rank}, ${scaleName(c.stats!.scale)}` : c.moderationStatus === "PENDING" ? "waiting for a moderator" : "needs changes");
             const line = (c: (typeof all)[number]) => `**[${plain(calledBy(c))}](${at(`/characters/${c.id}`)})**, ${state(c)}`;
             const cast = all.filter((c) => c.isNpc);
             return { embeds: [embed(`${plain(user.username)}’s characters`).setURL(at(`/u/${user.username}`)).setDescription(stack([...all.filter((c) => !c.isNpc).map(line), ...(cast.length > 0 ? [`\n**Their NPCs**`, ...cast.map(line)] : [])]) || "Nobody yet. History is patient.")] };
@@ -118,8 +122,8 @@ export const characters: Module = {
       },
     },
     {
-      data: new SlashCommandBuilder().setName("ranking").setDescription("The strongest characters on the forum").addBooleanOption((o) => o.setName("share").setDescription(share)),
-      actions: { "": act({ who: "anyone", run: (_, viewer) => ranking(1, viewer) }) },
+      data: new SlashCommandBuilder().setName("ranking").setDescription("The mightiest characters on the forum").addStringOption((o) => o.setName("scale").setDescription("Only one step of the ladder").addChoices(...SCALES.map((s, n) => ({ name: s.label, value: String(n) })))).addBooleanOption((o) => o.setName("share").setDescription(share)),
+      actions: { "": act({ who: "anyone", run: (i, viewer) => ranking(1, viewer, i.options.getString("scale") === null ? null : Number(i.options.getString("scale"))) }) },
     },
   ],
 };

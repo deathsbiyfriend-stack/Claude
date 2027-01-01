@@ -4,7 +4,7 @@ import { useEffect, useRef, type CSSProperties, type ReactNode } from "react";
 import { ATTRIBUTE_LIST, type StatBlock } from "@/lib/attributes";
 import { cardVars, type Design } from "@/lib/cards/design";
 import { namesOn, type CardLive, type CardView } from "@/lib/cards/view";
-import { statusName } from "@/lib/powers";
+import { statusName, staysOn } from "@/lib/powers";
 import { recordWords } from "@/lib/skirmish/words";
 import { cn } from "@/lib/utils";
 import { AnimatedNumber } from "../animated-number";
@@ -12,6 +12,8 @@ import { BoosterMark } from "../boosters/mark";
 import { EmblemGlyph } from "../cosmetics";
 import { useCalm } from "../providers/motion-provider";
 import { RankInsignia } from "../rank-badge";
+import { ScaleBars } from "../scale/badge";
+import { scaleName, scaleOf } from "@/lib/scale/rules";
 import { CardBanner, CardPortrait } from "./picture";
 
 /**
@@ -60,6 +62,10 @@ export function Card({ view, design = view.design, variant = "full", live = null
       <RankInsignia order={view.rank.order} className="h-[1em]" />
       {view.rank.name}
       {!small && <span className="num hc-quiet">{view.total}</span>}
+      <span title={scaleName(view.scale)} className="inline-flex items-end gap-[0.35em]">
+        <ScaleBars scale={view.scale} className="text-[1.05em]" />
+        {small ? <span className="sr-only">{scaleName(view.scale)}</span> : scaleOf(view.scale).label}
+      </span>
     </span>
   );
   const mark = design.showBoost && <BoosterMark tier={view.booster} />;
@@ -238,7 +244,7 @@ export function Vitals({ live, detailed }: { live: CardLive; detailed?: boolean 
           {live.statuses.map((s) => (
             <li key={s.key} data-status={s.key}>
               <strong>{statusName(s)}</strong>
-              {detailed ? <span>, {s.tick ? `${s.tick} damage a turn, ${more(s.turns)}` : more(s.turns)}</span> : ` (${s.turns})`}
+              {staysOn(s) ? null : detailed ? <span>, {s.tick ? `${s.tick} damage a turn, ${more(s.turns)}` : more(s.turns)}</span> : ` (${s.turns})`}
             </li>
           ))}
         </ul>

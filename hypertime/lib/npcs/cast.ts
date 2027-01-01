@@ -1,3 +1,6 @@
+import { beyondPlayers } from "../scale/rules";
+import { NPC_FREE, suggestion } from "../scale/canon";
+import { sheetScale } from "../scale/setting";
 import type { z } from "zod";
 import { ApiError } from "../api";
 import { ATTRIBUTE_KEYS, ATTRIBUTES, pickStats, type StatBlock } from "../attributes";
@@ -101,7 +104,9 @@ export async function createNpc(viewer: Viewer, input: NpcData) {
     }
     const rank = getRank(total, ranks);
     checkAbilities(input, rank);
-    const live = forForum || (await trustedWithNpcs(tx, viewer));
+    const scale = sheetScale(viewer, { ...input, isNpc: true });
+    // Nobody brings somebody as big as Superman into the background without a moderator.
+    const live = forForum || (scale <= NPC_FREE && (await trustedWithNpcs(tx, viewer)));
     const npc = await tx.character.create({
       data: {
         ...sheetOf(input),
@@ -112,7 +117,10 @@ export async function createNpc(viewer: Viewer, input: NpcData) {
         moderationStatus: live ? "APPROVED" : "PENDING",
         approved: live,
         resistances: resistancesFor(input),
-        stats: { create: { ...input.stats, total, rank: rank.rankName } },
+        restraint: input.restraint ?? suggestion({ ...input, isNpc: true })?.restraint,
+        scaleBy: "SHEET",
+        unranked: beyondPlayers(scale),
+        stats: { create: { ...input.stats, total, rank: rank.rankName, scale } },
         abilities: { create: abilityRows(input) },
         cosmetics: { create: await ownedCosmetics(tx, viewer.id, input.cosmetics) },
       },
@@ -139,7 +147,7 @@ const busy = (name: string) => new ApiError(409, `${name} is in a fight. Finish 
  * the moderators. Points that stay the same are left alone, even if the range has moved since.
  */
 export async function updateNpc(viewer: Viewer, id: string, input: NpcData) {
-  const status = await db.$transaction(async (tx) => {
+  const { status, asked } = await db.$transaction(async (tx) => {
     const npc = await keep(tx, viewer, id);
     await lockPlayer(tx, npc.userId);
     if (npc.droppedAt) throw new ApiError(409, `${npc.name} has been deleted. Bring them back first.`);
@@ -161,17 +169,26 @@ export async function updateNpc(viewer: Viewer, id: string, input: NpcData) {
     const rank = getRank(total, ranks);
     checkAbilities(input, rank);
     const again = npc.moderationStatus === "DENIED";
-    const live = again && (await trustedWithNpcs(tx, viewer));
+    const wanted = sheetScale(viewer, { ...input, isNpc: true }, npc.stats.scale);
+    const tooBig = !npc.isSystemNpc && wanted > NPC_FREE && wanted > npc.stats.scale;
+    const live = again && !tooBig && (await trustedWithNpcs(tx, viewer));
+    // One that is in play stays there, at the scale it has, while a moderator thinks about a bigger one.
+    const asked = tooBig && npc.moderationStatus === "APPROVED";
+    const scale = asked ? npc.stats.scale : wanted;
     const moderationStatus = !again ? npc.moderationStatus : live ? "APPROVED" : "PENDING";
     await tx.ability.deleteMany({ where: { characterId: id } });
     await tx.characterCosmetic.deleteMany({ where: { characterId: id } });
     if (input.factionIds) await saveTeams(tx, id, input.factionIds);
-    await tx.characterStats.update({ where: { characterId: id }, data: { ...input.stats, total, rank: rank.rankName } });
+    await tx.characterStats.update({ where: { characterId: id }, data: { ...input.stats, total, rank: rank.rankName, scale } });
     await tx.character.update({
       where: { id },
       data: {
         ...sheetOf(input),
         resistances: resistancesFor(input, readResistances(npc.resistances)),
+        restraint: input.restraint ?? npc.restraint,
+        ...(scale !== npc.stats.scale && { scaleBy: "SHEET" }),
+        ...(beyondPlayers(scale) !== beyondPlayers(npc.stats.scale) && { unranked: beyondPlayers(scale) }),
+        ...(asked ? { scaleAsk: wanted, scaleAskWhy: "Asked for on their sheet.", scaleAskAt: new Date() } : wanted !== npc.stats.scale && { scaleAsk: null, scaleAskWhy: null, scaleAskAt: null }),
         moderationStatus,
         approved: moderationStatus === "APPROVED",
         ...(again && { modComment: null, submittedAt: new Date() }),
@@ -179,10 +196,10 @@ export async function updateNpc(viewer: Viewer, id: string, input: NpcData) {
         cosmetics: { create: await ownedCosmetics(tx, viewer.id, input.cosmetics) },
       },
     });
-    return moderationStatus;
+    return { status: moderationStatus, asked };
   });
-  if (status === "PENDING") queueChanged();
-  return { id, status };
+  if (status === "PENDING" || asked) queueChanged();
+  return { id, status, asked };
 }
 
 /** Out of every list at once, and back again for a while if it was a mistake. Old posts keep them. */

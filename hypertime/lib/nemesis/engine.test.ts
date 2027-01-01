@@ -450,3 +450,45 @@ describe("balance", () => {
     expect(scoreOf(b, { ...none, solved: 1, moves: 1 })).toBe(26);
   });
 });
+
+describe("somebody bigger", () => {
+  const herald = { scale: 30, abilities: [move("Wave", { cost: 20, cooldown: 2 }), move("Jab", { damageType: "kinetic" }), move("Curse", { damageType: "magical", cost: 25 })] };
+  const big = (over: Partial<Fighter> = {}) => villain({ ...herald, ...over });
+  const small = (id: string, over: Partial<Fighter> = {}) => fighter(id, { scale: 10, ...over });
+  const team = () => [small("A"), small("B"), small("C")];
+
+  it("lets a plain hit do nothing to them, and a weak point through", () => {
+    const shock = move("shock", { damageType: "electric" });
+    const b = start(file(), big(), [small("A", { abilities: [shock] }), small("B"), small("C")]);
+    expect(go(b, "B").log.hits[0]).toMatchObject({ damage: 0, attack: { gap: { shallow: true } } });
+    const hit = go(b, "A", { type: "ability", abilityId: "shock" }).log.hits[0];
+    expect(hit.attack.gap).toMatchObject({ way: { how: "spot" } });
+    expect(hit.damage).toBeGreaterThan(0);
+  });
+  it("counts a Nemesis who is smaller than a hero as ready for them, and only for them", () => {
+    const b = start(file(), big({ scale: 20 }), [small("A", { scale: 33 }), small("B"), small("C")]);
+    expect(go(b, "A").log.hits[0].attack.gap ?? null).toBeNull();
+    expect(go(b, "B").log.hits[0].attack.gap).toMatchObject({ gap: 10 });
+  });
+  it("gives the heroes leverage and a plan, and the Nemesis none", () => {
+    const b = start(file(), big(), team());
+    const spent = heroMove("e", b, "A", { type: "strike" }, { leverage: "pierce" });
+    expect(spent.log.hits[0].damage).toBeGreaterThan(0);
+    expect(spent.battle.heroes.find((h) => h.characterId === "A")!.leverage).toBe(3);
+    const ready = go(spent.battle, "B", { type: "prepare" }).battle;
+    expect(ready.heroes.find((h) => h.characterId === "B")!.statuses.map((s) => s.key)).toContain("prepared");
+    expect(() => heroMove("e", start(file(), villain(), [fighter("A"), fighter("B")]), "A", { type: "strike" }, { leverage: "pierce" })).toThrow(/somebody bigger/);
+  });
+  it("lets a hero with three in hand stay standing", () => {
+    const b = start(file(), big({ restraint: "RUTHLESS" }), [small("A", { hp: 2 }), small("B"), small("C")]);
+    const after = bossMove("e", everyone(b), { type: "strike", on: "A" });
+    expect(after.battle.heroes.find((h) => h.characterId === "A")).toMatchObject({ hp: 1, leverage: 1, state: "IN" });
+    expect(types(after.log.events)).toContain("defied");
+  });
+  it("brings them a step closer when an objective is done", () => {
+    const b = start(file({ goals: [{ name: "Cut the power", attribute: "strength", size: 1 }] }), big(), team());
+    const done = go(go(b, "A", { type: "work", goal: 0 }).battle, "B", { type: "work", goal: 0 });
+    expect(done.log.events.find((e) => e.type === "low")).toMatchObject({ source: "Cut the power" });
+    expect(done.battle.boss.statuses.find((s) => s.key === "low")).toMatchObject({ down: 10 });
+  });
+});

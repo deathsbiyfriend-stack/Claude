@@ -6,6 +6,7 @@ import { slotName } from "./ability-text";
 import { clash, DAMAGE, DAMAGE_KEYS, DRAWBACK_KEYS, drawbackOf, EXTRA_KEYS, extraOf, extraSuits, isDamageType, ORIGIN_KEYS, weaknessKey } from "./powers";
 import { nameKey } from "./names";
 import { RULES } from "./rules";
+import { effortSchema, restraintField, scaleField } from "./scale/schemas";
 import { energyCost, isMove, MOST_ABILITIES } from "./stats";
 import { kindOf, lengthsOf, REACH_KEYS, readSupport, SUPPORT_KINDS, TWIST_KEYS, twistOf } from "./support";
 import { MOST_TEAMS } from "./teams";
@@ -242,6 +243,9 @@ export const characterSchema = z
     stats: statsSchema,
     abilities: z.array(abilitySchema).max(MOST_ABILITIES.ACTIVE + MOST_ABILITIES.PASSIVE + MOST_ABILITIES.TRAVEL),
     weaknesses: z.array(weaknessSchema).min(1, "Choose at least one weakness.").max(RULES.maxWeaknesses, `Choose at most ${RULES.maxWeaknesses}.`),
+    /** Left out, a new character gets what the built-in list says, and one that exists keeps what it has. */
+    scale: scaleField.optional(),
+    restraint: restraintField.nullish().transform((v) => v ?? null),
     resistance: z.object({ type: z.enum(DAMAGE_KEYS), origin: z.enum(ORIGIN_KEYS) }).nullish().transform((v) => v ?? null),
     cosmetics: z.array(z.uuid()).max(3).default([]),
     /** Which unfinished sheet this was, so that it can be let go of. A new NPC has a draft of its own. */
@@ -326,9 +330,11 @@ export const resolveSchema = z.object({
     z.object({ type: z.literal("strike") }),
     z.object({ type: z.literal("ability"), abilityId: z.uuid() }),
     z.object({ type: z.literal("defend") }),
+    z.object({ type: z.literal("prepare") }),
     z.object({ type: z.literal("item"), itemId: z.uuid() }),
     z.object({ type: z.literal("yield") }),
   ]),
+  how: effortSchema,
   narration: z.string().trim().max(20_000).default(""),
 });
 

@@ -10,7 +10,14 @@ import { DAMAGE, extraOf, immunityLine, resistanceLine, weaknessLine } from "@/l
 import { isMod } from "@/lib/roles";
 import { abilityPower, energyCost, isSupport, resolveAttack, type AttackLog } from "@/lib/stats";
 import { kindOf, twistOf } from "@/lib/support";
+import { isUnderdog, whyNoPlan } from "@/lib/scale/deeds";
+import { PREPARE, type Effort } from "@/lib/scale/rules";
 import { cn } from "@/lib/utils";
+import { sizeOf } from "@/lib/scale/gap";
+import { mismatch, toolsAgainst } from "@/lib/scale/match";
+import { EdgePanel, useEdge } from "../scale/edge";
+import { ShiftTool, SizeChips } from "../scale/shift-tool";
+import { SizeNote } from "../scale/size-note";
 import { Card, Vitals } from "../cards/card";
 import { useCard } from "../cards/cards-context";
 import { BigCard } from "../cards/post-card";
@@ -32,6 +39,11 @@ function Corner({ fighter, turn }: { fighter: Fighter; turn: boolean }) {
     <div className={cn("min-w-0 flex-1 rounded-md", turn && "outline-3 outline-offset-3 outline-gold")}>
       <Card view={view} variant="fight" live={live} className="h-full [&>.hc]:h-full" linkPortrait={(portrait) => <BigCard view={view} live={live}>{portrait}</BigCard>}>
         <Vitals live={live} detailed />
+        {fighter.scale !== undefined && (
+          <p className="mt-2 flex flex-wrap gap-1">
+            <SizeChips of={fighter} />
+          </p>
+        )}
         <Traits fighter={fighter} />
       </Card>
     </div>
@@ -102,6 +114,7 @@ export function FightPanel({ encounter, items, locked }: { encounter: OpenEncoun
 
       {!active && me && (
         <div className="space-y-3 border-t p-5">
+          <SizeNote match={left.scale === undefined || right.scale === undefined ? null : mismatch([{ name: left.name, scale: sizeOf(left) }], [{ name: right.name, scale: sizeOf(right) }])} tools={[...toolsAgainst(left, right), ...toolsAgainst(right, left)]} />
           <FormError>{error}</FormError>
           <div className="flex flex-wrap gap-2">
             {me.challenger ? (
@@ -122,11 +135,14 @@ export function FightPanel({ encounter, items, locked }: { encounter: OpenEncoun
         </div>
       )}
       {active && me && them && !locked && <TurnForm key={`${encounter.id}:${encounter.round}:${encounter.turnCharacterId}`} encounter={encounter} me={me} them={them} items={items} myTurn={myTurn} both={both} />}
-      {isMod(viewer) && !me && (
+      {isMod(viewer) && (!me || viewer?.role === "ADMIN") && (
         <div className="flex flex-wrap items-center gap-4 border-t px-5 py-3">
-          <Button variant="outline" size="sm" disabled={pending} onClick={end}>
-            {active ? "End the fight with no winner" : "Cancel the challenge"}
-          </Button>
+          {!me && (
+            <Button variant="outline" size="sm" disabled={pending} onClick={end}>
+              {active ? "End the fight with no winner" : "Cancel the challenge"}
+            </Button>
+          )}
+          {active && <ShiftTool encounterId={encounter.id} fighters={encounter.fighters} />}
           {error && <p className="text-destructive">{error}</p>}
         </div>
       )}
@@ -141,14 +157,15 @@ const twists = (log: AttackLog) => log.changes!.map((c) => c.label).join(", ");
 const said = (...parts: (string | null | undefined | false)[]) => parts.filter(Boolean).join(", ");
 
 /** Every move with the exact number it will do. There are no dice, so the preview is the result. */
-function listMoves(me: Fighter, them: Fighter, items: FightItem[]): Move[] {
-  const strike = resolveAttack(me, them);
+function listMoves(me: Fighter, them: Fighter, items: FightItem[], how: Effort): Move[] {
+  const strike = resolveAttack(me, them, undefined, undefined, undefined, how);
+  const noPlan = whyNoPlan(me, [them]);
   return [
     { key: "strike", label: "Strike", detail: said(strike.log.attributeLabel, "free", twists(strike.log)), result: `${strike.damage} damage`, disabled: null, action: { type: "strike" } },
     ...me.abilities
       .filter((a) => a.type === "ACTIVE")
       .map((a): Move => {
-        const { damage, log } = resolveAttack(me, them, a);
+        const { damage, log } = resolveAttack(me, them, a, undefined, undefined, how);
         return {
           key: a.id,
           label: a.name,
@@ -170,6 +187,7 @@ function listMoves(me: Fighter, them: Fighter, items: FightItem[]): Move[] {
       };
     }),
     { key: "defend", label: "Defend", detail: "Doubles your guard until your next turn", result: `+${defendRestores(me)} energy`, disabled: null, action: { type: "defend" } },
+    ...(isUnderdog(me, [them]) ? [{ key: "prepare", label: "Prepare", detail: PREPARE, result: "Guard up", disabled: noPlan, action: { type: "prepare" } }] : []),
     ...items.map((i): Move => ({
       key: i.id,
       label: i.name,
@@ -184,7 +202,8 @@ function listMoves(me: Fighter, them: Fighter, items: FightItem[]): Move[] {
 function TurnForm({ encounter, me, them, items, myTurn, both }: { encounter: OpenEncounter; me: Fighter; them: Fighter; items: FightItem[]; myTurn: boolean; both: boolean }) {
   const router = useRouter();
   const { run, pending, error } = useRequest();
-  const moves = listMoves(me, them, items);
+  const edge = useEdge(me, [them]);
+  const moves = listMoves(me, them, items, edge.at(them));
   const [choice, setChoice] = useState("strike");
   const [yielding, setYielding] = useState(false);
   const [kind] = useState(justText);
@@ -193,9 +212,11 @@ function TurnForm({ encounter, me, them, items, myTurn, both }: { encounter: Ope
   const { text } = draft.data;
   const chosen = moves.find((m) => m.key === choice && !m.disabled) ?? moves[0];
 
+  const attack = chosen.action.type === "strike" || me.abilities.some((a) => a.id === chosen.action.abilityId && !isSupport(a));
+  const how = edge.send({ attack, target: attack ? them : null });
   const act = (action: Move["action"]) =>
     run(async () => {
-      const { coins } = await keeper.send(() => api<{ coins: number }>("/api/combat/resolve", { json: { encounterId: encounter.id, attackerId: me.characterId, defenderId: them.characterId, action, narration: text } }));
+      const { coins } = await keeper.send(() => api<{ coins: number }>("/api/combat/resolve", { json: { encounterId: encounter.id, attackerId: me.characterId, defenderId: them.characterId, action, how: action.type === "yield" ? undefined : how, narration: text } }));
       if (coins > 0) toast.success("Turn played", { description: `Your writing earned ${coins} coins.` });
       router.refresh();
     });
@@ -231,6 +252,7 @@ function TurnForm({ encounter, me, them, items, myTurn, both }: { encounter: Ope
               ))}
             </div>
           </fieldset>
+          <EdgePanel me={me} foes={[them]} edge={edge} attack={attack} target={attack ? them : null} words={text} />
           {both && <p className="-mt-2 text-muted-foreground">You play both sides, so {them.name} is next.</p>}
           <WritingBox earns label="Write the moment (optional)" value={text} onChange={(text) => keeper.set({ text })} draft={draft} as={me.characterId} rows={5} placeholder={`What does ${me.name} do, and what does it cost them?`} />
           <FormError>{error}</FormError>

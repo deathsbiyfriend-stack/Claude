@@ -12,6 +12,7 @@ import { dropCharacter } from "../lib/claims";
 import { review } from "../lib/moderation";
 import { DEFAULT_STYLE, type ProfileStyle } from "../lib/profile-style";
 import { DEFAULT_SETTINGS } from "../lib/settings";
+import { usualScale } from "../lib/scale/canon";
 import { calculateTotal, getRank } from "../lib/stats";
 import type { StatBlock } from "../lib/attributes";
 import type { DamageType, ExtraKey, Origin, Resistance, Weakness } from "../lib/powers";
@@ -50,10 +51,12 @@ async function character(owner: Viewer, s: Sheet) {
   const stats: StatBlock = { strength, speed, intelligence, durability, energy, combat };
   const total = calculateTotal(stats);
   const teams = await Promise.all((s.faction ? [s.faction, ...(s.subs ?? [])] : []).map((slug) => db.faction.findUniqueOrThrow({ where: { slug } })));
+  const usual = usualScale(s);
   return db.character.create({
     data: {
+      scaleBy: "LIST", restraint: usual?.restraint,
       userId: owner.id, weaknesses: s.weaknesses ?? [], resistances: s.resistances ?? [], name: s.name, alias: s.alias, species: s.species, backstory: s.backstory, portraitUrl: `/art/portraits/${s.portrait}.webp`,
-      stats: { create: { ...stats, total, rank: getRank(total, await getRanks()).rankName } },
+      stats: { create: { ...stats, scale: usual?.scale, total, rank: getRank(total, await getRanks()).rankName } },
       abilities: { create: s.abilities.map(([name, type, attribute, cost, cooldown, description, make]) => ({ name, type, attribute, cost, cooldown, description, ...make })) },
       memberships: { create: teams.map((t, place) => ({ factionId: t.id, place })) },
     },

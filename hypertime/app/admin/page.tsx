@@ -10,6 +10,7 @@ import { EmailPanel } from "@/components/admin/email-panel";
 import { NpcDesk } from "@/components/admin/npc-desk";
 import { PhonePanel } from "@/components/admin/phone-panel";
 import { RoleList } from "@/components/admin/role-list";
+import { ScaleTable } from "@/components/admin/scale-desk";
 import { BoardEditor, FactionEditor } from "@/components/admin/places";
 import Link from "@/components/link";
 import { PageHeader } from "@/components/page-header";
@@ -26,6 +27,7 @@ import { arenaDesk } from "@/lib/nemesis/arenas";
 import { npcOffice } from "@/lib/npcs/office";
 import { phoneOffice } from "@/lib/phone/admin";
 import { risesWithRank } from "@/lib/pricing";
+import { scaleOffice } from "@/lib/scale/office";
 import { getSkeets } from "@/lib/skeets/handle";
 import { pictureSpace } from "@/lib/uploads";
 import { getViewer } from "@/lib/viewer";
@@ -67,6 +69,7 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
       {tab === "boosters" && <BoosterPanel desk={await boosterDesk()} />}
       {tab === "phone" && <PhonePanel office={await phoneOffice()} />}
       {tab === "npcs" && <NpcsTab q={q} />}
+      {tab === "scales" && <ScalesTab q={q} />}
       {tab === "arenas" && <ArenaDesk arenas={await arenaDesk()} />}
       {tab === "announcements" && <Announcements items={await db.announcement.findMany({ orderBy: [{ pinned: "desc" }, { publishedAt: "desc" }], select: { id: true, title: true, content: true, pinned: true, publishedAt: true } })} />}
       {tab === "ranks" && <RankTable ranks={await getRanks()} />}
@@ -96,6 +99,21 @@ async function NpcsTab({ q }: { q: string }) {
         </Button>
       </Form>
       <NpcDesk office={await npcOffice(q || undefined)} q={q} />
+    </div>
+  );
+}
+
+async function ScalesTab({ q }: { q: string }) {
+  return (
+    <div className="space-y-8">
+      <Form action="/admin" className="flex max-w-xl gap-2">
+        <input type="hidden" name="tab" value="scales" />
+        <Input name="q" type="search" defaultValue={q} placeholder="Character, NPC or player" aria-label="Find somebody" />
+        <Button type="submit" variant="secondary">
+          Find
+        </Button>
+      </Form>
+      <ScaleTable office={await scaleOffice(q || undefined)} q={q} />
     </div>
   );
 }

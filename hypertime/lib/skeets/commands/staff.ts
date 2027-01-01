@@ -3,6 +3,9 @@ import { ApiError } from "../../api";
 import { createThread } from "../../forum";
 import { decideImmunity } from "../../immunity";
 import { review } from "../../moderation";
+import { db } from "../../db";
+import { scaleName } from "../../scale/rules";
+import { decideScale } from "../../scale/setting";
 import { immunityDecisionSchema, reviewSchema, threadSchema } from "../../schemas";
 import { siteUrl } from "../../site-url";
 import { act, boardChoices, characterChoices, findBoard, findCharacter, form, writing, zoneChoices, type Module } from "../ask";
@@ -16,6 +19,12 @@ const hideButton = (id: string) => button(`rv:hide:${id}`, "Hide the comment aga
 const showButton = (id: string) => button(`rv:show:${id}`, "Show this comment in the thread");
 
 /** Codex drafts cannot be edited while they wait, so there is nothing to compare. */
+/** What they were asking for on the card somebody pressed. If they have asked for something else since, that card is an old one. */
+async function askedFor(id: string, seen: string) {
+  const c = await db.character.findUnique({ where: { id }, select: { scaleAsk: true, scaleAskAt: true } });
+  if (c?.scaleAsk == null || c.scaleAskAt?.getTime() !== Number(seen)) throw new ApiError(409, "Somebody got to this one first, or it has changed since. Look at the newest card.");
+  return c.scaleAsk;
+}
 const whenSeen = (type: string, seen: string) => (type === "CODEX" ? undefined : new Date(Number(seen)));
 
 /** What the decision brought whoever made it. */
@@ -90,6 +99,10 @@ export const staff: Module = {
           const done = await decideImmunity(viewer, targetId, { action: "GRANT" });
           return `${done.status === "ACTIVE" ? "Confirmed, two of two. They are on the registry." : "That is one yes. Somebody else has to give the second."}${paid(done)}`;
         }
+        if (targetType === "SCALE") {
+          const asked = await askedFor(targetId, seen);
+          return `Granted. That is ${scaleName(asked)} from now on.${paid(await decideScale(viewer, targetId, { action: "GRANT", asked, reason: null }))}`;
+        }
         return voice.approved() + paid(await review(viewer, reviewSchema.parse({ targetType, targetId, action: "APPROVE", seen: whenSeen(targetType, seen) })));
       },
     },
@@ -120,6 +133,8 @@ export const staff: Module = {
         if (targetType === "IMMUNITY") {
           return voice.denied() + paid(await decideImmunity(viewer, targetId, immunityDecisionSchema.parse({ action: "DENY", reason: i.fields.getTextInputValue("comment").slice(0, 500) })));
         }
+        if (targetType === "SCALE")
+          return voice.denied() + paid(await decideScale(viewer, targetId, { action: "DENY", asked: await askedFor(targetId, seen), reason: i.fields.getTextInputValue("comment").slice(0, 500) }));
         return voice.denied() + paid(await review(viewer, reviewSchema.parse({ targetType, targetId, action: "DENY", comment: i.fields.getTextInputValue("comment"), seen: whenSeen(targetType, seen) })));
       },
     },

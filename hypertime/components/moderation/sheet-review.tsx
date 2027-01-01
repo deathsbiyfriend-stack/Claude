@@ -6,11 +6,15 @@ import { abilityNotes, sentences } from "@/lib/ability-text";
 import { DAMAGE, weaknessLine, type Weakness } from "@/lib/powers";
 import { describeAbility, diffSheet, savedSheet, toSheet, type SheetAbility, type SheetResistance } from "@/lib/sheet-diff";
 import { rangeWords } from "@/lib/npcs/limits";
+import { suggestion } from "@/lib/scale/canon";
+import { isRestraint, PLAIN_SCALE, RESTRAINTS, SCALE, scaleName } from "@/lib/scale/rules";
 import { calculateTotal } from "@/lib/stats";
 import { teamLine } from "@/lib/teams";
 import { cn } from "@/lib/utils";
 import { Portrait } from "../avatar";
 import { RankBadge } from "../rank-badge";
+import { ScaleBadge } from "../scale/badge";
+import { SetScale } from "../scale/section";
 import { Story } from "../story";
 
 const MARK = {
@@ -29,10 +33,11 @@ const weaknessText = (w: Weakness) => `${weaknessLine(w)}${w.why ? `. ${w.why}` 
 const resistanceText = (r: SheetResistance | null) => (r ? `Resists ${DAMAGE[r.type].label.toLowerCase()} damage${r.origin === "gear" ? ", thanks to gear" : ""}` : "No resistance");
 
 /** A character sheet laid out for review. On a resubmission, everything that moved is marked. */
-export function SheetReview({ character, strength }: { character: Queue["characters"][number]; /** NPCs only: what their player may give them. */ strength?: Pick<Queue["npcs"][number], "range" | "fits"> & { of: Queue["npcs"][number]["strongest"] } }) {
+export function SheetReview({ character, strength, admin = false }: { /** Admins can give every scale there is. */ admin?: boolean; character: Queue["characters"][number]; /** NPCs only: what their player may give them. */ strength?: Pick<Queue["npcs"][number], "range" | "fits"> & { of: Queue["npcs"][number]["strongest"] } }) {
   const now = toSheet(character);
   const before = savedSheet(character.reviewedSheet);
   const diff = diffSheet(before, now);
+  const usual = suggestion(character);
   const top = Math.max(...diff.stats.flatMap((s) => [s.before, s.after]));
   const total = calculateTotal(now.stats);
   const totalBefore = before ? calculateTotal(before.stats) : total;
@@ -142,6 +147,31 @@ export function SheetReview({ character, strength }: { character: Queue["charact
             </tr>
           </tfoot>
         </table>
+      </section>
+
+      <section data-testid="review-scale">
+        <h3 className="mb-3 flex items-center gap-3 text-2xl">Scale {diff.resubmitted && (diff.scaleFrom !== null || diff.restraintFrom !== null) && <Mark kind="changed" />}</h3>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          {diff.scaleFrom !== null && (
+            <>
+              <ScaleBadge scale={diff.scaleFrom} /> <ArrowRight className="size-4 shrink-0" aria-label="to" />
+            </>
+          )}
+          <ScaleBadge scale={now.scale ?? PLAIN_SCALE} />
+          {character.stats && (
+            <SetScale
+              key={`${character.stats.scale}-${character.restraint}`}
+              label="Set another one"
+              c={{ id: character.id, name: character.alias || character.name, scale: character.stats.scale, restraint: isRestraint(character.restraint) ? character.restraint : null, usual }}
+              admin={admin}
+            />
+          )}
+        </div>
+        <p className={cn("mt-2", usual && Math.abs(usual.scale - (now.scale ?? PLAIN_SCALE)) >= SCALE.underdog && "font-bold")}>
+          {usual ? (usual.scale === now.scale ? `That is where ${usual.as} usually stands.` : `${usual.as} usually stands at ${scaleName(usual.scale)}.`) : "Nobody by this name is on the built-in list, so go by their story."}
+          {character.restraint && isRestraint(character.restraint) && ` ${RESTRAINTS[character.restraint].label}.`}
+        </p>
+        {character.scaleAsk !== null && character.scaleAsk !== character.stats?.scale && <p className="mt-1">They asked for {scaleName(character.scaleAsk)}.</p>}
       </section>
 
       <section>
