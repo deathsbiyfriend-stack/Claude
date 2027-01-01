@@ -95,6 +95,11 @@ export function RankUpCard({ character, item, coins, boosted = 0, className }: {
           {boosted > 0 ? ` for this. Your other ${boosted.toLocaleString("en-US")} came with your boost, and those cannot pay for a rank.` : "."}
         </p>
       )}
+      {up && price !== null && short <= 0 && boosted > 0 && (
+        <p className="text-sm text-muted-foreground">
+          This comes out of the {coins.toLocaleString("en-US")} you earned. Your {boosted.toLocaleString("en-US")} from boosting {boosted === 1 ? "stays" : "stay"} where {boosted === 1 ? "it is" : "they are"}.
+        </p>
+      )}
       <FormError>{error}</FormError>
       <Reveal
         result={result}

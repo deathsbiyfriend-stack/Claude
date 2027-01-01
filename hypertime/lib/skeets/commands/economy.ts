@@ -2,7 +2,7 @@ import { ButtonStyle, SlashCommandBuilder, StringSelectMenuBuilder, type StringS
 import { ApiError } from "../../api";
 import { ATTRIBUTE_LIST, ATTRIBUTES, type AttributeKey } from "../../attributes";
 import { isStrength, priceFor } from "../../boosters/perks";
-import { forStrength, fromBoost } from "../../boosters/purse";
+import { forStrength, fromBoost, splitOf, type Split } from "../../boosters/purse";
 import { itemName, piecesLent } from "../../cards/catalog";
 import { equipCosmetic } from "../../characters";
 import { db } from "../../db";
@@ -17,6 +17,13 @@ import { attributeNamed, clip, count, plain, stack } from "../text";
 
 const SHELF = 12;
 const coins = (n: number) => count(n, "coin");
+const parts = ({ earned, boost }: Split, mark = "**") => `${mark}${earned.toLocaleString("en")}${mark} earned and ${mark}${boost.toLocaleString("en")}${mark} from boosting`;
+/** A balance in one line, with both kinds of coins for somebody who has both. */
+const balance = async (viewer: Viewer) => {
+  const split = await splitOf(viewer);
+  return `You have ${coins(viewer.coins)}${split ? `: ${parts(split, "")}` : ""}`;
+};
+
 /** What the shelf says. Some prices depend on the rank of whoever it is for. */
 const price = (i: { type: string; cost: number; cosmeticType: string | null }, viewer: Viewer | null) => `${risesWithRank(i.type) ? "from " : ""}${coins(priceFor(i, viewer?.boosterTier ?? 0))}`;
 
@@ -28,7 +35,7 @@ async function shopPage(page: number, viewer: Viewer | null): Promise<Card> {
   const e = embed("The shop")
     .setURL(at("/shop"))
     .setDescription(stack(items.map((i) => `**${plain(i.name)}**, ${price(i, viewer)}\n${clip(plain(i.description), 200)}`)));
-  if (viewer) e.setFooter({ text: `You have ${coins(viewer.coins)}` });
+  if (viewer) e.setFooter({ text: await balance(viewer) });
   const menu = new StringSelectMenuBuilder().setCustomId("shop:look").setPlaceholder("Buy something").addOptions(items.map((i) => ({ label: clip(i.name, 100), description: price(i, viewer), value: i.id })));
   return { embeds: [e], components: [row(menu), ...turner("shop", now, pages), row(link("/shop#cards", "See decorations, fonts, phones and covers"))] };
 }
@@ -54,7 +61,7 @@ async function confirm(viewer: Viewer, itemId: string, characterText: string | n
   const purse = isStrength(item.type) ? await forStrength(viewer) : viewer.coins;
   const left = purse - cost;
   const boosted = purse < viewer.coins ? fromBoost(viewer) : 0;
-  const e = embed(`Buy ${plain(item.name)}?`).setDescription(`${plain(item.description)}${target}\n\nIt costs **${coins(cost)}**. ${left >= 0 ? `You would have ${(viewer.coins - cost).toLocaleString("en")} left.` : `You have ${viewer.coins.toLocaleString("en")}${boosted > 0 ? `, but ${boosted.toLocaleString("en")} of them came with your boost and cannot make a character stronger` : ""}, so you are ${coins(-left)} short.`}`);
+  const e = embed(`Buy ${plain(item.name)}?`).setDescription(`${plain(item.description)}${target}\n\nIt costs **${coins(cost)}**. ${left >= 0 ? (boosted > 0 ? `You would have ${left.toLocaleString("en")} left of the ${purse.toLocaleString("en")} you earned. Your ${boosted.toLocaleString("en")} from boosting cannot be used for this.` : `You would have ${(viewer.coins - cost).toLocaleString("en")} left.`) : `You have ${viewer.coins.toLocaleString("en")}${boosted > 0 ? `, but ${boosted.toLocaleString("en")} of them came with your boost and cannot make a character stronger` : ""}, so you are ${coins(-left)} short.`}`);
   return { content: "", embeds: [e], components: [row(button(`shop:buy:${item.id}:${who}:${attribute ?? "-"}`, "Confirm", ButtonStyle.Success, left < 0), button("shop:no", "Cancel"))] };
 }
 
@@ -73,9 +80,11 @@ export const economy: Module = {
           who: "linked",
           run: async (_, viewer) => {
             const latest = await db.coinTransaction.findMany({ where: { userId: viewer.id }, orderBy: { createdAt: "desc" }, take: 6 });
+            const split = await splitOf(viewer);
+            const both = split ? `${parts(split)}. The ones from boosting buy everything except ranks, training, resistances and healing.\n\n` : "";
             const owes = viewer.coins < 0 ? `You owe **${coins(-viewer.coins)}**, from posts that are gone or shorter now. What you earn next pays that off first.\n\n` : "";
             const lines = latest.map((t) => `**${t.amount < 0 ? "−" : "+"}${Math.abs(t.amount)}** ${plain(clip(t.reason, 120))}, <t:${Math.floor(t.createdAt.getTime() / 1000)}:R>`).join("\n") || `No transactions yet. An approved character is worth ${REWARDS.characterApproved}, and an approved post ${WRITING_PAY.post} plus ${WRITING_PAY.coins} for every ${WRITING_PAY.every} characters.`;
-            return { embeds: [embed(viewer.coins < 0 ? "In the red" : coins(viewer.coins)).setDescription(`${owes}${lines}`)], components: [row(link(`/u/${encodeURIComponent(viewer.username)}#spending`, "What you bought, and refunds"))] };
+            return { embeds: [embed(viewer.coins < 0 ? "In the red" : coins(viewer.coins)).setDescription(`${owes}${both}${lines}`)], components: [row(link(`/u/${encodeURIComponent(viewer.username)}#spending`, "What you bought, and refunds"))] };
           },
         }),
       },
@@ -119,7 +128,7 @@ export const economy: Module = {
               const about = h.item.cosmeticType ? SLOT[h.item.cosmeticType] : h.quantity > 1 ? `× ${h.quantity}` : "";
               return `**${plain(h.item.name)}**${about ? ` ${h.item.cosmeticType ? `(${about})` : about}` : ""}${on.length ? `, worn by ${on.join(" and ")}` : h.equipped ? ", on your profile" : ""}`;
             });
-            return { embeds: [embed("Your inventory").setDescription(stack([...lines, ...lent])).setFooter({ text: `You have ${coins(viewer.coins)}` })], components: [row(link("/shop", "Open the shop"))] };
+            return { embeds: [embed("Your inventory").setDescription(stack([...lines, ...lent])).setFooter({ text: await balance(viewer) })], components: [row(link("/shop", "Open the shop"))] };
           },
         }),
       },
@@ -160,11 +169,11 @@ export const economy: Module = {
       who: "linked",
       once: true,
       run: async (_, [itemId, who, attribute], viewer) => {
-        const { coins: left, item, upgraded } = await buyItem(viewer.id, { itemId, characterId: who === "-" ? null : who, attribute: attribute === "-" ? null : (attribute as AttributeKey) });
+        const { coins: left, split, item, upgraded } = await buyItem(viewer.id, { itemId, characterId: who === "-" ? null : who, attribute: attribute === "-" ? null : (attribute as AttributeKey) });
         const what = upgraded
           ? `**${plain(upgraded.name)}’s ${ATTRIBUTES[upgraded.attribute].label}** went from ${upgraded.from} to **${upgraded.to}**.${upgraded.rankAfter !== upgraded.rankBefore ? ` They are now **${plain(upgraded.rankAfter)}**.${upgraded.unlocked.length ? `\nUnlocked: ${upgraded.unlocked.join(", ")}.` : ""}` : ""}`
           : `**${plain(item.name)}** is yours.${item.card ? " Put it on from the character’s page: choose **Design their card**." : item.type === "COSMETIC" ? " Put it on with `/equip`, or on the website." : ""}`;
-        return { content: "", embeds: [embed("Purchase complete", COLOR.green).setDescription(`${what}\n\nYou have ${coins(left)} left.`)], components: item.card ? [row(link("/roster", "Open the roster"))] : [] };
+        return { content: "", embeds: [embed("Purchase complete", COLOR.green).setDescription(`${what}\n\nYou have ${coins(left)} left${split ? `: ${parts(split)}` : ""}.`)], components: item.card ? [row(link("/roster", "Open the roster"))] : [] };
       },
     },
   },

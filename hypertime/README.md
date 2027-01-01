@@ -222,7 +222,7 @@ A player who connects Discord and boosts the server gets perks on the forum. `/b
 
 **Borrowed, not given.** The gold card pieces are never put in anybody’s inventory. `piecesLent(tier)` in `lib/cards/catalog.ts` says what a tier may wear, and `asLent` in `lib/cards/design.ts` leaves out what they no longer may each time a card is drawn. The design itself is kept, so it comes back with the boost.
 
-**Nobody can buy strength with money.** Coins from a boost are counted separately (`users.boostCoins`) and pay first for looks and places. Rank-ups, training, resistances and healing need coins from writing. An admin can change that in the Boosters tab, where the two higher tiers are opened as well.
+**Nobody can buy strength with money.** Coins from a boost are counted separately (`users.boostCoins`) and pay first for looks and places. Rank-ups, training, resistances and healing need coins from writing. An admin can change that in the Boosters tab, where the two higher tiers are opened as well. Somebody who has both kinds sees them apart wherever their balance is: gold for earned, pink for coins from boosting (`splitOf` in `lib/boosters/purse.ts`). Nobody else sees that.
 
 ## Deploying
 

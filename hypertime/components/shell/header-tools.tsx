@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils";
 import { signOutAction } from "@/app/actions";
 import { AnimatedNumber } from "../animated-number";
 import { UserAvatar } from "../avatar";
-import { Coin } from "../coins";
+import { Coin, CoinSplit } from "../coins";
 import { useMusic } from "../providers/music-provider";
 import { useSocketEvent } from "../providers/socket-provider";
 import { Button } from "../ui/button";
@@ -49,6 +49,16 @@ export function UserMenu({ pending }: { pending: number }) {
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-60">
         <p className="truncate px-2.5 py-2 text-lg leading-tight font-bold">{viewer.username}</p>
+        {/* A phone has no room for it in the bar. */}
+        <DropdownMenuItem asChild className="sm:hidden">
+          <Link href="/shop" className="items-start">
+            <Coin className="size-5" />
+            <span>
+              <span className="num font-bold">{viewer.coins.toLocaleString("en-US")}</span> coins
+              {viewer.split && <CoinSplit split={viewer.split} className="mt-1 flex-col items-start text-sm text-muted-foreground" />}
+            </span>
+          </Link>
+        </DropdownMenuItem>
         <DropdownMenuItem asChild>
           <Link href={`/u/${viewer.username}`}>
             <UserRound /> Profile and characters
@@ -105,9 +115,24 @@ export function CoinBalance() {
   const viewer = useViewer();
   if (!viewer) return null;
   return (
-    <Link href="/shop" className="hidden h-10 items-center gap-2 rounded-md px-2.5 font-bold outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/60 sm:flex" aria-label={`${viewer.coins} coins. Open the shop.`}>
-      <Coin />
-      <AnimatedNumber value={viewer.coins} className="num" />
+    <Link href="/shop" className="hidden h-10 items-center gap-2 rounded-md px-2.5 font-bold outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/60 sm:flex" aria-label={`${viewer.coins} coins${viewer.split ? `, ${viewer.split.earned} earned and ${viewer.split.boost} from boosting` : ""}. Open the shop.`}>
+      {viewer.split ? (
+        // One number for both would promise more than a rank-up can use.
+        <span className="grid gap-y-1 text-sm leading-none">
+          {[viewer.split.earned, viewer.split.boost].map((n, i) => (
+            <span key={i} className="flex items-center gap-1.5 whitespace-nowrap" title={i === 1 ? "Coins from boosting. They buy everything except ranks, training, resistances and healing." : "Coins you earned"}>
+              <Coin boost={i === 1} className="size-4" />
+              <AnimatedNumber value={n} className="num" />
+              <span className="font-medium text-muted-foreground lg:max-xl:hidden">{i === 1 ? "boost" : "earned"}</span>
+            </span>
+          ))}
+        </span>
+      ) : (
+        <>
+          <Coin />
+          <AnimatedNumber value={viewer.coins} className="num" />
+        </>
+      )}
     </Link>
   );
 }

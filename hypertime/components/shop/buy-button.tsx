@@ -5,11 +5,12 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { api, errorMessage } from "@/lib/client";
+import type { Split } from "@/lib/boosters/purse";
 import { cn } from "@/lib/utils";
 import { Coin } from "../coins";
 
 type Phase = "idle" | "buying" | "bought";
-export type BuyResult = { coins: number; item: { name: string }; upgraded: { name: string; attribute: string; from: number; to: number; rankBefore: string; rankAfter: string; unlocked: string[] } | null; resisted?: { name: string } | null };
+export type BuyResult = { coins: number; split: Split | null; item: { name: string }; upgraded: { name: string; attribute: string; from: number; to: number; rankBefore: string; rankAfter: string; unlocked: string[] } | null; resisted?: { name: string } | null };
 
 /** The price is the button. It gives, spins, then lands on a tick. */
 export function BuyButton({ item, coins, body, onBought, onOpen, from, className }: { item: { id: string; name: string; cost: number }; coins: number; body?: object; onBought?: (result: BuyResult) => void; onOpen?: () => void; /** The price is only where it starts. */ from?: boolean; className?: string }) {
@@ -31,7 +32,7 @@ export function BuyButton({ item, coins, body, onBought, onOpen, from, className
       setPhase("bought");
       const rose = result.upgraded && result.upgraded.rankAfter !== result.upgraded.rankBefore ? result.upgraded : null;
       toast.success(result.upgraded ? `${result.upgraded.name}: ${result.upgraded.from} to ${result.upgraded.to} ${result.upgraded.attribute}` : result.resisted ? `${result.resisted.name} is tougher now` : `${result.item.name} is yours`, {
-        description: rose ? `They are now ${rose.rankAfter}!${rose.unlocked.length ? ` Unlocked: ${rose.unlocked.join(", ")}.` : ""}` : `${result.coins} coins left`,
+        description: rose ? `They are now ${rose.rankAfter}!${rose.unlocked.length ? ` Unlocked: ${rose.unlocked.join(", ")}.` : ""}` : `${result.coins.toLocaleString("en-US")} coins left${result.split ? `: ${result.split.earned.toLocaleString("en-US")} earned and ${result.split.boost.toLocaleString("en-US")} from boosting` : ""}`,
         duration: rose ? 9000 : undefined,
       });
       onBought?.(result);

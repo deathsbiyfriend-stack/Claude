@@ -6,6 +6,7 @@ import { Portrait } from "../avatar";
 import { Field, selectClass } from "../field";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "../ui/dialog";
 import { BuyButton } from "./buy-button";
+import { StrengthNote } from "./strength-note";
 
 export type Defender = { id: string; name: string; portraitUrl: string | null; fighting: boolean; rankOrder: number; resistances: Resistance[]; weakTypes: DamageType[] };
 
@@ -75,6 +76,7 @@ export function ResistanceButton({ item, coins, characters }: { item: { id: stri
               </>
             )}
           </div>
+          {!problem && <StrengthNote className="text-sm text-muted-foreground" />}
         </DialogContent>
       </Dialog>
     </>

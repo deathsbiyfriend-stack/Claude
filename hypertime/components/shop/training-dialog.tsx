@@ -13,6 +13,7 @@ import { useRanks } from "../ranks-context";
 import { Button } from "../ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "../ui/dialog";
 import { BuyButton } from "./buy-button";
+import { StrengthNote } from "./strength-note";
 
 export type Trainee = { id: string; name: string; portraitUrl: string | null; stats: StatBlock; fighting: boolean };
 
@@ -116,6 +117,7 @@ export function TrainingButton({ item, coins, characters, token }: { item: { id:
               </>
             )}
           </div>
+          {!problem && <StrengthNote className="text-sm text-muted-foreground" />}
         </DialogContent>
       </Dialog>
     </>

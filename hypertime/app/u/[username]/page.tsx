@@ -6,7 +6,7 @@ import { cache } from "react";
 import { Portrait } from "@/components/avatar";
 import { PatronRibbon } from "@/components/boosters/ribbon";
 import { BoosterMark } from "@/components/boosters/mark";
-import { Coin } from "@/components/coins";
+import { Coin, CoinSplit } from "@/components/coins";
 import { CosmeticPreview, toLoadout } from "@/components/cosmetics";
 import Link from "@/components/link";
 import { CastGrid } from "@/components/characters/cast-grid";
@@ -33,6 +33,7 @@ import { banLength, whyNotBan } from "@/lib/ban-rules";
 import { comicsOf } from "@/lib/comics/around";
 import { skinOf } from "@/lib/phone/skins";
 import { trophyWall } from "@/lib/nemesis/rewards";
+import { splitOf } from "@/lib/boosters/purse";
 import { getProfile } from "@/lib/profile";
 import { isScene } from "@/lib/scenes";
 import { sharedScale } from "@/lib/stats";
@@ -53,7 +54,8 @@ export default async function ProfilePage({ params }: PageProps<"/u/[username]">
   const user = await load((await params).username);
   if (!user) notFound();
   const viewer = await getViewer();
-  const [cast, trophies, comics] = await Promise.all([cardsFor(user.npcs.map((c) => c.id), viewer), trophyWall(user.id), comicsOf(user.id, viewer)]);
+  // Only for themselves: what somebody was given for a boost is nobody else’s business.
+  const [cast, trophies, comics, split] = await Promise.all([cardsFor(user.npcs.map((c) => c.id), viewer), trophyWall(user.id), comicsOf(user.id, viewer), user.mine && viewer ? splitOf(viewer) : null]);
   const canBan = viewer !== null && whyNotBan(viewer, user) === null;
   const past = user.pastBans > 0 && `Banned ${user.pastBans === 1 ? "once" : `${user.pastBans} times`} before.`;
   const scale = sharedScale(user.characters.map((c) => c.stats));
@@ -74,7 +76,7 @@ export default async function ProfilePage({ params }: PageProps<"/u/[username]">
             </p>
           }
         >
-          <dl className="flex items-end gap-8">
+          <dl className="flex items-start gap-8">
             <div>
               <dt className="text-sm text-muted-foreground">Posts</dt>
               <dd className="num text-3xl leading-none font-extrabold">{user._count.posts}</dd>
@@ -86,6 +88,11 @@ export default async function ProfilePage({ params }: PageProps<"/u/[username]">
                 {/* Somebody who owes coins does not have to show it to everyone. */}
                 <span className="num">{(user.insider ? user.coins : Math.max(0, user.coins)).toLocaleString("en-US")}</span>
               </dd>
+              {split && (
+                <dd className="mt-2 text-sm">
+                  <CoinSplit split={split} />
+                </dd>
+              )}
             </div>
           </dl>
           {user.mine && (

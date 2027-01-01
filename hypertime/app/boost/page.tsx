@@ -3,12 +3,13 @@ import type { Metadata } from "next";
 import { Fragment, type ReactNode } from "react";
 import { BoosterMark } from "@/components/boosters/mark";
 import { Card } from "@/components/cards/card";
-import { Coin } from "@/components/coins";
+import { Coin, CoinSplit } from "@/components/coins";
 import Link from "@/components/link";
 import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import { DRESSED, GRACE_DAYS, monthsBetween, NEVER, PERKS, tierInfo, tierName } from "@/lib/boosters/perks";
 import { myBoost } from "@/lib/boosters/overview";
+import { splitOf, type Split } from "@/lib/boosters/purse";
 import { readSwitches, topTier } from "@/lib/boosters/state";
 import { cardsFor } from "@/lib/cards/cards";
 import { STAND_IN } from "@/lib/cards/view";
@@ -23,7 +24,7 @@ const ONLY = { 1: "1 boost", 2: "2 boosts", 3: "3 boosts or more" } as const;
 
 export default async function BoostPage() {
   const viewer = await getViewer();
-  const [mine, switches, first] = await Promise.all([viewer ? myBoost(viewer) : null, readSwitches(), viewer ? db.character.findFirst({ where: { userId: viewer.id, approved: true, isNpc: false, stats: { isNot: null } }, orderBy: { stats: { total: "desc" } }, select: { id: true } }) : null]);
+  const [mine, split, switches, first] = await Promise.all([viewer ? myBoost(viewer) : null, viewer && splitOf(viewer), readSwitches(), viewer ? db.character.findFirst({ where: { userId: viewer.id, approved: true, isNpc: false, stats: { isNot: null } }, orderBy: { stats: { total: "desc" } }, select: { id: true } }) : null]);
   const tiers = ([1, 2, 3] as const).filter((t) => t <= topTier(switches));
   const view = (first && (await cardsFor([first.id], viewer))[first.id]) || STAND_IN;
 
@@ -40,7 +41,7 @@ export default async function BoostPage() {
         A boost is something you buy from Discord, and it makes our server there better for everybody. This is how we say thank you. None of it makes a character stronger.
       </PageHeader>
 
-      {mine && mine.tier > 0 ? <Standing mine={mine} studio={first ? `/characters/${first.id}/card` : null} /> : <Steps signedIn={viewer !== null} linked={mine?.linked ?? false} />}
+      {mine && mine.tier > 0 ? <Standing mine={mine} split={split} studio={first ? `/characters/${first.id}/card` : null} /> : <Steps signedIn={viewer !== null} linked={mine?.linked ?? false} />}
 
       <section aria-labelledby="tiers" className="mt-14">
         <h2 id="tiers" className="mb-5 text-3xl">
@@ -166,7 +167,7 @@ function Cell({ value }: { value: string | boolean }) {
 
 type Mine = Awaited<ReturnType<typeof myBoost>>;
 
-function Standing({ mine, studio }: { mine: Mine; studio: string | null }) {
+function Standing({ mine, split, studio }: { mine: Mine; split: Split | null; studio: string | null }) {
   const now = new Date();
   const own = mine.boosts > 0;
   const months = mine.since ? monthsBetween(mine.since, now) : 0;
@@ -184,6 +185,12 @@ function Standing({ mine, studio }: { mine: Mine; studio: string | null }) {
               ? `Thank you. ${months > 0 ? `That is ${months === 1 ? "one month" : `${months} months`} without a break.` : "You have only just started, and it already helps."}`
               : `Staff lent you this tier${mine.giftUntil ? ` until ${day(mine.giftUntil)}` : ""}. It brings everything on the forum except the coins.`}
         </p>
+        {split && (
+          <div className="mt-4">
+            <p className="mb-1 text-sm text-muted-foreground">Your coins right now</p>
+            <CoinSplit split={split} />
+          </div>
+        )}
         <div className="mt-5 flex flex-wrap gap-2">
           <Button asChild variant="gold">
             <Link href={studio ?? "/characters/new"}>{studio ? "Put the gold on a card" : "Make a character"}</Link>

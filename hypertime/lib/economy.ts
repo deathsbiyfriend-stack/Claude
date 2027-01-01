@@ -128,7 +128,7 @@ export async function buyItem(userId: string, input: { itemId: string; character
       cost = priceAtRank(item.cost, getRank(stats.total, await getRanks(tx)).order);
     }
 
-    const { left: coins, boostCoins } = await charge(tx, userId, cost, item.type, item.name);
+    const { left: coins, boostCoins, split } = await charge(tx, userId, cost, item.type, item.name);
     let undo: Undo | null = null;
     const half = item.type === "COSMETIC" && cost < item.cost;
     await tx.coinTransaction.create({ data: { userId, amount: -cost, reason: `Bought ${item.name}${half ? `, for half of ${item.cost} as a booster` : ""}` } });
@@ -177,7 +177,7 @@ export async function buyItem(userId: string, input: { itemId: string; character
     }
 
     await tx.purchase.create({ data: { userId, itemId: item.id, characterId: undo ? input.characterId : null, name: item.name, type: item.type, cost, boostCoins, undo: undo ?? undefined, fullUntil: fullUntil(new Date()) } });
-    return { coins, item: { id: item.id, name: item.name, type: item.type, card: item.cosmeticType === "CARD" }, upgraded, resisted };
+    return { coins, split, item: { id: item.id, name: item.name, type: item.type, card: item.cosmeticType === "CARD" }, upgraded, resisted };
   });
 }
 

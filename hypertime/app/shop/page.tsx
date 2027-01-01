@@ -6,7 +6,7 @@ import { BLUR } from "@/components/avatar";
 import { CardWindow, type OnSale } from "@/components/cards/show-window";
 import { CanonSlots } from "@/components/characters/canon-slots";
 import { RankUpCard } from "@/components/characters/rank-up";
-import { Coin } from "@/components/coins";
+import { Coin, CoinSplit } from "@/components/coins";
 import { toLoadout } from "@/components/cosmetics";
 import Link from "@/components/link";
 import { SkinPicture } from "@/components/phone/skin-picture";
@@ -19,12 +19,13 @@ import { CustomBanner } from "@/components/shop/custom-banner";
 import { FinishWindow } from "@/components/shop/finish-window";
 import { FontWindow } from "@/components/shop/font-window";
 import { ResistanceButton } from "@/components/shop/resistance-dialog";
+import { StrengthNote } from "@/components/shop/strength-note";
 import { TrainingButton } from "@/components/shop/training-dialog";
 import { Wardrobe } from "@/components/shop/wardrobe";
 import { Button } from "@/components/ui/button";
 import { pickStats } from "@/lib/attributes";
 import { priceFor } from "@/lib/boosters/perks";
-import { forStrength, fromBoost } from "@/lib/boosters/purse";
+import { forStrength, fromBoost, splitOf } from "@/lib/boosters/purse";
 import { readSwitches, topTier } from "@/lib/boosters/state";
 import { cardsFor } from "@/lib/cards/cards";
 import { PART_KEYS, pieceOf } from "@/lib/cards/catalog";
@@ -49,7 +50,7 @@ export const metadata: Metadata = { title: "Shop" };
 
 export default async function ShopPage() {
   const viewer = await getViewer();
-  const [items, held, allowed, characters, ranks, power, switches] = await Promise.all([
+  const [items, held, allowed, characters, ranks, power, switches, split] = await Promise.all([
     db.shopItem.findMany({ where: { available: true, ...onSaleTo(viewer) }, orderBy: [{ cost: "asc" }, { name: "asc" }] }),
     viewer ? db.inventory.findMany({ where: { userId: viewer.id }, select: { itemId: true, quantity: true, equipped: true, art: true } }) : [],
     viewer ? allowance(db, viewer.id) : null,
@@ -59,6 +60,7 @@ export default async function ShopPage() {
     getRanks(),
     viewer ? forStrength(viewer) : 0,
     readSwitches(),
+    viewer && splitOf(viewer),
   ]);
   const tier = viewer?.boosterTier ?? 0;
   const soon = (d: Date | null) => (d && d > new Date() ? d.toLocaleDateString("en", { day: "numeric", month: "long", timeZone: "UTC" }) : undefined);
@@ -105,11 +107,19 @@ export default async function ShopPage() {
         title="Shop"
         actions={
           viewer && (
-            <p className="flex items-center gap-2.5 text-lg">
-              <Coin className="size-8" />
-              <span className="num text-4xl font-extrabold">{viewer.coins.toLocaleString("en-US")}</span>
-              <span className="text-muted-foreground">coins</span>
-            </p>
+            <div>
+              <p className="flex items-center gap-2.5 text-lg">
+                <Coin className="size-8" />
+                <span className="num text-4xl font-extrabold">{viewer.coins.toLocaleString("en-US")}</span>
+                <span className="text-muted-foreground">coins</span>
+              </p>
+              {split && (
+                <>
+                  <CoinSplit split={split} className="mt-2" />
+                  <p className="mt-1.5 max-w-xs text-sm text-muted-foreground">Coins from boosting buy everything except ranks, training, resistances and healing.</p>
+                </>
+              )}
+            </div>
           )
         }
       >
@@ -156,11 +166,7 @@ export default async function ShopPage() {
         <h2 id="power" className="mb-4 text-3xl">
           Power
         </h2>
-        {viewer && fromBoost(viewer) > 0 && power < viewer.coins && (
-          <p className="-mt-2 mb-4 max-w-3xl text-muted-foreground">
-            <strong className="num text-foreground">{fromBoost(viewer).toLocaleString("en-US")}</strong> of your coins came with your boost. Those buy anything on this page except what makes a character stronger, so here you have <strong className="num text-foreground">{Math.max(0, power).toLocaleString("en-US")}</strong>.
-          </p>
-        )}
+        <StrengthNote what="everything in this part" className="-mt-2 mb-4 max-w-3xl text-muted-foreground" />
         <ul className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
           {items
             .filter((i) => !["COSMETIC", "CANON_SLOT", "OC_TOKEN"].includes(i.type))

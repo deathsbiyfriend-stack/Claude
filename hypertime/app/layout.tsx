@@ -21,6 +21,7 @@ import { Toaster } from "@/components/toaster";
 import { ConfirmBanner } from "@/components/account/confirm";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ViewerProvider } from "@/components/viewer-context";
+import { splitOf } from "@/lib/boosters/purse";
 import { getRanks } from "@/lib/economy";
 import { SITE } from "@/lib/site";
 import { siteUrl } from "@/lib/site-url";
@@ -41,7 +42,7 @@ async function currentTheme(setting?: "dark" | "light") {
 export default async function RootLayout({ children }: LayoutProps<"/">) {
   const [viewer, ranks] = await Promise.all([getViewer(), getRanks()]);
   const dark = (await currentTheme(viewer?.settings.theme)) === "dark";
-  const client = viewer && { id: viewer.id, username: viewer.username, role: viewer.role, coins: viewer.coins, avatarUrl: viewer.avatarUrl, settings: viewer.settings };
+  const client = viewer && { id: viewer.id, username: viewer.username, role: viewer.role, coins: viewer.coins, split: await splitOf(viewer), avatarUrl: viewer.avatarUrl, settings: viewer.settings };
 
   return (
     <html lang="en" className={dark ? "dark" : undefined} data-motion={viewer?.settings.animationLevel ?? "full"} data-plain-posts={viewer?.settings.plainPosts || undefined}>
