@@ -362,7 +362,24 @@ describe.skipIf(!TEST_DB)("NPCs", { timeout: 20_000 }, () => {
       await refused(economy.buyItem(people.bruce.id, { itemId: training.id, characterId: id, attribute: "combat" }), 400);
       await refused(economy.buyItem(people.bruce.id, { itemId: resistance.id, characterId: id, damageType: "cold" }), 400);
       await db.shopItem.deleteMany({ where: { name: { startsWith: "Test " } } });
-      await refused(characters.setRanked(people.admin, id, false), 400);
+    });
+    it("lets an admin move anybody’s NPC out of the ranking and back", async () => {
+      const { id } = await make("bruce", "Alfred", 100);
+      await approve(id);
+      const { id: mayor } = await make("mod", "The Mayor", 900, { forForum: true });
+      const told = () => db.notification.findMany({ where: { title: { contains: "the ranking" } }, orderBy: { createdAt: "asc" }, select: { userId: true, title: true } });
+      for (const npc of [id, mayor]) await characters.setRanked(people.admin, npc, false);
+      const roster = await characters.listRoster();
+      // Whoever is out comes after everybody who is in, however strong they are.
+      expect(roster.filter((c) => c.unranked).map((c) => c.name)).toEqual(["The Mayor", "Alfred"]);
+      expect(roster.slice(-2).map((c) => c.name)).toEqual(["The Mayor", "Alfred"]);
+      expect((await characters.getCharacter(id, null))!.stats!.total).toBe(100);
+      // Their player is told. Nobody is told about the forum's own.
+      expect(await told()).toEqual([{ userId: people.bruce.id, title: "Alfred is now beyond the ranking" }]);
+      await characters.setRanked(people.admin, id, true);
+      expect((await characters.listRoster()).filter((c) => c.unranked).map((c) => c.name)).toEqual(["The Mayor"]);
+      expect((await told()).map((n) => n.title)).toEqual(["Alfred is now beyond the ranking", "Alfred is back in the ranking"]);
+      expect((await characters.listRoster({ ranked: true })).map((c) => c.name).sort()).toEqual(["Bruce Wayne", "Clark Kent"]);
     });
     it("counts on the Time Stream like anybody of theirs", async () => {
       const { id } = await make("bruce", "Alfred");

@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { api, errorMessage, useRequest } from "@/lib/client";
 import { Button } from "../ui/button";
 
-/** Admins: whether a character has a place in the ranking. Their sheet stays the same either way. */
+/** Admins: whether a character or an NPC stands in the ranking. Their sheet stays the same either way. */
 export function RankingToggle({ character }: { character: { id: string; name: string; unranked: boolean } }) {
   const router = useRouter();
   const { run, pending } = useRequest();

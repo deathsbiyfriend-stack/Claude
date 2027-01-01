@@ -9,6 +9,7 @@ import type { NpcOffice } from "@/lib/npcs/office";
 import { Portrait } from "../avatar";
 import { NpcTag } from "../characters/npc-tag";
 import { RestoreNpc } from "../characters/npc-tools";
+import { RankingToggle } from "../characters/ranking-toggle";
 import { Field, FormError } from "../field";
 import { StatusTag } from "../page-header";
 import { Button } from "../ui/button";
@@ -130,13 +131,16 @@ export function NpcDesk({ office, q }: { office: NpcOffice; q: string }) {
           ))}
         </Group>
       )}
-      <Group title={`Every NPC (${total})`} about="Players make and delete their own. You can move one to another player, or to the forum.">
+      <Group title={`Every NPC (${total})`} about="Players make and delete their own. You can move one to another player, or to the forum, and take any of them out of the ranking.">
         {cast.length === 0 ? (
           <li className="text-muted-foreground">{nothing}</li>
         ) : (
           cast.map((c) => (
             <NpcRow key={c.id} npc={c}>
-              <MoveNpc npc={{ id: c.id, name: c.alias || c.name, forum: c.isSystemNpc, player: c.user.username }} />
+              <div className="flex flex-wrap gap-2">
+                <RankingToggle character={{ id: c.id, name: c.alias || c.name, unranked: c.unranked }} />
+                <MoveNpc npc={{ id: c.id, name: c.alias || c.name, forum: c.isSystemNpc, player: c.user.username }} />
+              </div>
             </NpcRow>
           ))
         )}

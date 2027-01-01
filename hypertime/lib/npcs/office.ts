@@ -109,7 +109,7 @@ export async function sweepNpcs(now = new Date()) {
 const PAGE = 100;
 /** The admin's list: whoever has no player to look after them, what can be erased, and everybody else. */
 export async function npcOffice(q?: string) {
-  const select = { id: true, name: true, alias: true, portraitUrl: true, isSystemNpc: true, moderationStatus: true, droppedAt: true, deletionReason: true, user: { select: { username: true } }, stats: { select: { total: true, rank: true } }, _count: { select: { posts: true } } } satisfies Prisma.CharacterSelect;
+  const select = { id: true, name: true, alias: true, portraitUrl: true, isSystemNpc: true, unranked: true, moderationStatus: true, droppedAt: true, deletionReason: true, user: { select: { username: true } }, stats: { select: { total: true, rank: true } }, _count: { select: { posts: true } } } satisfies Prisma.CharacterSelect;
   const has = q ? { contains: q, mode: "insensitive" as const } : undefined;
   const named: Prisma.CharacterWhereInput = has ? { OR: [{ name: has }, { alias: has }, { user: { username: has } }] } : {};
   const [adrift, deleted, cast, total] = await Promise.all([

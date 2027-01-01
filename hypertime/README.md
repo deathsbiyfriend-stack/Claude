@@ -102,7 +102,7 @@ The forum's name and tagline are in `lib/site.ts`.
 
 Boards, factions, ranks, shop stock and announcements are edited at `/admin`. Boards and their sections can be moved up and down there: `boards.order` always says what the page shows (`lib/boards.ts`). A board or faction can only be deleted while nothing is in it.
 
-Admins can take a character out of the ranking with a button on the character’s page. It is meant for the likes of the Endless. They keep their sheet, stand in a section of their own on the roster, and no longer count towards anybody’s place or their faction’s combined total.
+Admins can take a character, or anybody’s NPC, out of the ranking with a button on their page. The NPC list under Admin has the same button. It is meant for the likes of the Endless. They keep their sheet, stand in a section of their own on the roster, and no longer count towards anybody’s place or their faction’s combined total.
 
 A character has one main team and up to four sub-teams, all optional. The order is `place` in `faction_members`, with the main team at 0, and the rules are in `lib/teams.ts`. Changing teams needs no approval. Everybody counts towards the combined total of their main team only.
 

@@ -154,7 +154,7 @@ export default async function CharacterPage({ params }: PageProps<"/characters/[
                 {rejectable && <RejectCharacter character={{ id: c.id, name: display }} player={c.user.username} npc={c.isNpc} />}
                 {viewer?.role === "ADMIN" && c.isNpc && !dropped && <MoveNpc npc={{ id: c.id, name: display, forum: c.isSystemNpc, player: c.user.username }} />}
                 {viewer?.role === "ADMIN" && !c.isNpc && !dropped && <SetAttributes character={{ id: c.id, name: display, stats: pickStats(c.stats), fighting: c.fighting }} />}
-                {viewer?.role === "ADMIN" && !c.isNpc && !dropped && <RankingToggle character={{ id: c.id, name: display, unranked: c.unranked }} />}
+                {viewer?.role === "ADMIN" && !dropped && <RankingToggle character={{ id: c.id, name: display, unranked: c.unranked }} />}
                 {c.keeps && !dropped && (
                   <Button asChild variant="gold">
                     <Link href={`/characters/${c.id}/card`}>{shown ? "Change their card" : "Design their card"}</Link>
@@ -185,7 +185,7 @@ export default async function CharacterPage({ params }: PageProps<"/characters/[
                   <span className="num font-bold">#{c.place}</span> in the ranking
                 </Link>
               )}
-              {c.approved && c.unranked && !c.isNpc && (
+              {c.approved && c.unranked && (
                 <Link href="/roster#beyond" className="font-bold hover:underline">
                   Beyond the ranking
                 </Link>

@@ -28,8 +28,8 @@ export default async function RosterPage({ searchParams }: PageProps<"/roster">)
   const [characters, factions, ranks] = await Promise.all([listRoster(filter), db.faction.findMany({ orderBy: { name: "asc" }, select: { slug: true, name: true } }), getRanks()]);
   const filtered = Boolean(filter.q || filter.faction || filter.rank);
   const changed = filtered || !npcs;
-  const ranked = characters.filter((c) => !c.unranked || c.isNpc);
-  const beyond = characters.filter((c) => c.unranked && !c.isNpc);
+  const ranked = characters.filter((c) => !c.unranked);
+  const beyond = characters.filter((c) => c.unranked);
   // NPCs are in the list, but only the characters people play are counted.
   const places = new Map(ranked.filter((c) => !c.isNpc).map((c, i) => [c.id, i + 1]));
   const scale = sharedScale((ranked.length > 0 ? ranked : beyond).map((c) => c.stats));
@@ -103,7 +103,7 @@ export default async function RosterPage({ searchParams }: PageProps<"/roster">)
           {beyond.length > 0 && (
             <section id="beyond" className={cn("scroll-mt-24", ranked.length > 0 && "mt-12")}>
               <h2 className="text-3xl">Beyond the ranking</h2>
-              <p className="mt-1.5 mb-5 max-w-prose text-lg text-muted-foreground">Too big to compare with anybody else. They have a sheet like everyone, but do not take up a place.</p>
+              <p className="mt-1.5 mb-5 max-w-prose text-lg text-muted-foreground">{beyond.some((c) => c.isNpc) ? "They stand apart from the list above. They have a sheet like everyone, but do not take up a place." : "Too big to compare with anybody else. They have a sheet like everyone, but do not take up a place."}</p>
               <ul className="space-y-1.5">
                 {beyond.map((c) => (
                   <Row key={c.id} character={c} scale={scale} />

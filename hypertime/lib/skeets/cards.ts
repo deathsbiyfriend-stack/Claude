@@ -62,7 +62,7 @@ export function sheetCard(c: CharacterSheet) {
     .setURL(at(`/characters/${c.id}`))
     .setDescription(`${c.isNpc ? `${c.alias ? `${plain(c.name)}. ` : ""}${c.isSystemNpc ? "An NPC of the forum. Anybody can write as them." : `An NPC of **${plain(c.user.username)}**`}` : `${c.alias ? `${plain(c.name)}, played` : "Played"} by **${plain(c.user.username)}**`}${teams.length > 0 ? `\n${plain(teamLine(teams.map((t) => t.name)))}` : ""}${words ? `\n${words}` : ""}\n${statBars(c.stats)}`)
     .addFields(
-      { name: "Rank", value: `${c.rank.rankName}\n${count(c.stats.total, "point")}${c.place ? `, #${c.place}` : c.approved && c.unranked && !c.isNpc ? "\nBeyond the ranking" : ""}`, inline: true },
+      { name: "Rank", value: `${c.rank.rankName}\n${count(c.stats.total, "point")}${c.place ? `, #${c.place}` : c.approved && c.unranked ? "\nBeyond the ranking" : ""}`, inline: true },
       { name: "In a fight", value: `${c.hp} HP\n${c.energyPool} energy`, inline: true },
       { name: "Record", value: `${count(c.record.wins, "win")}\n${count(c.record.losses, "loss", "losses")}${c.skirmishWins + c.skirmishLosses > 0 ? `\nSkirmishes: ${recordWords(c.skirmishWins, c.skirmishLosses)}` : ""}`, inline: true },
     );

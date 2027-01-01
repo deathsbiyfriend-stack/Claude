@@ -348,21 +348,25 @@ export async function setAttributes(viewer: Viewer, id: string, stats: StatBlock
   return { total: saved.total, rank: saved.rank };
 }
 
-/** Admins only. Takes a character out of the ranking, or puts them back. Nothing on the sheet changes. */
+/** Admins only. Takes a character or any NPC out of the ranking, or puts them back. Nothing on the sheet changes. */
 export async function setRanked(viewer: Viewer, id: string, ranked: boolean) {
-  const character = await db.character.findUnique({ where: { id }, select: { name: true, alias: true, userId: true, isNpc: true } });
+  const character = await db.character.findUnique({ where: { id }, select: { name: true, alias: true, userId: true, isNpc: true, isSystemNpc: true } });
   if (!character) throw new ApiError(404, "That character does not exist.");
-  if (character.isNpc) throw new ApiError(400, "NPCs are never in the ranking.");
   const changed = await db.$transaction(async (tx) => {
     const { count } = await tx.character.updateMany({ where: { id, unranked: ranked }, data: { unranked: !ranked } });
     if (count > 0) await tx.moderationAction.create({ data: { moderatorId: viewer.id, targetType: "CHARACTER", targetId: id, action: ranked ? "RANK" : "UNRANK" } });
     return count > 0;
   });
-  if (changed && character.userId !== viewer.id)
+  // The forum’s NPCs belong to nobody in particular, so there is nobody to tell.
+  if (changed && !character.isSystemNpc && character.userId !== viewer.id)
     await notify(character.userId, {
       type: "MODERATION",
       title: `${character.alias || character.name} is ${ranked ? "back in" : "now beyond"} the ranking`,
-      body: ranked ? "They have a place among the other characters again." : "Some characters are too big to compare. They keep their stats, and no longer take up a place.",
+      body: character.isNpc
+        ? `${ranked ? "They stand between the others on the roster again." : "An admin moved them out of the main list on the roster."} Nothing on their sheet has changed.`
+        : ranked
+          ? "They have a place among the other characters again."
+          : "Some characters are too big to compare. They keep their stats, and no longer take up a place.",
       href: `/characters/${id}`,
     });
   return { ranked };
