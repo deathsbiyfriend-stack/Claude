@@ -17,6 +17,8 @@ import { TimeAgo } from "../time-ago";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../ui/tabs";
 import { useViewer } from "../viewer-context";
 import { AdReview, NoPrizeReview, NothingFromTheRack, PictureReview, ReportedLetters, RunReview, USES } from "./comic-review";
+import { PinIcon } from "../atlas/pin-icon";
+import { PinReview } from "../atlas/pin-review";
 import { EventReview } from "./event-review";
 import { ImmunityDesk } from "./immunity-desk";
 import { ScaleDesk } from "./scale-desk";
@@ -25,8 +27,8 @@ import { ReviewForm, type ReviewAction } from "./review-form";
 import { SheetReview } from "./sheet-review";
 import { ThreatReview } from "./threat-review";
 
-type Kind = "CHARACTER" | "NPC" | "THREAT_FILE" | "CODEX" | "TIMELINE_EVENT" | "COMIC_RUN" | "COMIC_COVER" | "COMIC_AD" | "NO_PRIZE";
-type Item = { key: string; /** Where one list holds two kinds of thing. */ kind?: Kind; id: string; seen?: Date; title: string; by: string; ownerId: string | null; since: Date; image: string | null; /** The tier of whoever sent it in, which only decides how soon it is read. */ booster?: number; body: ReactNode };
+type Kind = "CHARACTER" | "NPC" | "THREAT_FILE" | "CODEX" | "TIMELINE_EVENT" | "COMIC_RUN" | "COMIC_COVER" | "COMIC_AD" | "NO_PRIZE" | "MAP_PIN";
+type Item = { key: string; /** Where one list holds two kinds of thing. */ kind?: Kind; id: string; seen?: Date; title: string; by: string; ownerId: string | null; since: Date; image: string | null; /** In place of a picture. */ mark?: ReactNode; /** The tier of whoever sent it in, which only decides how soon it is read. */ booster?: number; body: ReactNode };
 
 const DONE: Record<ReviewAction, string> = { APPROVE: "Approved", DENY: "Sent back" };
 
@@ -102,6 +104,20 @@ export function Desk({ queue, phone, comics, log, tab }: { queue: Queue; phone: 
     ),
   }));
 
+  const pins: Item[] = queue.pins.map((p) => ({
+    key: `${p.id}:${+new Date(p.updatedAt)}`,
+    id: p.id,
+    seen: p.updatedAt,
+    title: p.name,
+    by: p.owner?.username ?? "Nobody",
+    ownerId: p.owner?.id ?? null,
+    since: p.createdAt,
+    booster: p.boosterTier,
+    image: null,
+    mark: <span className="grid aspect-[4/5] w-11 shrink-0 place-items-center rounded-sm text-[#0b1220]" style={{ background: p.color ?? "#ffc629" }}><PinIcon icon={p.icon} className="size-6" /></span>,
+    body: <PinReview pin={p} />,
+  }));
+
   const rack = comics.queue;
   const runs: Item[] = rack.runs.map((r) => ({
     key: `${r.id}:${+new Date(r.updatedAt)}`,
@@ -133,13 +149,14 @@ export function Desk({ queue, phone, comics, log, tab }: { queue: Queue; phone: 
     { value: "comics", label: "Comics", count: comics.counts.comics },
     { value: "comic-art", label: "Comic art", count: comics.counts.comicArt },
     { value: "no-prizes", label: "No-Prizes", count: comics.counts.noPrizes },
+    { value: "maps", label: "Atlas", count: queue.totals.pins },
     { value: "log", label: "Log", count: 0 },
   ];
   const start = tabs.some((t) => t.value === tab) ? tab : (tabs.find((t) => t.count > 0)?.value ?? "characters");
 
   return (
     <Tabs defaultValue={start}>
-      <TabsList className="mb-8 max-sm:h-auto! max-sm:w-full max-sm:flex-wrap max-sm:justify-start max-sm:[&_button]:h-9 max-sm:[&_button]:flex-auto max-sm:[&_button]:px-2">
+      <TabsList className="mb-8 h-auto! max-w-full flex-wrap justify-start max-sm:w-full [&_button]:h-9 [&_button]:px-2.5 max-sm:[&_button]:flex-auto max-sm:[&_button]:px-2">
         {tabs.map((t) => (
           <TabsTrigger key={t.value} value={t.value}>
             {t.label}
@@ -180,6 +197,9 @@ export function Desk({ queue, phone, comics, log, tab }: { queue: Queue; phone: 
       </TabsContent>
       <TabsContent value="no-prizes">
         <Triage kind="NO_PRIZE" items={noPrizes} empty="No mistakes have been reported" />
+      </TabsContent>
+      <TabsContent value="maps">
+        <Triage kind="MAP_PIN" items={pins} empty="No addresses are waiting" />
       </TabsContent>
       <TabsContent value="log">
         <Log log={log} />
@@ -227,7 +247,7 @@ function Triage({ kind, items, empty }: { kind: Kind; items: Item[]; empty: stri
                 onClick={() => setChosen(i.id)}
                 className={cn("flex w-full items-center gap-3 rounded-md border-2 border-transparent bg-card p-2 text-left outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/60", i.id === current.id && "border-gold bg-accent")}
               >
-                <Portrait src={i.image} name={i.title} className="w-11 shrink-0" sizes="44px" />
+                {i.mark ?? <Portrait src={i.image} name={i.title} className="w-11 shrink-0" sizes="44px" />}
                 <span className="min-w-0">
                   <span className="flex items-center gap-1.5 leading-tight font-bold">
                     <span className="truncate">{i.title}</span>
@@ -275,6 +295,15 @@ const VERB: Record<string, string> = {
   UNPIN: "unpinned",
   END_FIGHT: "ended the fight in",
   BAN: "banned",
+  ATLAS_MOVE: "moved on the Atlas:",
+  THREAD_PLACE: "set the scene of",
+  MAP_PIN_EDIT: "changed the address",
+  MAP_PIN_DELETE: "took an address off the map:",
+  MAP_REGION_CREATE: "put on the map:",
+  MAP_REGION_EDIT: "changed the place",
+  MAP_REGION_DELETE: "took a place off the map:",
+  MAP_INCIDENT_CREATE: "put up a notice on the map:",
+  MAP_INCIDENT_DELETE: "took down a notice on the map:",
   UNBAN: "lifted the ban on",
   NPC_DELETE: "deleted the NPC",
   NPC_TRANSFER: "moved the NPC",

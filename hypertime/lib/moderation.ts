@@ -1,4 +1,5 @@
 import { ApiError } from "./api";
+import { judgePin, pinsWaiting } from "./atlas/pins";
 import { threadTurned } from "./comics/count";
 import { comicsWaiting, judgeAd, judgePicture } from "./comics/desk";
 import { judgeError } from "./comics/prizes";
@@ -20,7 +21,7 @@ import { toSheet } from "./sheet-diff";
 import { eventLink, tellCause } from "./timeline/tell";
 import { wantedPlayed } from "./wanted";
 
-type Review = { targetType: "CHARACTER" | "POST" | "CODEX" | "TIMELINE_EVENT" | "THREAT_FILE" | "COMIC_RUN" | "COMIC_COVER" | "COMIC_AD" | "NO_PRIZE"; targetId: string; action: "APPROVE" | "DENY" | "RELEASE_COMMENT" | "HIDE_COMMENT"; comment?: string; seen?: Date };
+type Review = { targetType: "CHARACTER" | "POST" | "CODEX" | "TIMELINE_EVENT" | "THREAT_FILE" | "COMIC_RUN" | "COMIC_COVER" | "COMIC_AD" | "NO_PRIZE" | "MAP_PIN"; targetId: string; action: "APPROVE" | "DENY" | "RELEASE_COMMENT" | "HIDE_COMMENT"; comment?: string; seen?: Date };
 
 export const audit = (moderatorId: string, r: { targetType: string; targetId: string; action: string; comment?: string | null }) =>
   db.moderationAction.create({ data: { moderatorId, targetType: r.targetType, targetId: r.targetId, action: r.action, comment: r.comment ?? null } });
@@ -139,6 +140,9 @@ export async function review(viewer: Viewer, input: Review) {
     assertNotOwn(viewer, row ? ("run" in row ? row.run.ownerId : row.ownerId) : null);
     waited = row?.moderationStatus === "PENDING";
     ({ owner, title, href } = await judge(input.targetId, status, comment, input.seen));
+  } else if (input.targetType === "MAP_PIN") {
+    assertNotOwn(viewer, (await db.mapPin.findUnique({ where: { id: input.targetId }, select: { ownerId: true } }))?.ownerId ?? null);
+    ({ owner, title, href } = await judgePin(input.targetId, status, comment, input.seen));
   } else {
     const entry = await db.codexEntry.findUnique({ where: { id: input.targetId } });
     if (!entry) throw new ApiError(404, "That entry no longer exists.");
@@ -189,7 +193,7 @@ export async function pinThread(viewer: Viewer, threadId: string, pinned: boolea
 }
 
 export async function pendingCounts() {
-  const [characters, npcs, codex, immunities, events, phone, files, rack, scales] = await Promise.all([
+  const [characters, npcs, codex, immunities, events, phone, files, rack, scales, pins] = await Promise.all([
     db.character.count({ where: { moderationStatus: "PENDING", isNpc: false } }),
     db.character.count({ where: { moderationStatus: "PENDING", isNpc: true, droppedAt: null } }),
     db.codexEntry.count({ where: { moderationStatus: "PENDING" } }),
@@ -199,6 +203,7 @@ export async function pendingCounts() {
     db.threatFile.count({ where: { moderationStatus: "PENDING", character: { droppedAt: null } } }),
     comicsWaiting(),
     db.character.count({ where: { scaleAsk: { not: null }, droppedAt: null } }),
+    pinsWaiting(),
   ]);
-  return { characters, npcs, codex, immunities, events, phone, files, scales, ...rack, total: characters + npcs + codex + immunities + events + phone + files + scales + rack.comics + rack.comicArt + rack.noPrizes };
+  return { characters, npcs, codex, immunities, events, phone, files, scales, pins, ...rack, total: characters + npcs + codex + immunities + events + phone + files + scales + pins + rack.comics + rack.comicArt + rack.noPrizes };
 }

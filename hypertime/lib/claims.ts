@@ -1,6 +1,7 @@
 import { pictureFiles } from "./cards/pictures";
 import { removeImage } from "./uploads";
 import { ApiError } from "./api";
+import { recountSoon } from "./atlas/territory";
 import { returnToken } from "./characters";
 import { endFight } from "./combat";
 import { busyWith } from "./fighters";
@@ -71,6 +72,7 @@ export async function dropCharacter(viewer: Viewer, id: string) {
   });
   if (lost > 0) coinsChanged(viewer.id);
   if (!unused) await leaveFights([id]);
+  recountSoon();
   await settlePhone(id);
   await Promise.all(files.map(removeImage));
   queueChanged();
@@ -95,6 +97,7 @@ export async function rejectCharacter(viewer: Viewer, id: string, reason: string
     await leaveRegistry(tx, id, viewer.id, "The character was rejected");
     await tx.character.update({ where: { id }, data: { approved: false, moderationStatus: "DENIED", modComment: reason } });
   });
+  recountSoon();
   await settlePhone(id);
   for (const fight of character.combatants) await endFight(viewer, fight.encounterId).catch((error) => void (error instanceof ApiError || console.error(error)));
   await leaveFights([id]);

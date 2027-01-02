@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { SKIN_KEYS } from "./atlas/skins";
 
 const theme = z.enum(["dark", "light"]);
 const animationLevel = z.enum(["full", "reduced"]);
@@ -16,11 +17,13 @@ export const settingsSchema = z.object({
   colors: colors.default([]),
   /** Every post in the forum's own colours and fonts, whatever its writer chose. */
   plainPosts: z.boolean().default(false),
+  /** How the Atlas is drawn for them. */
+  mapSkin: z.enum(SKIN_KEYS).default("modern").catch("modern"),
 });
 
 /** A change to some of them. Without the defaults above, which would put back every setting left out. */
 export const settingsPatchSchema = z
-  .object({ theme, musicAutoplay: z.boolean(), notifications: z.object({ modApproval: z.boolean(), mentions: z.boolean(), turns: z.boolean().default(true) }), animationLevel, colors, plainPosts: z.boolean() })
+  .object({ theme, musicAutoplay: z.boolean(), notifications: z.object({ modApproval: z.boolean(), mentions: z.boolean(), turns: z.boolean().default(true) }), animationLevel, colors, plainPosts: z.boolean(), mapSkin: z.enum(SKIN_KEYS) })
   .partial();
 
 export type Settings = z.infer<typeof settingsSchema>;

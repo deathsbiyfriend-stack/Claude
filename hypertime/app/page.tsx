@@ -1,5 +1,6 @@
 import { ArrowRight, Newspaper, Swords, Wrench } from "lucide-react";
 import Image from "next/image";
+import { HomeMap } from "@/components/atlas/home-map";
 import { Portrait, UserAvatar } from "@/components/avatar";
 import { toLoadout } from "@/components/cosmetics";
 import { HomeCorner } from "@/components/comics/home-corner";
@@ -17,6 +18,7 @@ import { PhoneLink } from "@/components/shell/phone-button";
 import { Star } from "@/components/timeline/star";
 import { TimeAgo } from "@/components/time-ago";
 import { Button } from "@/components/ui/button";
+import { atAGlance } from "@/lib/atlas/view";
 import { listRoster } from "@/lib/characters";
 import { freeToClaim } from "@/lib/claims";
 import { comicsForHome } from "@/lib/comics/around";
@@ -32,7 +34,7 @@ import { getViewer } from "@/lib/viewer";
 
 export default async function HomePage() {
   const viewer = await getViewer();
-  const [boards, announcements, dropped, posts, history, top, pulse, bosses, skirmishes, comics] = await Promise.all([
+  const [boards, announcements, dropped, posts, history, top, pulse, bosses, skirmishes, comics, glance] = await Promise.all([
     boardOverview(viewer),
     latestNews(),
     freeToClaim(),
@@ -43,6 +45,7 @@ export default async function HomePage() {
     fightsNow(viewer, 3),
     skirmishesNow(viewer, 3),
     comicsForHome(viewer),
+    atAGlance(),
   ]);
 
   return (
@@ -108,6 +111,7 @@ export default async function HomePage() {
               </Link>
             </section>
           )}
+          {glance && <HomeMap glance={glance} skin={viewer?.settings.mapSkin} />}
           {dropped.length > 0 && (
             <section>
               <h2 className="mb-3 text-2xl">Free to claim</h2>

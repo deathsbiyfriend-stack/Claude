@@ -46,7 +46,10 @@ export async function SiteHeader() {
                 <Link href="/login">Sign in</Link>
               </Button>
               <Button asChild className="ml-1 max-sm:hidden">
-                <Link href="/register">Create an account</Link>
+                <Link href="/register">
+                  <span className="lg:max-xl:hidden">Create an account</span>
+                  <span className="hidden lg:max-xl:inline">Sign up</span>
+                </Link>
               </Button>
             </>
           )}

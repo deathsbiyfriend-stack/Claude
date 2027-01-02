@@ -21,6 +21,7 @@ import type { ReachKey, SupportKind, TwistKey } from "../lib/support";
 import type { AbilityType, Attribute, Role } from "../generated/prisma/enums";
 import { demoComics } from "./demo-comics";
 import { demoPhones } from "./demo-phone";
+import { demoAtlas } from "./demo-atlas";
 import { demoSkirmishes } from "./demo-skirmish";
 import { seedCore } from "./seed";
 
@@ -247,6 +248,9 @@ async function main() {
   // A day on their phones.
   const cast = { bruce: { viewer: narrows, characterId: bruce.id }, clark: { viewer: daily, characterId: clark.id }, diana: { viewer: isle, characterId: diana.id }, arthur: { viewer: deep, characterId: arthur.id }, wally: { viewer: kid, characterId: flash.id }, hal: { viewer: lantern, characterId: hal.id } };
   await demoPhones(cast);
+
+  // Where all of them are.
+  await demoAtlas({ bruce: cast.bruce, clark: cast.clark, diana: cast.diana, arthur: cast.arthur, barry: { viewer: kid, characterId: flash.id }, hal: { viewer: lantern, characterId: hal.id }, john: { viewer: lantern, characterId: john.id } }, mod);
 
   // And what became of it all, in print.
   await demoComics(cast, { mod, admin }, { rain, race, watch, embassy });

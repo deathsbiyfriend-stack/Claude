@@ -1,6 +1,7 @@
 "use client";
 import { BookImage, BookOpen, EllipsisVertical, Flag, Heart, Hourglass, Link2, Lock, MessageCircle, Reply, Share2, Trash2, Waypoints } from "lucide-react";
 import { useState, type MouseEvent, type ReactNode } from "react";
+import { PlaceLine } from "@/components/atlas/place-line";
 import Link from "@/components/link";
 import type { CommentView, Face as FaceType, Picture, PollView, PostView } from "@/lib/phone/view";
 import { cn } from "@/lib/utils";
@@ -160,6 +161,7 @@ export function PostCard({ post, whole }: { post: PostView; /** On a page of its
           </span>
         </Link>
       )}
+      {post.place && <PlaceLine place={post.place} className="text-[0.88em] font-semibold text-muted-foreground" />}
       <Held status={post.status} comment={post.comment} what="post" />
       {whole && (
         <time dateTime={post.at} className="block text-[0.88em] text-muted-foreground" suppressHydrationWarning>

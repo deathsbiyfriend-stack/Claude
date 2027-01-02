@@ -2,6 +2,7 @@
 import { ArrowDown, ArrowUp, ArrowUpRight, Flag, GitBranch, Link2, Pencil, Route, Smartphone, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
+import { PlaceLine } from "@/components/atlas/place-line";
 import { UserAvatar } from "@/components/avatar";
 import { Field, FormError } from "@/components/field";
 import Link from "@/components/link";
@@ -133,7 +134,7 @@ export function TimelineEventCard({ event, id, turn, eras, teams, faces, earlier
             {detail ? <Story>{detail.description}</Story> : problem ? <p className="text-lg text-muted-foreground">{problem}</p> : <p className="font-prose text-lg leading-relaxed text-muted-foreground">{event?.excerpt}</p>}
           </div>
 
-          {(people.length > 0 || team || detail?.thread || detail?.comic) && (
+          {(people.length > 0 || team || detail?.thread || detail?.comic || detail?.place) && (
             <dl className="mt-6 grid gap-x-8 gap-y-4 border-t pt-5 sm:grid-cols-2">
               {people.length > 0 && (
                 <div className="sm:col-span-2">
@@ -156,6 +157,14 @@ export function TimelineEventCard({ event, id, turn, eras, teams, faces, earlier
                       <span className="size-3 rounded-[2px]" style={{ background: team.color }} aria-hidden />
                       {team.name}
                     </Link>
+                  </dd>
+                </div>
+              )}
+              {detail?.place && (
+                <div>
+                  <dt className="mb-1 text-sm text-muted-foreground">Where</dt>
+                  <dd>
+                    <PlaceLine place={detail.place} className="font-bold" />
                   </dd>
                 </div>
               )}

@@ -4,6 +4,7 @@ import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
+import { PlacePicker } from "@/components/atlas/place-picker";
 import Link from "@/components/link";
 import { bySection, moveBoard, moveSection } from "@/lib/board-sections";
 import type { Board } from "@/lib/boards";
@@ -149,7 +150,7 @@ export function BoardEditor({ boards }: { boards: Row[] }) {
 function BoardForm({ board, sections, onDone }: { board?: Board; sections: string[]; onDone: () => void }) {
   const router = useRouter();
   const { run, pending, error, fields } = useRequest();
-  const [form, setForm] = useState({ name: board?.name ?? "", about: board?.about ?? "", art: board?.art ?? null, section: board?.section ?? sections[0] ?? "", inCharacter: board?.inCharacter ?? true });
+  const [form, setForm] = useState({ name: board?.name ?? "", about: board?.about ?? "", art: board?.art ?? null, section: board?.section ?? sections[0] ?? "", inCharacter: board?.inCharacter ?? true, locationRegionId: board?.locationRegionId ?? null });
   const [own, setOwn] = useState(sections.length === 0);
   return (
     <form
@@ -204,6 +205,11 @@ function BoardForm({ board, sections, onDone }: { board?: Board; sections: strin
       <label className="flex w-fit cursor-pointer items-center gap-3 font-semibold">
         <Switch checked={form.inCharacter} onCheckedChange={(inCharacter) => setForm({ ...form, inCharacter })} /> People post here in character
       </label>
+      {form.inCharacter && (
+        <Field id="board-setting" label="On the Atlas (optional)" hint="New threads here are set there, unless whoever starts one says otherwise." error={fields.locationRegionId} className="max-w-md">
+          <PlacePicker id="board-setting" label="On the Atlas" value={{ regionId: form.locationRegionId, pinId: null }} onChange={({ regionId }) => setForm({ ...form, locationRegionId: regionId })} none="Nowhere in particular" placeholder="Nowhere in particular" />
+        </Field>
+      )}
       <FormError>{error}</FormError>
       <div className="flex gap-2">
         <Button type="submit" disabled={pending}>

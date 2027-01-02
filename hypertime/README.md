@@ -122,6 +122,20 @@ A character has one main team and up to four sub-teams, all optional. The order 
 - **Run events** come from comics. `addRunEvent` puts one on the Time Stream when a comic becomes canon, after the events of the threads in it.
 - **Hundreds of events stay quick.** `layout.ts` works out where everything goes from set heights, so the page only draws what is near the screen once there are more than 200.
 
+## The Atlas
+
+`/maps` is ten maps drawn in code: Earth, and nine places you can go into from there. The rules are in `lib/atlas`, the drawings in `lib/atlas/worlds`, and the screens in `components/atlas`:
+
+- **It is a question, not a record.** `character_presences` is the only thing that is true. Who holds a place, what goes on there and what happened in Year 6 are all asked of the threads, fights, events and comics that have a `locationRegionId`. `map_incidents` holds only what a moderator puts up by hand.
+- **The plan and the drawing are apart.** `plan.ts` lists the places and canon addresses and fills the database through a migration. `worlds/*.ts` holds the water, streets and labels around them, and the browser paints those on two canvases (`paint.ts`). `worlds.test.ts` checks that every place lies inside its map and on its land.
+- **A city is a door.** `opensKey` on a place of Earth leads to its own map. Somebody in The Narrows counts, and shows, in Gotham City as well (`directory.ts`).
+- **Nobody is moved on their own.** Starting a scene somewhere else only asks (`move-prompt.tsx`). Posting where somebody already is keeps them from going stale.
+- **Who holds what** is counted again a moment after somebody moves (`territory.ts`), and every 15 minutes. A moderator can lock a place.
+- **Players' addresses** wait for a moderator until the player has twenty posts on the forum, counted from the last address that was turned down. The queue is the Atlas tab in Moderation, and Skeets.
+- **Live updates** are one small socket event for each map (`stir.ts`), and the page then asks for what changed. Without a socket it asks every 30 seconds.
+- **The looks** are in `skins.ts`. A look only changes colours, lettering and texture, never where something is.
+- The coastlines of Earth come from Natural Earth, which is in the public domain. Everything else is drawn for this site.
+
 ## The phone
 
 `/phone` is a phone that every approved character carries, with Pulse (a social feed), Messages, Photos and Settings. The rules are in `lib/phone` and the screens in `components/phone`:
@@ -300,6 +314,7 @@ npm test             # stat engine, combat, wiki text, sheet comparison
 npm run typecheck
 npm run lint
 npm run check:timeline   # opens the Time Stream in a browser with 500 events; see scripts/check-timeline.mjs
+npm run check:atlas      # opens the Atlas in a browser with 500 people on it; see scripts/check-atlas.mjs
 ```
 
 After changing `prisma/schema.prisma`, run `npm run db:migrate`. It also regenerates the client, which Prisma 7 no longer does by itself.

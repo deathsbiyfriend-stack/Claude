@@ -2,6 +2,7 @@
 import { useRouter } from "next/navigation";
 import { useCallback, useState } from "react";
 import { toast } from "sonner";
+import { PlacePicker, type Where } from "@/components/atlas/place-picker";
 import { Field, FormError } from "@/components/field";
 import { PostLookLink, SpeakerPicker } from "@/components/forum/speaker-picker";
 import { WritingBox } from "@/components/forum/writing-box";
@@ -21,7 +22,9 @@ type SpeakerWithTeams = Speaker & { /** The main one first. */ teams: { id: stri
 
 const NONE = "none";
 
-type Opening = { title: string; board: string; text: string; theme: string; speaker: string | null; /** The team whose page lists it. */ faction: string | null; /** Where on the Time Stream it takes place. */ place: Place | null };
+type Opening = { title: string; board: string; text: string; theme: string; speaker: string | null; /** The team whose page lists it. */ faction: string | null; /** Where on the Time Stream it takes place. */ place: Place | null; /** Where on the Atlas. Null is wherever its board is. */ setting: Where | null };
+/** A place that is gone by now is found out when it is sent. */
+const readSetting = (v: unknown): Where | null => (v && typeof v === "object" && "regionId" in v && (v.regionId === null || typeof v.regionId === "string") ? { regionId: v.regionId, pinId: "pinId" in v && typeof v.pinId === "string" ? v.pinId : null } : null);
 const words = (value: unknown) => (typeof value === "string" ? value : "");
 function kindFor(blank: Opening, boards: Board[], speakers: SpeakerWithTeams[], first: string | null): DraftKind<Opening> {
   return {
@@ -33,7 +36,7 @@ function kindFor(blank: Opening, boards: Board[], speakers: SpeakerWithTeams[], 
       const speaker = speakers.find((s) => s.id === stored.speaker)?.id ?? null;
       // Drafts from when a character had one team only say whether it was for theirs.
       const faction = typeof stored.faction === "string" ? stored.faction : stored.forFaction === true ? (speakers.find((s) => s.id === speaker)?.teams[0]?.id ?? null) : null;
-      return { title: words(stored.title), board: board?.slug ?? blank.board, text: words(stored.text), theme: words(stored.theme), speaker: speaker ?? (board?.inCharacter === false ? null : first), faction, place: readPlace(stored.place) };
+      return { title: words(stored.title), board: board?.slug ?? blank.board, text: words(stored.text), theme: words(stored.theme), speaker: speaker ?? (board?.inCharacter === false ? null : first), faction, place: readPlace(stored.place), setting: readSetting(stored.setting) };
     },
     fromText: (text) => ({ ...blank, text }),
   };
@@ -46,16 +49,17 @@ export function ThreadForm({ before, speakers, boards, initialBoard, initialFact
   const getBoard = (slug: string) => boards.find((b) => b.slug === slug);
   const [kind] = useState(() => {
     const first = startWith?.id ?? null;
-    return kindFor({ title: before?.next ?? "", board: initialBoard, text: "", theme: "", speaker: (getBoard(initialBoard)?.inCharacter ?? true) ? first : null, faction: initialFaction, place: null }, boards, speakers, first);
+    return kindFor({ title: before?.next ?? "", board: initialBoard, text: "", theme: "", speaker: (getBoard(initialBoard)?.inCharacter ?? true) ? first : null, faction: initialFaction, place: null, setting: null }, boards, speakers, first);
   });
   const draft = useDraft("new-thread", kind);
   const { keeper, back } = draft;
-  const { title, board, text, theme, speaker, faction, place } = draft.data;
+  const { title, board, text, theme, speaker, faction, place, setting } = draft.data;
   const [firstEvents, setFirstEvents] = useState<Record<string, string>>({});
   const [share, setShare] = useState(false);
   const setPlace = useCallback((place: Place | null) => keeper.set({ place }), [keeper]);
   const inCharacter = getBoard(board)?.inCharacter ?? true;
   const elsewhere = boards.find((b) => !b.inCharacter)?.name;
+  const where = setting ?? { regionId: getBoard(board)?.locationRegionId ?? null, pinId: null };
   const speaking = speakers.find((s) => s.id === speaker);
   // The page of a team is for whoever plays somebody on it.
   const teams = speaking && !speaking.isSystemNpc ? speaking.teams : [];
@@ -86,7 +90,7 @@ export function ThreadForm({ before, speakers, boards, initialBoard, initialFact
         void run(async () => {
           const made = await keeper.send(() =>
             api<{ id: string; coins: number; event?: { status: string } | { problem: string } | null }>("/api/threads", {
-              json: { title, category: board, content: text, characterId: speaker, factionId: listed, themeSongUrl: theme, continues: before?.id, timeline: inCharacter ? placeToSend(place, firstEvents) : undefined },
+              json: { title, category: board, content: text, characterId: speaker, factionId: listed, themeSongUrl: theme, continues: before?.id, timeline: inCharacter ? placeToSend(place, firstEvents) : undefined, ...(inCharacter && { locationRegionId: where.regionId, locationPinId: where.pinId }) },
             }),
           );
           const event = made.event && "status" in made.event ? (made.event.status === "PENDING" ? " Its event is with the moderators." : " Its event is on the Time Stream.") : "";
@@ -157,6 +161,11 @@ export function ThreadForm({ before, speakers, boards, initialBoard, initialFact
       <Field id="theme" label="Theme song (optional)" hint="A YouTube link, or a link to an audio file ending in .mp3, .ogg or .m4a. It plays while people read." error={fields.themeSongUrl} className="max-w-xl">
         <Input id="theme" value={theme} onChange={(e) => keeper.set({ theme: e.target.value })} placeholder="https://" aria-describedby="theme-note" />
       </Field>
+      {inCharacter && (
+        <Field id="setting" label="Where it is set (optional)" hint="It shows on the Atlas there while the story goes on." error={fields.locationRegionId ?? fields.regionId ?? fields.pinId} className="max-w-xl">
+          <PlacePicker id="setting" label="Where it is set" value={where} onChange={(setting) => keeper.set({ setting })} none="Nowhere in particular" placeholder="Nowhere in particular" addresses preview />
+        </Field>
+      )}
       {inCharacter && <ThreadPlace value={place} onChange={setPlace} title={title} onFirst={setFirstEvents} />}
       {canShare && (
         <label className="flex cursor-pointer items-start gap-4 rounded-md bg-card p-4 sm:p-5">

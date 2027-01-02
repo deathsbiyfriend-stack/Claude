@@ -346,7 +346,7 @@ const KINDS = Object.fromEntries(Object.entries(VARIANTS).filter(([k]) => k !== 
 function DetailsForm({ run: r, factions, imprints }: { run: RunEdit; factions: { slug: string; name: string }[]; imprints: { id: string; name: string }[] }) {
   const router = useRouter();
   const { run, pending, error, fields } = useRequest();
-  const [d, setD] = useState<Details>({ title: r.title, subtitle: r.subtitle ?? "", series: r.series ?? "", type: r.type, codeRating: r.codeRating, blurb: r.blurb, faction: r.faction ?? "", genres: r.genres, crossovers: r.crossovers, subImprintId: r.subImprintId ?? "" });
+  const [d, setD] = useState<Details>({ title: r.title, subtitle: r.subtitle ?? "", series: r.series ?? "", type: r.type, codeRating: r.codeRating, blurb: r.blurb, faction: r.faction ?? "", genres: r.genres, crossovers: r.crossovers, subImprintId: r.subImprintId ?? "", locationRegionId: r.locationRegionId });
   return (
     <form
       className="space-y-5"

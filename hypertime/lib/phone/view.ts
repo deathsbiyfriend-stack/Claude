@@ -47,6 +47,8 @@ export type PostView = Standing & {
   images: Picture[];
   poll: PollView | null;
   attached: Attached | null;
+  /** Where they were when they wrote it. */
+  place: { name: string; href: string } | null;
   likes: number;
   liked: boolean;
   comments: number;

@@ -1,4 +1,5 @@
 import { ApiError } from "./api";
+import { recountSoon } from "./atlas/territory";
 import { mayKeep, ON_SHOW } from "./npcs/filters";
 import { slotName } from "./ability-text";
 import { tierInfo } from "./boosters/perks";
@@ -430,6 +431,7 @@ export async function equipCosmetic(viewer: Viewer, characterId: string, itemId:
 
 /** The main team first. They are all written again, so that no two ever hold the same place. */
 export async function saveTeams(tx: Tx, characterId: string, factionIds: string[]) {
+  recountSoon();
   const held = await tx.factionMember.findMany({ where: { characterId } });
   const real = await tx.faction.findMany({ where: { id: { in: factionIds } }, select: { id: true } });
   await tx.factionMember.deleteMany({ where: { characterId } });

@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { cache } from "react";
 import { z } from "zod";
+import { WhereaboutsSection } from "@/components/atlas/whereabouts-section";
 import { Portrait } from "@/components/avatar";
 import { Showcase } from "@/components/cards/showcase";
 import { LoadoutEditor, type Wearable } from "@/components/characters/loadout";
@@ -29,6 +30,7 @@ import { Story } from "@/components/story";
 import { CharacterThreads } from "@/components/threads/character-threads";
 import { Button } from "@/components/ui/button";
 import { abilityEffect, abilityNotes } from "@/lib/ability-text";
+import { whereaboutsOf } from "@/lib/atlas/view";
 import { ATTRIBUTE_KEYS, pickStats, toAttributeKey } from "@/lib/attributes";
 import { showcase } from "@/lib/cards/cards";
 import { getCharacter } from "@/lib/characters";
@@ -62,7 +64,7 @@ export default async function CharacterPage({ params }: PageProps<"/characters/[
   const loadout = toLoadout(c.cosmetics);
   const teams = c.memberships.map((m) => m.faction);
 
-  const [looks, scenes, inventory, factions, rankItem, power, welcome, appearances, phone, nemesis, first, skirmish] = await Promise.all([
+  const [looks, scenes, inventory, factions, rankItem, power, welcome, appearances, phone, nemesis, first, skirmish, whereabouts] = await Promise.all([
     showcase(c.id),
     scenesOf(viewer, c.id, c.mine && !c.droppedAt),
     c.keeps ? db.inventory.findMany({ where: { userId: viewer!.id }, include: { item: true }, orderBy: { createdAt: "asc" } }) : [],
@@ -75,6 +77,7 @@ export default async function CharacterPage({ params }: PageProps<"/characters/[
     nemesisPart(c.id, viewer),
     firstAppearance(c.id, viewer),
     inSkirmish(c.id, viewer),
+    c.approved && !c.droppedAt ? whereaboutsOf(c.id) : null,
   ]);
   const shown = looks.length > 0;
   const wearables = inventory.filter((i) => ["OUTFIT", "EMBLEM", "WEAPON"].includes(i.item.cosmeticType ?? "")).map((i): Wearable => ({ id: i.itemId, name: i.item.name, type: i.item.cosmeticType as Wearable["type"], design: i.item.design as Record<string, string> }));
@@ -289,6 +292,7 @@ export default async function CharacterPage({ params }: PageProps<"/characters/[
         </div>
 
         <aside className="space-y-10">
+          {whereabouts && <WhereaboutsSection character={{ id: c.id, name: display, portraitUrl: c.portraitUrl }} seen={whereabouts} skin={viewer?.settings.mapSkin} canMove={Boolean(viewer) && !viewer?.needsConfirm && (c.keeps || isMod(viewer))} />}
           <section>
             <h2 className="mb-3 text-3xl">Abilities</h2>
             {c.abilities.length === 0 ? (

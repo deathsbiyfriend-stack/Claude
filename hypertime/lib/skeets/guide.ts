@@ -1,4 +1,5 @@
 import { ButtonStyle, ChannelType } from "discord.js";
+import { ATLAS } from "../atlas/rules";
 import { getRanks, MILESTONE_REPLIES, REWARDS } from "../economy";
 import { coinsForPost, WRITING_PAY } from "../writing-coins";
 import { GRACE_DAYS, tierInfo, WELCOME_COINS } from "../boosters/perks";
@@ -144,6 +145,21 @@ Once you agree, start the thread on ${page("/boards", "the website")}. If it goe
 
 It is all story. An event never changes anybody's stats, claims or fights.`,
     links: [["/timeline", "Open the Time Stream"], ["/rules#timeline", "How it works"]],
+  },
+  atlas: {
+    label: "The Atlas",
+    emoji: "🗺️",
+    words: () => `Every phone leaves a light. ${page("/maps", "The Atlas")} shows all of them: Earth, and the cities and worlds you can go into from there.
+
+- \`/atlas move\` says where your character is. You can also do it on their page, or on the map itself.
+- \`/atlas where\` finds somebody, and \`/atlas place\` tells you who is in a place and what goes on there.
+- \`/atlas now\` lists what is happening on the map.
+- Nobody is moved without you. Answer in a thread that is set somewhere else, and the website asks whether your character is there now.
+- A team holds a place when it clearly has the most people there.
+- Know a good hideout? Add its address to the map. A moderator looks at it first, until you have ${ATLAS.trustedPosts} posts.
+
+It is all story. Where somebody is never changes a fight.`,
+    links: [["/maps", "Open the Atlas"], ["/rules#atlas", "How it works"]],
   },
   comics: {
     label: "Comics",

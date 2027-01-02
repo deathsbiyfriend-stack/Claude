@@ -304,6 +304,7 @@ function Elsewhere({ run: r }: { run: RunView }) {
       [
         r.series && <Link key="s" href={`/rack?series=${encodeURIComponent(r.series)}#rack`} className={chip}>The series {r.series}</Link>,
         r.faction && <Link key="f" href={`/factions/${r.faction.slug}`} className={chip}>{r.faction.name}</Link>,
+        r.setting && <Link key="p" href={r.setting.href} className={chip}>{r.setting.name}</Link>,
         r.eventId && <Link key="e" href={`/timeline?event=${r.eventId}`} className={chip}>Its place on the Time Stream</Link>,
         inPrint(r.status) && <Link key="w" href={`/comics/weave?run=${r.id}`} className={chip}>Its place on the Weave</Link>,
         ...r.genres.map((g) => <Link key={g} href={`/rack?genre=${encodeURIComponent(g)}#rack`} className={chip}>{g}</Link>),

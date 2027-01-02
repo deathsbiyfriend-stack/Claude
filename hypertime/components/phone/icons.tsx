@@ -2,8 +2,8 @@ import type { ReactNode } from "react";
 import type { IconStyle } from "@/lib/phone/skins";
 import { cn } from "@/lib/utils";
 
-export type AppKey = "pulse" | "messages" | "photos" | "settings" | "sheet" | "team" | "stream" | "codex" | "forum" | "wanted" | "roster" | "shop";
-export const APP_NAMES: Record<AppKey, string> = { pulse: "Pulse", messages: "Messages", photos: "Photos", settings: "Settings", sheet: "My sheet", team: "My team", stream: "Time Stream", codex: "Codex", forum: "The forum", wanted: "Wanted", roster: "Roster", shop: "Shop" };
+export type AppKey = "pulse" | "messages" | "photos" | "settings" | "sheet" | "team" | "stream" | "codex" | "forum" | "wanted" | "roster" | "shop" | "atlas";
+export const APP_NAMES: Record<AppKey, string> = { pulse: "Pulse", messages: "Messages", photos: "Photos", settings: "Settings", sheet: "My sheet", team: "My team", stream: "Time Stream", codex: "Codex", forum: "The forum", wanted: "Wanted", roster: "Roster", shop: "Shop", atlas: "Atlas" };
 
 /** Drawn on a 24 by 24 grid. `ink` is the line, `solid` whatever is filled in. */
 const GLYPHS: Record<AppKey, ReactNode> = {
@@ -76,6 +76,12 @@ const GLYPHS: Record<AppKey, ReactNode> = {
       <path d="M9.2 20.5v-6.7h5.6v6.7" />
     </>
   ),
+  atlas: (
+    <>
+      <path d="M12 21.4c4.4-5 6.6-8.7 6.6-11.8a6.6 6.6 0 1 0-13.2 0c0 3.1 2.2 6.8 6.6 11.8z" />
+      <circle cx="12" cy="9.5" r="2.4" className="fill-current" />
+    </>
+  ),
   shop: (
     <>
       <path d="M4 8.5h16l-1.3 12H5.3z" />
@@ -97,6 +103,7 @@ const PIXELS: Record<AppKey, string[]> = {
   wanted: [".##########.", ".#........#.", ".#.######.#.", ".#........#.", ".#...##...#.", ".#..####..#.", ".#...##...#.", ".#..####..#.", ".#........#.", ".##########.", "............", "............"],
   roster: ["............", "##..########", "##..########", "............", "............", "##..########", "##..########", "............", "............", "##..########", "##..########", "............"],
   forum: ["............", ".....##.....", "....####....", "...######...", "..########..", ".##########.", "..########..", "..###..###..", "..###..###..", "..###..###..", "............", "............"],
+  atlas: ["....####....", "...######...", "..###..###..", "..##....##..", "..##....##..", "..###..###..", "...######...", "...######...", "....####....", "....####....", ".....##.....", ".....##....."],
   shop: ["............", "....####....", "...#....#...", ".##########.", ".##########.", ".##########.", ".##########.", ".##########.", "..########..", "............", "............", "............"],
 };
 

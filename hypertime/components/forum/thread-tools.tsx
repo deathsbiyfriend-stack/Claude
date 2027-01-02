@@ -1,8 +1,9 @@
 "use client";
-import { Music2, Pin, PinOff } from "lucide-react";
+import { MapPin, Music2, Pin, PinOff } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { api, useRequest } from "@/lib/client";
+import { PlacePicker, type Where } from "../atlas/place-picker";
 import { Field, FormError } from "../field";
 import { THEME_TRACK_ID, useMusic } from "../providers/music-provider";
 import { Button } from "../ui/button";
@@ -19,15 +20,18 @@ export function PlayTheme() {
   );
 }
 
-export function ThreadTools({ thread, canModerate, canEditTheme }: { thread: { id: string; pinned: boolean; themeSongUrl: string | null }; canModerate: boolean; canEditTheme: boolean }) {
+export function ThreadTools({ thread, canModerate, canEditTheme, canPlace }: { thread: { id: string; pinned: boolean; themeSongUrl: string | null; setting: Where }; canModerate: boolean; canEditTheme: boolean; /** Says where it is set. */ canPlace: boolean }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [url, setUrl] = useState(thread.themeSongUrl ?? "");
+  const [placing, setPlacing] = useState(false);
+  const [where, setWhere] = useState<Where>(thread.setting);
   const { run, pending, error, fields } = useRequest();
   const patch = (json: object) =>
     run(async () => {
       await api(`/api/threads/${thread.id}`, { method: "PATCH", json });
       setOpen(false);
+      setPlacing(false);
       router.refresh();
     });
 
@@ -60,12 +64,44 @@ export function ThreadTools({ thread, canModerate, canEditTheme }: { thread: { i
           </DialogContent>
         </Dialog>
       )}
+      {canPlace && (
+        <Dialog
+          open={placing}
+          onOpenChange={(next) => {
+            setPlacing(next);
+            if (next) setWhere(thread.setting);
+          }}
+        >
+          <DialogTrigger asChild>
+            <Button variant="outline">
+              <MapPin /> {thread.setting.regionId ? "Change where it is set" : "Say where it is set"}
+            </Button>
+          </DialogTrigger>
+          <DialogContent>
+            <DialogTitle className="text-2xl">Where is this scene?</DialogTitle>
+            <DialogDescription>It shows on the Atlas there while the story goes on.</DialogDescription>
+            <form
+              className="space-y-4"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void patch({ locationRegionId: where.regionId, locationPinId: where.pinId });
+              }}
+            >
+              <PlacePicker label="Where it is set" value={where} onChange={setWhere} none="Nowhere in particular" placeholder="Nowhere in particular" addresses preview />
+              <FormError>{error}</FormError>
+              <Button type="submit" disabled={pending}>
+                Save
+              </Button>
+            </form>
+          </DialogContent>
+        </Dialog>
+      )}
       {canModerate && (
         <Button variant="outline" disabled={pending} onClick={() => patch({ pinned: !thread.pinned })}>
           {thread.pinned ? <PinOff /> : <Pin />} {thread.pinned ? "Unpin" : "Pin"}
         </Button>
       )}
-      {!open && error && <FormError>{error}</FormError>}
+      {!open && !placing && error && <FormError>{error}</FormError>}
     </>
   );
 }

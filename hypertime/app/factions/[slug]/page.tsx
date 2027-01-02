@@ -1,3 +1,4 @@
+import { MapPin } from "lucide-react";
 import type { Metadata } from "next";
 import Image from "next/image";
 import { notFound } from "next/navigation";
@@ -12,6 +13,7 @@ import { RankBadge } from "@/components/rank-badge";
 import { ScaleBadge } from "@/components/scale/badge";
 import { Story } from "@/components/story";
 import { Button } from "@/components/ui/button";
+import { teamOnTheMap } from "@/lib/atlas/view";
 import { listRoster, type RosterCharacter } from "@/lib/characters";
 import { db } from "@/lib/db";
 import { listThreads } from "@/lib/forum";
@@ -33,11 +35,12 @@ export default async function FactionPage({ params }: PageProps<"/factions/[slug
   const faction = await load((await params).slug);
   if (!faction) notFound();
   const viewer = await getViewer();
-  const [roster, { threads }, mine, events] = await Promise.all([
+  const [roster, { threads }, mine, events, holds] = await Promise.all([
     listRoster({ faction: faction.slug }),
     listThreads(viewer, { factionId: faction.id, pageSize: 10 }),
     viewer ? db.character.findMany({ where: { AND: [mayKeep(viewer), { approved: true, droppedAt: null }] }, orderBy: [{ isNpc: "asc" }, { name: "asc" }], include: { memberships: { orderBy: byPlace, include: { faction: { select: { id: true, name: true } } } } } }) : [],
     historyOfTeam(faction.slug),
+    teamOnTheMap(faction.slug),
   ]);
   // Whoever has it as their main team comes first.
   const mainOf = (c: RosterCharacter) => c.memberships[0].faction;
@@ -71,6 +74,20 @@ export default async function FactionPage({ params }: PageProps<"/factions/[slug
       <div className={cn("page grid gap-x-14 gap-y-12 pt-10 pb-16", mine.length > 0 && "lg:grid-cols-[minmax(0,1fr)_21rem]")}>
         <div className="min-w-0 space-y-12">
           <Story>{faction.about}</Story>
+          {holds.length > 0 && (
+            <section data-testid="team-holds">
+              <h2 className="mb-3 text-3xl">What they hold</h2>
+              <ul className="flex flex-wrap gap-2">
+                {holds.map((p) => (
+                  <li key={p.href}>
+                    <Link href={p.href} className="flex items-center gap-2.5 rounded-md bg-card px-3.5 py-2 font-bold outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/60">
+                      <MapPin className="size-4.5" style={{ color: faction.color }} aria-hidden /> {p.name}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
           <section>
             <h2 className="mb-4 text-3xl">Members</h2>
             {members.length === 0 && <EmptyState title="Nobody has joined yet">Any approved character can be the first.</EmptyState>}

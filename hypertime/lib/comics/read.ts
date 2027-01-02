@@ -1,5 +1,6 @@
 import { bareText } from "../bare-text";
 import { listBoards } from "../boards";
+import { directory, placeTag } from "../atlas/directory";
 import { db } from "../db";
 import { calledBy } from "../cards/view";
 import { readDesign } from "../cards/design";
@@ -127,7 +128,7 @@ export async function getRun(id: string, viewer: Viewer | null) {
   const run = await db.comicRun.findUnique({
     where: { id },
     select: {
-      ...rackSelect, ownerId: true, deletedAt: true, submittedAt: true, modComment: true, publisherImprint: true, houseStylePreset: true, tradeDress: true, interior: true, soapboxTitle: true, soapboxBody: true, soapboxSignature: true, coverId: true,
+      ...rackSelect, ownerId: true, deletedAt: true, submittedAt: true, modComment: true, locationRegionId: true, publisherImprint: true, houseStylePreset: true, tradeDress: true, interior: true, soapboxTitle: true, soapboxBody: true, soapboxSignature: true, coverId: true,
       soapboxPicture: { select: pictureSelect },
       subImprint: { select: imprintSelect },
       credits: { orderBy: { position: "asc" }, select: { id: true, role: true, name: true, userId: true, user: { select: { username: true, avatarUrl: true } } } },
@@ -162,6 +163,8 @@ export async function getRun(id: string, viewer: Viewer | null) {
     ...rack,
     status: run.status,
     faction,
+    /** Where it is set, on the Atlas. */
+    setting: placeTag(await directory(), run.locationRegionId),
     imprint: run.subImprint && { id: run.subImprint.id, name: run.subImprint.name, logo: showPicture(run.subImprint.logo, viewer) },
     publisher: run.publisherImprint,
     dress: readDress(run.tradeDress),
@@ -478,7 +481,7 @@ export async function runForEditor(id: string, viewer: Viewer) {
   if (!run || !isMine(run, viewer) || run.deletedAt) return null;
   const others = await db.comicRun.findMany({ where: { id: { in: crossovers(run.tags) } }, select: { id: true, title: true } });
   return {
-    id: run.id, title: run.title, subtitle: run.subtitle, series: run.series, type: run.type as RunType, status: run.status as RunStatus, codeRating: run.codeRating as Rating, blurb: run.blurb, faction: run.faction, genres: genresOf(run.tags), crossovers: others, subImprintId: run.subImprintId, comment: run.modComment, coverId: run.coverId, words: run.wordCount, ownerId: run.ownerId,
+    id: run.id, title: run.title, subtitle: run.subtitle, series: run.series, type: run.type as RunType, status: run.status as RunStatus, codeRating: run.codeRating as Rating, blurb: run.blurb, faction: run.faction, genres: genresOf(run.tags), crossovers: others, subImprintId: run.subImprintId, locationRegionId: run.locationRegionId, comment: run.modComment, coverId: run.coverId, words: run.wordCount, ownerId: run.ownerId,
     bible: { premise: "", cast: "", plans: "", ...((run.seriesBible as Partial<Bible> | null) ?? {}) },
     cover: showCover(run.cover, viewer),
     credits: run.credits.map((c) => ({ id: c.id, role: c.role as CreditRole, name: c.name, user: c.user })),

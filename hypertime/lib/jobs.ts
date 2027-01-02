@@ -60,6 +60,8 @@ export async function runJobs() {
   await (await import("./comics/runs")).sweepRuns();
   await (await import("./comics/pictures")).sweepPictures();
   await (await import("./comics/prizes")).settleMonths();
+  // The Atlas: who holds what, in case anything was missed, and notices that are over.
+  await (await import("./atlas/territory")).sweepAtlas();
   await db.draft.deleteMany({ where: { savedAt: { lt: new Date(Date.now() - DRAFT_DAYS * DAY) } } });
   if (phones) console.log(`Jobs: switched ${phones} phones on or off.`);
   if (posted || locked) console.log(`Jobs: put up ${posted} waiting posts and pictures, locked ${locked} quiet threads.`);

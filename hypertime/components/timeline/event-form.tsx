@@ -2,6 +2,7 @@
 import { TriangleAlert } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
+import { PlacePicker } from "@/components/atlas/place-picker";
 import { Field, FormError, selectClass } from "@/components/field";
 import { WritingBox } from "@/components/forum/writing-box";
 import { Button } from "@/components/ui/button";
@@ -20,7 +21,7 @@ import { Picker } from "./picker";
 import { Star } from "./star";
 
 /** "end", "start", "stay" for one that is there already, or the id of the event it follows. */
-type Written = { title: string; text: string; era: string; place: string; date: string; characters: string[]; faction: string; cause: string; thread: string };
+type Written = { title: string; text: string; era: string; place: string; date: string; characters: string[]; faction: string; cause: string; thread: string; /** Where on the Atlas it happened. */ setting: string };
 export type FormStart = { /** Being changed, or null for a new one. */ event: EventDetail | null; era?: string; thread?: string; fixed?: boolean };
 
 const words = (v: unknown) => (typeof v === "string" ? v : "");
@@ -38,6 +39,7 @@ const kindFrom = (blank: Written, stream: Stream): DraftKind<Written> => ({
     faction: words(s.faction),
     cause: stream.events.some((e) => e.id === s.cause) ? words(s.cause) : "",
     thread: words(s.thread),
+    setting: words(s.setting),
   }),
   fromText: (text) => ({ ...blank, text }),
 });
@@ -60,8 +62,9 @@ export function EventForm({ stream, start, branch, awake, onClose, onSaved }: { 
             faction: event.faction ?? "",
             cause: event.causedBy?.id ?? "",
             thread: event.thread?.id ?? "",
+            setting: event.placeId ?? "",
           }
-        : { title: "", text: "", era: start.era ?? stream.eras.at(-1)!.id, place: "end", date: "", characters: [], faction: "", cause: "", thread: start.thread ?? "" },
+        : { title: "", text: "", era: start.era ?? stream.eras.at(-1)!.id, place: "end", date: "", characters: [], faction: "", cause: "", thread: start.thread ?? "", setting: "" },
       stream,
     ),
   );
@@ -109,7 +112,7 @@ export function EventForm({ stream, start, branch, awake, onClose, onSaved }: { 
   const save = () =>
     run(async () => {
       const place = d.place === "start" && inEra[0] ? { reference: inEra[0].id, direction: "before" } : d.place === "stay" ? {} : { reference: d.place === "start" ? "end" : d.place, direction: "after" };
-      const json = { title: d.title, description: d.text, eraId: d.era, dateLabel: d.date, characterIds: d.characters, faction: d.faction || null, causedByEventId: d.cause || null, threadId: d.thread || null, ...place };
+      const json = { title: d.title, description: d.text, eraId: d.era, dateLabel: d.date, characterIds: d.characters, faction: d.faction || null, causedByEventId: d.cause || null, threadId: d.thread || null, locationRegionId: d.setting || (event || !d.thread ? null : undefined), ...place };
       if (event) {
         const saved = await api<{ id: string; status: string }>(`/api/timeline/events/${event.id}`, { method: "PATCH", json });
         toast.success(saved.status === "PENDING" ? "Sent to the moderators" : "Saved", saved.status === "PENDING" ? { description: "It shows again for everybody once they approve it." } : undefined);
@@ -253,6 +256,9 @@ export function EventForm({ stream, start, branch, awake, onClose, onSaved }: { 
                     />
                   </Field>
                 </div>
+                <Field id="event-setting" label="Where (optional)" hint={d.thread && !d.setting && !event ? "Left empty, it takes the place of its thread." : "It shows there on the Atlas, in its year."} error={fields.locationRegionId}>
+                  <PlacePicker id="event-setting" label="Where" value={{ regionId: d.setting || null, pinId: null }} onChange={({ regionId }) => keeper.set({ setting: regionId ?? "" })} none="Nowhere in particular" placeholder="Nowhere in particular" invalid={Boolean(fields.locationRegionId)} />
+                </Field>
                 <Field id="event-cause" label="Caused by (optional)" hint="An event before this one that led to it. A dotted line connects the two." error={fields.causedByEventId}>
                   <Picker
                     id="event-cause"

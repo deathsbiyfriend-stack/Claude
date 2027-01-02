@@ -18,6 +18,7 @@ import { wantedList } from "../wanted";
 import { at, calledBy, characterReview, codexReview, COLOR, cornerField, embed, eventReview, fixedPointCard, immunityReview, immunityWords, link, npcReview, row, scaleReview, threadCard, turnLine, wantedCard, withPicture, type FeedThread } from "./cards";
 import { boardCard, bossesSince, callCard, callClosed, endLine, lastMoves, threatReview } from "./bosses";
 import * as skirmish from "./skirmishes";
+import { pinReview } from "./atlas";
 import { comicCard, comicPending, comicSelect, adReview, monthCard, noPrizeReview, pictureReview, runReview } from "./comics";
 import { boosterPlaces, boosterPosts, boosters, lookSoon } from "./boosters";
 import { channelFor, edit, FORUM_ROLES, forumRole, getSettings, guild, harmless, memberOf, ping, PINGS, saveSettings, teamsHere } from "./home";
@@ -509,6 +510,7 @@ async function review() {
     ...queue.npcs.map((c) => ({ key: reviewKey("CHARACTER", c.id), seen: c.updatedAt, card: npcReview(c) })),
     ...queue.codex.map((c) => ({ key: reviewKey("CODEX", c.id), seen: c.createdAt, card: codexReview(c) })),
     ...queue.events.map((e) => ({ key: reviewKey("TIMELINE_EVENT", e.id), seen: e.updatedAt, card: eventReview(e) })),
+    ...queue.pins.map((p) => ({ key: reviewKey("MAP_PIN", p.id), seen: p.updatedAt, card: pinReview(p) })),
     ...queue.files.map((r) => ({ key: reviewKey("THREAT_FILE", r.id), seen: r.updatedAt, card: threatReview(r) })),
     ...queue.immunities.map((r) => ({ key: reviewKey("IMMUNITY", r.id), seen: r.createdAt, card: immunityReview(r) })),
     ...queue.scales.map((r) => ({ key: reviewKey("SCALE", r.id), seen: r.scaleAskAt, card: scaleReview(r) })),
@@ -548,7 +550,7 @@ async function stillPending(type: string, id: string) {
   const comic = await comicPending(type, id);
   if (comic !== null) return comic;
   const where = { id, moderationStatus: "PENDING" as const };
-  return (type === "CHARACTER" ? await db.character.count({ where: { ...where, droppedAt: null } }) : type === "CODEX" ? await db.codexEntry.count({ where }) : type === "TIMELINE_EVENT" ? await db.timelineEvent.count({ where }) : type === "THREAT_FILE" ? await db.threatFile.count({ where: { ...where, character: { droppedAt: null } } }) : 0) > 0;
+  return (type === "CHARACTER" ? await db.character.count({ where: { ...where, droppedAt: null } }) : type === "CODEX" ? await db.codexEntry.count({ where }) : type === "TIMELINE_EVENT" ? await db.timelineEvent.count({ where }) : type === "MAP_PIN" ? await db.mapPin.count({ where }) : type === "THREAT_FILE" ? await db.threatFile.count({ where: { ...where, character: { droppedAt: null } } }) : 0) > 0;
 }
 
 /** How a request ended, in the shape of a line from the staff log. */
@@ -620,6 +622,8 @@ const DID: Record<string, string> = {
   COMIC_DELETE: "took a comic off the rack:", COMIC_HARD_DELETE: "erased a comic:", COMIC_ISSUE_REMOVE: "took an issue out of", COMIC_LETTER_REMOVE: "removed a letter:", COMIC_LETTER_KEEP: "let a reported letter stay in",
   COMIC_ORDER_REMOVE: "removed the reading order", COMIC_ORDER_OFFICIAL: "made this reading order official:", COMIC_ORDER_UNOFFICIAL: "made this reading order unofficial:", COMIC_TRADE_REMOVE: "removed the trade paperback",
   COMIC_PICK: "put on the newsstand:", COMIC_UNPICK: "took off the newsstand:", NO_PRIZE_AWARD: "gave a No-Prize for", NO_PRIZE_DECLINE: "turned down a No-Prize for",
+  ATLAS_MOVE: "moved on the Atlas:", MAP_PIN_EDIT: "changed the address", MAP_PIN_DELETE: "took an address off the map:", MAP_REGION_CREATE: "put on the map:", MAP_REGION_EDIT: "changed the place", MAP_REGION_DELETE: "took a place off the map:",
+  MAP_INCIDENT_CREATE: "put up a notice on the map:", MAP_INCIDENT_DELETE: "took down a notice on the map:", THREAD_PLACE: "set the scene of",
 };
 
 /** What came of a report from the phone, whatever it was about. */

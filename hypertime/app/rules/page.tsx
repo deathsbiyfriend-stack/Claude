@@ -4,6 +4,7 @@ import Link from "@/components/link";
 import { PageHeader } from "@/components/page-header";
 import { RankBadge } from "@/components/rank-badge";
 import { ScaleBars } from "@/components/scale/badge";
+import { ATLAS } from "@/lib/atlas/rules";
 import { ATTRIBUTE_LIST } from "@/lib/attributes";
 import { db } from "@/lib/db";
 import { getRanks, MILESTONE_REPLIES, REWARDS } from "@/lib/economy";
@@ -62,6 +63,7 @@ const CONTENTS = [
   ["boss-fights", "Boss fights"],
   ["posting", "Posting"],
   ["timeline", "The Time Stream"],
+  ["atlas", "The Atlas"],
   ["comics", "Comics"],
   ["phone", "The phone"],
   ["coins", "Coins"],
@@ -586,6 +588,32 @@ export default async function RulesPage() {
               <li>The last era is Now, the present that threads are written in. That one never changes.</li>
             </ul>
             <p>It is all story. An event never changes anybody’s attributes, cards, claims or fights.</p>
+          </Section>
+
+          <Section id="atlas" title="The Atlas">
+            <p>
+              Every phone leaves a light, and the{" "}
+              <Link className="inline-link" href="/maps">
+                Atlas
+              </Link>{" "}
+              is where all of them show: Earth, and the cities, islands and worlds you can go into from there. Everybody can see where everybody is.
+            </p>
+            <ul className="list-disc space-y-1.5 pl-6">
+              <li>
+                <strong>Put your character on the map</strong> from their page, or from the Atlas. Say where they are, where they live, or that they are on the way. Somebody you have not placed is off the grid, and that is fine.
+              </li>
+              <li>Nobody is moved without you. When you answer in a thread that is set somewhere else, you are asked once whether they are there now. Posting where they already are keeps their light fresh.</li>
+              <li>A light that has not moved for {ATLAS.staleDays} days dims, and says when they were last seen.</li>
+              <li>
+                <strong>Places belong to whoever is there.</strong> A team holds one when it has clearly more people in it than the next team. Too close to call is disputed.
+              </li>
+              <li>Threads, boss fights, events and comics show where they are set. Say where when you start one, or leave it at the board’s own place.</li>
+              <li>
+                <strong>Add an address</strong> of your own, such as a hideout or a café. A moderator looks at it first. Once you have {ATLAS.trustedPosts} posts on the forum, yours go up at once.
+              </li>
+              <li>Pull the years back at the bottom of a map to see what happened there before.</li>
+            </ul>
+            <p>It is all story. Where somebody is never changes a fight, and nobody has to be in the same place to start one.</p>
           </Section>
 
           <Section id="comics" title="Comics">

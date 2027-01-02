@@ -12,6 +12,7 @@ import "./skirmish.css";
 import "./scale.css";
 import "./threads.css";
 import "./comics.css";
+import "./atlas.css";
 import { MotionProvider } from "@/components/providers/motion-provider";
 import { MusicProvider } from "@/components/providers/music-provider";
 import { SocketProvider } from "@/components/providers/socket-provider";
@@ -67,7 +68,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
                     <main id="main" className="flex-1">
                       {children}
                     </main>
-                    <Chrome>
+                    <Chrome foot>
                       <SiteFooter />
                     </Chrome>
                   </MusicProvider>

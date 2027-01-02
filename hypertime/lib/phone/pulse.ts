@@ -2,6 +2,9 @@ import { z } from "zod";
 import type { Prisma } from "../../generated/prisma/client";
 import type { ModerationStatus, PulsePostVisibility } from "../../generated/prisma/enums";
 import { ApiError } from "../api";
+import { checkPlace } from "../atlas/places";
+import { moveTo } from "../atlas/presence";
+import { placeIdSchema } from "../atlas/schemas";
 import { onShelf } from "../comics/access";
 import { isLive } from "../comics/kinds";
 import { db } from "../db";
@@ -68,6 +71,7 @@ const postInclude = (meId: string) =>
     thread: { select: { id: true, title: true, category: true, posts: { where: { isOpening: true }, take: 1, select: { moderationStatus: true } } } },
     timelineEvent: { select: { id: true, title: true, moderationStatus: true, era: { select: { name: true } } } },
     comicRun: { select: { id: true, title: true, status: true, codeRating: true, deletedAt: true } },
+    place: { select: { name: true, slug: true, isHidden: true, world: { select: { key: true, name: true, parentKey: true } } } },
     _count: { select: { likes: true, comments: { where: UP } } },
   }) satisfies Prisma.PulsePostInclude;
 type PostRow = Prisma.PulsePostGetPayload<{ include: ReturnType<typeof postInclude> }>;
@@ -93,6 +97,7 @@ const toPost = (p: PostRow, meId: string): PostView => ({
   images: p.images.map(toPicture),
   poll: p.poll && toPoll(p.poll, p.authorId === meId),
   attached: attachedTo(p),
+  place: p.place && !p.place.isHidden ? { name: [p.place.name, p.place.world.parentKey && p.place.world.name !== p.place.name ? p.place.world.name : null].filter(Boolean).join(", "), href: `/maps/${p.place.world.key}/${p.place.slug}` } : null,
   likes: p._count.likes,
   liked: p.likes.length > 0,
   comments: p._count.comments,
@@ -147,6 +152,10 @@ export const postSchema = z
       .nullish(),
     threadId: z.uuid().nullish(),
     timelineEventId: z.uuid().nullish(),
+    /** Where they are as they write this, on the Atlas. */
+    locationRegionId: placeIdSchema,
+    /** And the map says so too. */
+    move: z.boolean().default(false),
   })
   .refine((p) => p.content || p.images.length > 0 || p.poll || p.threadId || p.timelineEventId, "Write something first.")
   .refine((p) => !p.poll || p.images.length === 0, "A post can have a poll, or pictures or a video, not both.")
@@ -162,17 +171,20 @@ export async function createPost(me: Me, input: z.output<typeof postSchema>): Pr
   slowDown(me, "post", 20);
   if (input.threadId && !(await db.thread.count({ where: { id: input.threadId, ...visibleThreads(null) } }))) throw new ApiError(422, "That thread does not exist.");
   if (input.timelineEventId && !(await db.timelineEvent.count({ where: { id: input.timelineEventId, moderationStatus: "APPROVED" } }))) throw new ApiError(422, "That event is not on the Time Stream.");
+  await checkPlace(input.locationRegionId);
   const status = await startsAs(me.viewer);
   const { id } = await db.$transaction(async (tx) => {
     const post = await tx.pulsePost.create({
       data: {
-        authorId: me.id, writtenById: me.userId, content: input.content, visibility: input.visibility, tags: tagsIn(input.content), threadId: input.threadId, timelineEventId: input.timelineEventId, moderationStatus: status,
+        authorId: me.id, writtenById: me.userId, content: input.content, visibility: input.visibility, tags: tagsIn(input.content), threadId: input.threadId, timelineEventId: input.timelineEventId, locationRegionId: input.locationRegionId, moderationStatus: status,
         ...(input.poll && { poll: { create: { expiresAt: new Date(Date.now() + input.poll.days * 24 * HOUR), options: { create: input.poll.options.map((label, order) => ({ label, order })) } } } }),
       },
     });
     await usePhotos(tx, me, input.images, { postId: post.id });
     return post;
   });
+  // A news desk is nowhere, and has nobody to move.
+  if (input.move && input.locationRegionId && me.characterId) await moveTo(me.viewer, me.characterId, { regionId: input.locationRegionId });
   if (status === "APPROVED") await published(id);
   else queueChanged();
   return readPost(me, id);

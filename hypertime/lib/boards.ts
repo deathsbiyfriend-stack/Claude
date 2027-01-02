@@ -3,13 +3,13 @@ import { ApiError } from "./api";
 import { inSections, settle } from "./board-sections";
 import { db, type Tx } from "./db";
 
-export type Board = { slug: string; name: string; about: string; art: string; section: string; inCharacter: boolean };
+export type Board = { slug: string; name: string; about: string; art: string; section: string; inCharacter: boolean; /** Where its threads are set, on the Atlas. */ locationRegionId: string | null };
 
 const IN_ORDER = [{ order: "asc" }, { createdAt: "asc" }] as const;
 
 /** Every board, in the order they are shown. Asked for once per page, however many parts of it need one. */
 export const listBoards = cache((): Promise<Board[]> =>
-  db.board.findMany({ orderBy: [...IN_ORDER], select: { slug: true, name: true, about: true, art: true, section: true, inCharacter: true } }),
+  db.board.findMany({ orderBy: [...IN_ORDER], select: { slug: true, name: true, about: true, art: true, section: true, inCharacter: true, locationRegionId: true } }),
 );
 export const getBoard = async (slug: string) => (await listBoards()).find((b) => b.slug === slug);
 

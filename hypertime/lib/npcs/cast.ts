@@ -3,6 +3,7 @@ import { NPC_FREE, suggestion } from "../scale/canon";
 import { sheetScale } from "../scale/setting";
 import type { z } from "zod";
 import { ApiError } from "../api";
+import { recountSoon } from "../atlas/territory";
 import { ATTRIBUTE_KEYS, ATTRIBUTES, pickStats, type StatBlock } from "../attributes";
 import { lockPlayer } from "../boosters/purse";
 import { abilityRows, checkAbilities, ownedCosmetics, resistancesFor, saveTeams } from "../characters";
@@ -218,6 +219,7 @@ export async function deleteNpc(viewer: Viewer, id: string, reason: string | nul
   await leaveFights([id]);
   if (npc.userId !== viewer.id) await notify(npc.userId, { type: "MODERATION", title: `${npc.name} was deleted`, body: [reason, `They can be brought back within ${NPC.restoreDays} days.`].filter(Boolean).join("\n\n"), href: `/characters/${id}` });
   queueChanged();
+  recountSoon();
   return { days: NPC.restoreDays };
 }
 
@@ -240,6 +242,7 @@ export async function restoreNpc(viewer: Viewer, id: string) {
     return { npc, live };
   });
   queueChanged();
+  recountSoon();
   return { name: npc.name, live };
 }
 

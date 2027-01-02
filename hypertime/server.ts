@@ -62,6 +62,9 @@ async function main() {
     let looking = false;
     let phone: string[] = [];
     const seat = () => (looking ? void socket.join(phone) : phone.forEach((room) => void socket.leave(room)));
+    // Anybody may look at the maps.
+    socket.on("atlas:open", () => void socket.join(rooms.atlas));
+    socket.on("atlas:close", () => void socket.leave(rooms.atlas));
     socket.on("phone:open", () => ((looking = true), seat()));
     socket.on("phone:close", () => ((looking = false), seat()));
     socket.emit("presence", { online: online.size });

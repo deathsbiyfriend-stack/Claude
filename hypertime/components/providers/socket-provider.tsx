@@ -94,6 +94,21 @@ export function usePhoneOpen() {
   }, [socket]);
 }
 
+/** Hears about every change on the maps for as long as one of them is open. */
+export function useAtlasOpen() {
+  const { socket } = useContext(SocketContext);
+  useEffect(() => {
+    if (!socket) return;
+    const tell = () => void socket.emit("atlas:open");
+    if (socket.connected) tell();
+    socket.on("connect", tell);
+    return () => {
+      socket.off("connect", tell);
+      socket.emit("atlas:close");
+    };
+  }, [socket]);
+}
+
 /** Joins a thread's room and refreshes the page when anything in it changes. */
 export function useLiveThread(threadId: string) {
   const { socket } = useContext(SocketContext);

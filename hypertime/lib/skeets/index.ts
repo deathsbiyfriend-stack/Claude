@@ -10,6 +10,7 @@ import { takeToken } from "../rate-limit";
 import { isMod, type Viewer } from "../roles";
 import type { Access, Action, Answer, Command, Filled, Module, Pages, Press } from "./ask";
 import { account } from "./commands/account";
+import { atlas } from "./commands/atlas";
 import { boosterCommands } from "./commands/boosters";
 import { characterPages, characters } from "./commands/characters";
 import { combat, combatPages } from "./commands/combat";
@@ -44,7 +45,7 @@ import { voice } from "./voice";
  * who is asking, and hands each request to lib/skeets/commands.
  */
 
-const MODULES: Module[] = [account, characters, economy, combat, nemesis, lore, timeline, comics, pulse, writingCommands, wanted, immunity, faction, boosterCommands, invite, guide, setup, staff, welcome];
+const MODULES: Module[] = [account, characters, economy, combat, nemesis, lore, timeline, atlas, comics, pulse, writingCommands, wanted, immunity, faction, boosterCommands, invite, guide, setup, staff, welcome];
 const commands = new Map<string, Command>(MODULES.flatMap((m) => m.commands.map((c) => [c.data.name, c] as const)));
 const presses: Record<string, Press> = Object.assign({}, ...MODULES.map((m) => m.presses));
 const forms: Record<string, Filled> = Object.assign({}, ...MODULES.map((m) => m.forms));

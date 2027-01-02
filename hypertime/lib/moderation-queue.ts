@@ -1,3 +1,5 @@
+import { directory, placeHref, placeName } from "./atlas/directory";
+import { pinQueue, pinsWaiting } from "./atlas/pins";
 import { db } from "./db";
 import { immunityQueue } from "./immunity";
 import { fileQueue } from "./nemesis/nemesis";
@@ -21,7 +23,7 @@ export async function boosterSheets(now = new Date()) {
 
 /** Character sheets, threat files, immunities, Codex drafts and events for the Time Stream. Posts and card pictures go up without waiting. */
 export async function getQueue() {
-  const [sheets, codex, immunities, scales, events, threats, totals] = await Promise.all([
+  const [sheets, codex, immunities, scales, events, threats, pins, totals] = await Promise.all([
     db.character.findMany({
       where: WAITING,
       // Boosters first, then whoever has waited longest. They are read sooner, never more kindly.
@@ -39,10 +41,12 @@ export async function getQueue() {
     scaleQueue(),
     eventQueue(PAGE),
     fileQueue(PAGE),
+    pinQueue(PAGE),
     Promise.all([
       db.character.groupBy({ by: ["isNpc"], where: WAITING, _count: true }),
       db.codexEntry.count({ where: { moderationStatus: "PENDING" } }),
       db.timelineEvent.count({ where: { moderationStatus: "PENDING" } }),
+      pinsWaiting(),
     ]),
   ]);
   // Editing a sheet clears its comment, so what was asked for last time comes from the log.
@@ -64,10 +68,11 @@ export async function getQueue() {
     return { ...c, strongest: top, range, fits: range !== null && total >= range.floor && total <= range.cap };
   });
   const counted = (npc: boolean) => totals[0].find((t) => t.isNpc === npc)?._count ?? 0;
-  return { characters: all.filter((c) => !c.isNpc), npcs, files: threats.files, codex, immunities, scales, events, totals: { characters: counted(false), npcs: counted(true), files: threats.total, codex: totals[1], immunities: immunities.length, scales: scales.length, events: totals[2] } };
+  return { characters: all.filter((c) => !c.isNpc), npcs, files: threats.files, codex, immunities, scales, events, pins, totals: { characters: counted(false), npcs: counted(true), files: threats.total, codex: totals[1], immunities: immunities.length, scales: scales.length, events: totals[2], pins: totals[3] } };
 }
 export type Queue = Awaited<ReturnType<typeof getQueue>>;
 
+const MAP_GONE: Record<string, true> = { MAP_PIN_DELETE: true, MAP_REGION_DELETE: true, MAP_INCIDENT_CREATE: true, MAP_INCIDENT_DELETE: true };
 const GONE: Record<string, true> = { COMIC_HARD_DELETE: true, COMIC_ORDER_REMOVE: true, COMIC_TRADE_REMOVE: true, COMIC_LETTER_REMOVE: true };
 /** The latest actions, each with the name and address of what it was done to. Deleted targets have neither. */
 export async function getModerationLog(take = 60, where?: Prisma.ModerationActionWhereInput) {
@@ -87,6 +92,8 @@ export async function getModerationLog(take = 60, where?: Prisma.ModerationActio
     db.timelineBranch.findMany({ where: { id: { in: ids("TIMELINE_BRANCH") } }, select: { id: true, name: true } }),
     db.threatFile.findMany({ where: { id: { in: ids("THREAT_FILE") } }, select: { id: true, character: { select: { id: true, name: true, alias: true } } } }),
   ]);
+  const [dir, pins] = await Promise.all([directory(), db.mapPin.findMany({ where: { id: { in: ids("MAP_PIN") } }, select: { id: true, name: true, world: { select: { key: true } } } })]);
+  const places = ids("MAP_REGION").flatMap((id) => dir.place.get(id) ?? []);
   const byWhom = { select: { handle: true } } as const;
   const [posted, commented, statuses, reports, phones] = await Promise.all([
     db.pulsePost.findMany({ where: { id: { in: ids("PULSE_POST") } }, select: { id: true, author: byWhom } }),
@@ -126,6 +133,8 @@ export async function getModerationLog(take = 60, where?: Prisma.ModerationActio
       const [what, , slug] = d.key.split(":");
       return [d.id, slug ? { title: `${what} for ${slug}`, href: `/factions/${slug}` } : { title: d.key, href: "/admin?tab=discord" }] as const;
     }),
+    ...pins.map((p) => [p.id, { title: p.name, href: `/maps/${p.world.key}?pin=${p.id}` }] as const),
+    ...places.map((p) => [p.id, { title: placeName(dir, p.id)!, href: placeHref(p) }] as const),
     ...runs.map((r) => [r.id, { title: r.title, href: `/comics/runs/${r.id}` }] as const),
     ...art.map((p) => [p.id, { title: `a comic picture of ${p.owner.username}`, href: `/u/${p.owner.username}` }] as const),
     ...ads.map((x) => [x.id, { title: `the ad “${x.headline}” in ${x.run.title}`, href: `/comics/runs/${x.run.id}` }] as const),
@@ -136,7 +145,7 @@ export async function getModerationLog(take = 60, where?: Prisma.ModerationActio
   ]);
   return actions.map((a) => {
     // Whatever is gone for good leaves its name in the comment.
-    const deleted = a.action === "TIMELINE_EVENT_DELETE" ? { title: a.comment ?? "an event", href: "/timeline" } : a.action === "NPC_HARD_DELETE" ? { title: a.comment ?? "an NPC", href: "/admin?tab=npcs" } : a.action === "PHONE_RESERVE" || a.action === "PHONE_RELEASE" ? { title: a.comment ?? "a handle", href: "/admin?tab=phone" }  : GONE[a.action] ? { title: a.comment ?? "something from the rack", href: "/rack" } : null;
+    const deleted = a.action === "TIMELINE_EVENT_DELETE" ? { title: a.comment ?? "an event", href: "/timeline" } : a.action === "NPC_HARD_DELETE" ? { title: a.comment ?? "an NPC", href: "/admin?tab=npcs" } : a.action === "PHONE_RESERVE" || a.action === "PHONE_RELEASE" ? { title: a.comment ?? "a handle", href: "/admin?tab=phone" }  : MAP_GONE[a.action] ? { title: a.comment ?? "something on the maps", href: "/maps" } : GONE[a.action] ? { title: a.comment ?? "something from the rack", href: "/rack" } : null;
     const target = deleted ?? targets.get(a.targetId) ?? null;
     // Some actions note down the name as well, for when it is gone. It is not said twice.
     return { id: a.id, action: a.action, targetType: a.targetType, comment: deleted || a.comment === target?.title ? null : a.comment, createdAt: a.createdAt, moderator: a.moderator.username, target };

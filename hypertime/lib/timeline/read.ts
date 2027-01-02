@@ -1,4 +1,5 @@
 import type { Prisma } from "../../generated/prisma/client";
+import { directory, placeTag } from "../atlas/directory";
 import { bareText } from "../bare-text";
 import { listBoards } from "../boards";
 import { comicOfEvent } from "../comics/around";
@@ -137,6 +138,9 @@ export async function getEvent(viewer: Who, id: string) {
     /** The comic it stands for, or that tells the same thread. */
     comic,
     runId: e.runId,
+    place: placeTag(await directory(), e.locationRegionId),
+    /** The same for the form, which also keeps a place that is hidden just now. */
+    placeId: e.locationRegionId,
     causedBy: e.causedBy && seen(e.causedBy) ? { id: e.causedBy.id, title: e.causedBy.title } : null,
     ledTo: e.effects.filter(seen).map(({ id, title }) => ({ id, title })),
     createdAt: e.createdAt,
@@ -190,6 +194,7 @@ export async function eventQueue(take: number) {
     db.thread.findMany({ where: { id: { in: events.flatMap((e) => e.threadId ?? []) } }, select: { id: true, title: true } }),
     db.moderationAction.findMany({ where: { action: "TIMELINE_EVENT_DENY", targetId: { in: events.map((e) => e.id) } }, orderBy: { createdAt: "desc" }, distinct: ["targetId"], select: { targetId: true, comment: true } }),
   ]);
+  const dir = await directory();
   return events.map((e) => {
     const near = settled.filter((s) => s.eraId === e.eraId && s.branchId === e.branchId);
     return {
@@ -199,6 +204,7 @@ export async function eventQueue(take: number) {
       before: near.filter((s) => s.sortOrder < e.sortOrder).at(-1) ?? null,
       after: near.find((s) => s.sortOrder > e.sortOrder) ?? null,
       fixedPoints: near.filter((s) => s.type === "FIXED_POINT").map((s) => s.title),
+      place: placeTag(dir, e.locationRegionId),
       lastRequest: asked.find((a) => a.targetId === e.id)?.comment ?? null,
     };
   });

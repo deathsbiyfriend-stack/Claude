@@ -25,6 +25,7 @@ const COMMANDS: [string, string][] = [
   ["Boss fights", "`/nemesis fights` shows who needs heroes\n`/nemesis look` reads somebody’s threat file\n`/nemesis mine` is about your own"],
   ["Comics", "`/comics new` shows what just came in\n`/comics look` opens one\n`/comics mine` is your own Long Box"],
   ["The Time Stream", "`/timeline now`, `/timeline era`\n`/timeline add` writes into history"],
+  ["The Atlas", "`/atlas where` finds somebody, `/atlas move` takes yours somewhere\n`/atlas place`, `/atlas now`"],
   ["Pulse", "`/pulse recent` shows what the characters are posting\n`/pulse profile` looks somebody up"],
   ["Lore", "`/codex search`, `/codex random`\n`/ask` answers questions\n`/wiki` links saved pages"],
   ["Boosting", "`/boosters me` shows your perks and your coins\n`/boosters list` shows everybody who boosts the server"],

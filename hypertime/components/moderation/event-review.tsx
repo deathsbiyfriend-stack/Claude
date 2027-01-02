@@ -2,6 +2,7 @@ import { TriangleAlert } from "lucide-react";
 import Link from "@/components/link";
 import type { EventQueue } from "@/lib/timeline/read";
 import { fixedPointWarning } from "@/lib/timeline/stream";
+import { PlaceLine } from "../atlas/place-line";
 import { Story } from "../story";
 import { MiniSpine } from "../timeline/mini-spine";
 import { Faces } from "../timeline/node";
@@ -34,7 +35,7 @@ export function EventReview({ event: e }: { event: EventQueue[number] }) {
           <h3 className="mb-2.5 text-lg">Where it goes</h3>
           <MiniSpine era={e.era} before={e.before} after={e.after} title={e.title} fixed={e.type === "FIXED_POINT"} />
         </section>
-        {(e.characters.length > 0 || e.thread || e.causedBy) && (
+        {(e.characters.length > 0 || e.thread || e.causedBy || e.place) && (
           <dl className="space-y-4">
             {e.characters.length > 0 && (
               <div>
@@ -46,6 +47,14 @@ export function EventReview({ event: e }: { event: EventQueue[number] }) {
                       {c.name}
                     </Link>
                   ))}
+                </dd>
+              </div>
+            )}
+            {e.place && (
+              <div>
+                <dt className="mb-0.5 text-sm text-muted-foreground">Where</dt>
+                <dd>
+                  <PlaceLine place={e.place} className="font-bold" />
                 </dd>
               </div>
             )}

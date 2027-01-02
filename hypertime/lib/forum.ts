@@ -1,4 +1,6 @@
 import { ApiError } from "./api";
+import { directory } from "./atlas/directory";
+import { checkSpot, seenIn } from "./atlas/presence";
 import { getBoard } from "./boards";
 import { beforeThreadGoes, threadTurned } from "./comics/count";
 import { db, type Tx } from "./db";
@@ -65,7 +67,7 @@ export async function assertSpeaker(authorId: string, characterId: string | null
 
 export async function createThread(
   viewer: Viewer,
-  input: { title: string; category: string; content: string; characterId?: string | null; factionId?: string | null; themeSongUrl?: string | null; /** The thread this one goes on from. */ continues?: string | null; /** Which unfinished writing this was. */ draft?: string },
+  input: { title: string; category: string; content: string; characterId?: string | null; factionId?: string | null; themeSongUrl?: string | null; /** The thread this one goes on from. */ continues?: string | null; /** Which unfinished writing this was. */ draft?: string; /** Where it is set. Left out, it is where its board is. */ locationRegionId?: string | null; locationPinId?: string | null },
 ) {
   const board = await getBoard(input.category);
   if (!board) throw new ApiError(422, "Choose a board.");
@@ -76,6 +78,7 @@ export async function createThread(
   if (input.factionId && !member) throw new ApiError(403, "Only members of that faction can start a faction thread.");
   await assertFonts(viewer.id, input.content);
   const before = input.continues ? await mayContinue(viewer, input.continues) : null;
+  const place = input.locationRegionId || input.locationPinId ? await checkSpot(await directory(), input.locationRegionId, input.locationPinId) : { regionId: input.locationRegionId === undefined ? board.locationRegionId : null, pinId: null };
 
   const thread = await db.thread.create({
     data: {
@@ -84,6 +87,8 @@ export async function createThread(
       authorId: viewer.id,
       factionId: input.factionId ?? null,
       themeSongUrl: input.themeSongUrl ?? null,
+      locationRegionId: place.regionId,
+      locationPinId: place.pinId,
       posts: { create: { authorId: viewer.id, characterId: speaker?.id ?? null, content: input.content, isOpening: true, moderationStatus: "APPROVED" } },
     },
     include: { posts: true },
@@ -123,12 +128,13 @@ export const findMentions = (text: string) => [...new Set([...text.matchAll(MENT
 export async function onPosted(postId: string) {
   const post = await db.post.findUnique({
     where: { id: postId },
-    include: { author: { select: { id: true, username: true } }, thread: { select: { id: true, title: true, authorId: true } }, parent: { select: { authorId: true } }, character: { select: { name: true, alias: true } } },
+    include: { author: { select: { id: true, username: true } }, thread: { select: { id: true, title: true, authorId: true, locationRegionId: true } }, parent: { select: { authorId: true } }, character: { select: { name: true, alias: true } } },
   });
   // Its author deleted it in the same moment.
   if (!post) return 0;
   const { thread } = post;
   await db.thread.update({ where: { id: thread.id }, data: { lastPostAt: new Date() } });
+  if (post.characterId) await seenIn(post.characterId, thread.locationRegionId);
   const earned = await settlePost(post.id);
 
   if (!post.isOpening) {

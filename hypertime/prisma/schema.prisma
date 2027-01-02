@@ -102,6 +102,8 @@ model User {
   npcDeniedAt      DateTime?
   // The last time a moderator turned down a comic or a picture for one. It works the same way.
   comicDeniedAt    DateTime?
+  // The same for places they put on a map.
+  pinDeniedAt      DateTime?
   // When they said that they are 18 or older, for comics marked Adults Only.
   adultAt          DateTime?
   // Goes up when the password changes, which ends every session started before.
@@ -178,6 +180,8 @@ model User {
   comicVotes         ComicVote[]
   comicPicks         ComicPick[]
   comicAwards        ComicAward[]
+  mapPins            MapPin[]
+  mapIncidents       MapIncident[]
 
   @@index([activePhoneId])
   @@map("users")
@@ -298,6 +302,7 @@ model Character {
   skirmishSeats   SkirmishSeat[]
   purchases       Purchase[]
   firstAppearance ComicFirstAppearance?
+  whereabouts     CharacterPresence?
 
   // Two more, only for NPCs, are in the migration that added them: Prisma cannot write an index with a condition.
   @@index([userId])
@@ -464,17 +469,22 @@ model Draft {
 
 // A place to post. Threads point here by slug, so a board can be renamed without touching them.
 model Board {
-  id          String   @id @default(uuid(7)) @db.Uuid
-  slug        String   @unique
-  name        String
-  about       String
-  art         String
-  section     String
-  inCharacter Boolean  @default(true)
-  order       Int
-  createdAt   DateTime @default(now())
+  id               String   @id @default(uuid(7)) @db.Uuid
+  slug             String   @unique
+  name             String
+  about            String
+  art              String
+  section          String
+  inCharacter      Boolean  @default(true)
+  // Where its threads take place, unless their writer says something else.
+  locationRegionId String?  @db.Uuid
+  order            Int
+  createdAt        DateTime @default(now())
+
+  place MapRegion? @relation(fields: [locationRegionId], references: [id], onDelete: SetNull)
 
   @@index([order])
+  @@index([locationRegionId])
   @@map("boards")
 }
 
@@ -496,28 +506,31 @@ model FactionMember {
 }
 
 model Thread {
-  id              String    @id @default(uuid(7)) @db.Uuid
-  title           String
-  category        String
-  authorId        String    @db.Uuid
-  factionId       String?   @db.Uuid
-  themeSongUrl    String?
-  locked          Boolean   @default(false)
+  id               String    @id @default(uuid(7)) @db.Uuid
+  title            String
+  category         String
+  authorId         String    @db.Uuid
+  factionId        String?   @db.Uuid
+  themeSongUrl     String?
+  locked           Boolean   @default(false)
   // Who closed it, when, and how the story ended. See lib/threads/closing.ts.
-  lockedHow       String? // AUTHOR | STAFF | QUIET
-  lockedById      String?   @db.Uuid
-  lockedAt        DateTime?
-  ending          String? // THE_END | CONTINUED
-  closing         String? // the last words of whoever closed it
-  nextId          String?   @db.Uuid // where the story goes on
+  lockedHow        String? // AUTHOR | STAFF | QUIET
+  lockedById       String?   @db.Uuid
+  lockedAt         DateTime?
+  ending           String? // THE_END | CONTINUED
+  closing          String? // the last words of whoever closed it
+  nextId           String?   @db.Uuid // where the story goes on
   // Somebody opened it up again, so the week without a reply counts from here.
-  reopenedAt      DateTime?
-  pinned          Boolean   @default(false)
-  lastPostAt      DateTime  @default(now())
+  reopenedAt       DateTime?
+  pinned           Boolean   @default(false)
+  lastPostAt       DateTime  @default(now())
   // The event on the Time Stream that this thread tells. See lib/timeline.
-  timelineEventId String?   @db.Uuid
-  createdAt       DateTime  @default(now())
-  updatedAt       DateTime  @updatedAt
+  timelineEventId  String?   @db.Uuid
+  // Where it takes place. See lib/atlas.
+  locationRegionId String?   @db.Uuid
+  locationPinId    String?   @db.Uuid
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
 
   author     User                @relation(fields: [authorId], references: [id], onDelete: Cascade)
   faction    Faction?            @relation(fields: [factionId], references: [id], onDelete: SetNull)
@@ -531,11 +544,16 @@ model Thread {
   next       Thread?             @relation("ThreadsInOrder", fields: [nextId], references: [id], onDelete: SetNull)
   before     Thread[]            @relation("ThreadsInOrder")
   cast       ThreadParticipant[]
+  place      MapRegion?          @relation(fields: [locationRegionId], references: [id], onDelete: SetNull)
+  spot       MapPin?             @relation(fields: [locationPinId], references: [id], onDelete: SetNull)
+  incidents  MapIncident[]
 
   @@index([authorId])
   @@index([factionId])
   @@index([category, pinned, lastPostAt])
   @@index([nextId])
+  @@index([locationRegionId, locked, lastPostAt])
+  @@index([locationPinId])
   @@map("threads")
 }
 
@@ -1187,6 +1205,8 @@ model TimelineEvent {
   characterIds     String[]          @db.Uuid
   // A team's slug.
   faction          String?
+  // Where it happened. See lib/atlas.
+  locationRegionId String?           @db.Uuid
   causedByEventId  String?           @db.Uuid
   moderationStatus ModerationStatus  @default(PENDING)
   modComment       String?
@@ -1201,12 +1221,14 @@ model TimelineEvent {
   effects       TimelineEvent[] @relation("EventCausality")
   pulse         PulsePost[]
   spawnedBranch TimelineBranch? @relation("FlashpointBranch")
+  place         MapRegion?      @relation(fields: [locationRegionId], references: [id], onDelete: SetNull)
 
   @@index([eraId, sortOrder])
   @@index([branchId, sortOrder])
   @@index([moderationStatus])
   @@index([authorId])
   @@index([causedByEventId])
+  @@index([locationRegionId])
   @@map("timeline_events")
 }
 
@@ -1503,6 +1525,8 @@ model PulsePost {
   threadId         String?             @db.Uuid
   timelineEventId  String?             @db.Uuid
   comicRunId       String?             @db.Uuid
+  // Where somebody checked in. See lib/atlas.
+  locationRegionId String?             @db.Uuid
   // What a headline is about, so that nothing is reported twice.
   newsKey          String?             @unique
   moderationStatus ModerationStatus    @default(APPROVED)
@@ -1519,6 +1543,7 @@ model PulsePost {
   comments      PulseComment[]
   likes         PulseLike[]
   poll          PulsePoll?
+  place         MapRegion?     @relation(fields: [locationRegionId], references: [id], onDelete: SetNull)
 
   @@index([authorId, createdAt])
   @@index([moderationStatus, createdAt])
@@ -1526,6 +1551,7 @@ model PulsePost {
   @@index([timelineEventId])
   @@index([comicRunId])
   @@index([writtenById])
+  @@index([locationRegionId, createdAt])
   @@index([tags], type: Gin)
   @@map("pulse_posts")
 }
@@ -1965,6 +1991,8 @@ model ComicRun {
   tags             String[]        @default([])
   // A team's slug.
   faction          String?
+  // Where it takes place. See lib/atlas.
+  locationRegionId String?         @db.Uuid
   wordCount        Int             @default(0)
   issueCount       Int             @default(0)
   submittedAt      DateTime?
@@ -2005,6 +2033,7 @@ model ComicRun {
   progress       ComicReadingProgress[]
   picks          ComicPick[]
   pulse          PulsePost[]
+  place          MapRegion?             @relation(fields: [locationRegionId], references: [id], onDelete: SetNull)
 
   @@index([ownerId])
   @@index([status, type])
@@ -2012,6 +2041,7 @@ model ComicRun {
   @@index([coverId])
   @@index([subImprintId])
   @@index([soapboxPictureId])
+  @@index([locationRegionId])
   @@map("comic_runs")
 }
 
@@ -2520,4 +2550,163 @@ model ComicAward {
 
   @@unique([userId, kind, aboutId])
   @@map("comic_awards")
+}
+
+// ---- The Atlas. See lib/atlas.
+
+// One map. What it looks like is drawn by lib/atlas/worlds, and what is on it lives here.
+model MapWorld {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  // Also its address: /maps/gotham.
+  key       String   @unique
+  name      String
+  about     String
+  // The map it is a part of.
+  parentKey String?
+  // In the map's own units. Every shape and every pin on it is measured in them.
+  width     Int
+  height    Int
+  order     Int
+  createdAt DateTime @default(now())
+
+  regions   MapRegion[]
+  pins      MapPin[]
+  incidents MapIncident[]
+
+  @@map("map_worlds")
+}
+
+// A place on a map that somebody can be in.
+model MapRegion {
+  id                 String   @id @default(uuid(7)) @db.Uuid
+  worldId            String   @db.Uuid
+  // Unique within its world: /maps/gotham/the-narrows.
+  slug               String
+  name               String
+  about              String
+  shapeType          String // CIRCLE | POLYGON | RECT
+  // Geometry from lib/atlas/shapes.ts.
+  geometry           Json
+  color              String
+  // A PLACE is somewhere to be. A ZONE lies over places and says who runs the streets there.
+  kind               String   @default("PLACE")
+  // The world behind it: whoever is in The Narrows is in Gotham City on the map of Earth.
+  opensKey           String?
+  // A team's slug, INDEPENDENT, DISPUTED, or null while nobody is there. Counted again whenever somebody moves.
+  controllingFaction String?
+  // A moderator has decided who holds it.
+  controlLocked      Boolean  @default(false)
+  // Off the map for now. Some islands do that.
+  isHidden           Boolean  @default(false)
+  isCanon            Boolean  @default(false)
+  order              Int      @default(0)
+  createdAt          DateTime @default(now())
+
+  world     MapWorld            @relation(fields: [worldId], references: [id], onDelete: Cascade)
+  pins      MapPin[]
+  here      CharacterPresence[] @relation("Here")
+  homes     CharacterPresence[] @relation("Home")
+  onTheWay  CharacterPresence[] @relation("OnTheWay")
+  incidents MapIncident[]
+  boards    Board[]
+  threads   Thread[]
+  events    TimelineEvent[]
+  comics    ComicRun[]
+  pulse     PulsePost[]
+
+  @@unique([worldId, slug])
+  @@index([opensKey])
+  @@map("map_regions")
+}
+
+// One address. The well known ones come with the maps, and players add their own.
+model MapPin {
+  id               String           @id @default(uuid(7)) @db.Uuid
+  worldId          String           @db.Uuid
+  regionId         String?          @db.Uuid
+  name             String
+  about            String           @default("")
+  x                Float
+  y                Float
+  // A key of PIN_ICONS in lib/atlas/icons.ts.
+  icon             String
+  color            String?
+  isCanon          Boolean          @default(false)
+  ownerId          String?          @db.Uuid
+  moderationStatus ModerationStatus @default(PENDING)
+  modComment       String?
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+
+  world   MapWorld            @relation(fields: [worldId], references: [id], onDelete: Cascade)
+  region  MapRegion?          @relation(fields: [regionId], references: [id], onDelete: SetNull)
+  owner   User?               @relation(fields: [ownerId], references: [id], onDelete: SetNull)
+  here    CharacterPresence[] @relation("AtPin")
+  homes   CharacterPresence[] @relation("HomePin")
+  threads Thread[]
+
+  @@index([worldId])
+  @@index([regionId])
+  @@index([ownerId])
+  @@index([moderationStatus, createdAt])
+  @@map("map_pins")
+}
+
+// Where a character is. Everything else on the maps is counted from here, from threads and from the Time Stream.
+// Somebody without a row is off the grid.
+model CharacterPresence {
+  characterId  String   @id @db.Uuid
+  mode         String   @default("UNKNOWN") // UNKNOWN | HOME | CURRENT | IN_TRANSIT
+  // Where they are, or while they are on their way, where they set out from.
+  regionId     String?  @db.Uuid
+  pinId        String?  @db.Uuid
+  homeRegionId String?  @db.Uuid
+  homePinId    String?  @db.Uuid
+  toRegionId   String?  @db.Uuid
+  // When they were last seen there. Writing in a thread set in the same place counts.
+  movedAt      DateTime @default(now())
+  // Their player wants to be asked whether they come along when they post somewhere else.
+  offersMove   Boolean  @default(true)
+
+  character  Character  @relation(fields: [characterId], references: [id], onDelete: Cascade)
+  region     MapRegion? @relation("Here", fields: [regionId], references: [id], onDelete: SetNull)
+  pin        MapPin?    @relation("AtPin", fields: [pinId], references: [id], onDelete: SetNull)
+  homeRegion MapRegion? @relation("Home", fields: [homeRegionId], references: [id], onDelete: SetNull)
+  homePin    MapPin?    @relation("HomePin", fields: [homePinId], references: [id], onDelete: SetNull)
+  toRegion   MapRegion? @relation("OnTheWay", fields: [toRegionId], references: [id], onDelete: SetNull)
+
+  @@index([regionId, mode])
+  @@index([pinId])
+  @@index([homeRegionId])
+  @@index([homePinId])
+  @@index([toRegionId])
+  @@map("character_presences")
+}
+
+// Something going on that no thread, fight or event tells by itself. Moderators add these by hand.
+model MapIncident {
+  id          String    @id @default(uuid(7)) @db.Uuid
+  worldId     String    @db.Uuid
+  regionId    String    @db.Uuid
+  title       String
+  about       String    @default("")
+  kind        String    @default("CUSTOM") // CUSTOM | CRISIS
+  color       String?
+  // The thread to read about it in, if there is one.
+  threadId    String?   @db.Uuid
+  createdById String?   @db.Uuid
+  // Empty until somebody takes it down.
+  expiresAt   DateTime?
+  createdAt   DateTime  @default(now())
+
+  world     MapWorld  @relation(fields: [worldId], references: [id], onDelete: Cascade)
+  region    MapRegion @relation(fields: [regionId], references: [id], onDelete: Cascade)
+  thread    Thread?   @relation(fields: [threadId], references: [id], onDelete: SetNull)
+  createdBy User?     @relation(fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([worldId, expiresAt])
+  @@index([regionId])
+  @@index([threadId])
+  @@index([createdById])
+  @@map("map_incidents")
 }

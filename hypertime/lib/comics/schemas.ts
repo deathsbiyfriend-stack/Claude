@@ -22,6 +22,8 @@ export const runSchema = z.object({
   genres: z.array(z.enum(GENRES)).max(5, "Pick at most five.").default([]),
   crossovers: z.array(z.uuid()).max(8, "Eight crossovers at most.").default([]),
   subImprintId: link,
+  /** Where most of it happens, on the Atlas. */
+  locationRegionId: link,
 });
 export const newRunSchema = runSchema.extend({
   preset: z.string().max(40).optional(),

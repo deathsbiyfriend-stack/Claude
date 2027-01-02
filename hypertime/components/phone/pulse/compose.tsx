@@ -1,8 +1,9 @@
 "use client";
-import { BookOpen, ChartBarDecreasing, Crosshair, Globe, Lock, Paperclip, Plus, Trash2, Waypoints, X } from "lucide-react";
+import { BookOpen, ChartBarDecreasing, Crosshair, Globe, Lock, MapPin, Paperclip, Plus, Trash2, Waypoints, X } from "lucide-react";
 import Image from "next/image";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
+import { usePlaces } from "@/components/atlas/place-picker";
 import type { Picture, PostView } from "@/lib/phone/view";
 import { LIMITS, POLL } from "@/lib/phone/words";
 import { cn } from "@/lib/utils";
@@ -11,8 +12,8 @@ import { AddVideo, Film, VideoButton } from "../film";
 import { useData, usePhone } from "../use-phone";
 
 type Attach = { kind: "thread" | "event"; id: string; title: string };
-type Draft = { text: string; images: Picture[]; friends: boolean; poll: { options: string[]; days: number } | null; attach: Attach | null };
-const EMPTY: Draft = { text: "", images: [], friends: false, poll: null, attach: null };
+type Draft = { text: string; images: Picture[]; friends: boolean; poll: { options: string[]; days: number } | null; attach: Attach | null; /** Where it is posted from. */ here: { id: string; name: string; move: boolean } | null };
+const EMPTY: Draft = { text: "", images: [], friends: false, poll: null, attach: null, here: null };
 /** What each character was writing, for when somebody looks something up halfway. */
 const drafts = new Map<string, Draft>();
 type Attachable = { threads: { id: string; title: string }[]; events: { id: string; title: string; era: string }[] };
@@ -30,6 +31,7 @@ export function Compose() {
   const [edit, setEdit] = useState<string | null>(null);
   const [attaching, setAttaching] = useState(false);
   const [filming, setFilming] = useState(false);
+  const [placing, setPlacing] = useState(false);
   const upload = useUpload();
 
   // "Share on Pulse" on the forum comes here with what it is about.
@@ -46,7 +48,7 @@ export function Compose() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only when what was asked for is found
   }, [foundId]);
 
-  const { text, images, friends, poll, attach } = draft;
+  const { text, images, friends, poll, attach, here } = draft;
   const left = LIMITS.post - text.length;
   const something = text.trim() || images.length > 0 || poll || attach;
   const answers = poll?.options.map((o) => o.trim()).filter(Boolean) ?? [];
@@ -56,7 +58,7 @@ export function Compose() {
     void attempt(() =>
       call<{ post: PostView }>("pulse/posts", {
         method: "POST",
-        json: { content: text, images: images.map((i) => ({ id: i.id, focalX: i.focalX, focalY: i.focalY, alt: i.alt })), visibility: friends ? "FRIENDS" : "PUBLIC", poll: poll && { options: answers, days: poll.days }, threadId: attach?.kind === "thread" ? attach.id : null, timelineEventId: attach?.kind === "event" ? attach.id : null },
+        json: { content: text, images: images.map((i) => ({ id: i.id, focalX: i.focalX, focalY: i.focalY, alt: i.alt })), visibility: friends ? "FRIENDS" : "PUBLIC", poll: poll && { options: answers, days: poll.days }, threadId: attach?.kind === "thread" ? attach.id : null, timelineEventId: attach?.kind === "event" ? attach.id : null, locationRegionId: here?.id ?? null, move: here?.move ?? false },
       }),
     ).then((r) => {
       setBusy(false);
@@ -89,6 +91,10 @@ export function Compose() {
         <div className="flex flex-1 gap-[0.75em] px-[1em] pt-[0.6em]">
           <Face face={me} size={42} />
           <div className="grid min-w-0 flex-1 content-start gap-[0.9em] pb-[1em]">
+            <button type="button" className="inline-flex items-center gap-[0.35em] justify-self-start rounded-full border border-(--p-line) px-[0.8em] py-[0.25em] text-[0.88em] font-bold text-(--p-link)" onClick={() => change({ friends: !friends })} aria-label={friends ? "Only friends can see it. Change to everyone." : "Everyone can see it. Change to friends only."}>
+              {friends ? <Lock className="size-[1em]" /> : <Globe className="size-[1em]" />}
+              {friends ? "Friends" : "Everyone"}
+            </button>
             <textarea className="ph-write" value={text} onChange={(e) => change({ text: e.target.value })} aria-label="Your post" placeholder={`What is ${me.name} up to?`} autoFocus rows={Math.min(12, Math.max(4, text.split("\n").length + Math.floor(text.length / 38)))} />
             {film && (
               <div className="relative">
@@ -160,6 +166,21 @@ export function Compose() {
                 </button>
               </div>
             )}
+            {here && (
+              <div className="ph-attached flex-wrap" data-testid="check-in">
+                <span className="ph-attached-mark">
+                  <MapPin />
+                </span>
+                <span className="min-w-0 flex-1 font-bold [overflow-wrap:anywhere]">{here.name}</span>
+                <button type="button" className="ph-tap" onClick={() => change({ here: null })} aria-label="Take the place off">
+                  <X className="size-[1.1em]" />
+                </button>
+                <label className="flex basis-full items-center gap-[0.6em] pt-[0.5em] text-[0.93em]">
+                  <input type="checkbox" className="size-[1.2em] accent-(--p-link)" checked={here.move} onChange={(e) => change({ here: { ...here, move: e.target.checked } })} />
+                  {me.name} is there now. Move them on the Atlas too.
+                </label>
+              </div>
+            )}
           </div>
         </div>
       </Body>
@@ -173,15 +194,15 @@ export function Compose() {
         <button type="button" className="ph-tap text-(--p-link)" onClick={() => setAttaching(true)} aria-label="Link a thread or a Time Stream event">
           <Paperclip className="size-[1.35em]" />
         </button>
-        <button type="button" className="ph-pill ml-[0.3em]" onClick={() => change({ friends: !friends })} aria-label={friends ? "Only friends can see it. Change to everyone." : "Everyone can see it. Change to friends only."}>
-          {friends ? <Lock className="size-[1em]" /> : <Globe className="size-[1em]" />}
-          {friends ? "Friends" : "Everyone"}
+        <button type="button" className="ph-tap text-(--p-link)" onClick={() => setPlacing(true)} aria-pressed={here !== null} aria-label="Say where you are">
+          <MapPin className="size-[1.4em]" />
         </button>
         <span className={cn("num ml-auto pr-[0.4em] font-semibold", left < 0 ? "text-destructive" : left <= 60 ? "text-(--p-link)" : "text-muted-foreground")} aria-label={`${left} characters left`}>
           {left}
         </span>
       </div>
       <AddVideo open={filming} onClose={() => setFilming(false)} onDone={(video) => change({ images: [video] })} />
+      <Places open={placing} onClose={() => setPlacing(false)} pick={(id, name) => (change({ here: { id, name, move: false } }), setPlacing(false))} />
       <Attachments open={attaching} onClose={() => setAttaching(false)} pick={(a) => (change({ attach: a }), setAttaching(false))} />
       <Sheet open={picture !== undefined} onClose={() => setEdit(null)} title="What matters most?" about="Tap the spot that has to stay in view when the picture is cut to fit.">
         {picture && (
@@ -208,6 +229,42 @@ export function Compose() {
         )}
       </Sheet>
     </>
+  );
+}
+
+/** Every place on the maps, with a field to look for one. */
+function Places({ open, onClose, pick }: { open: boolean; onClose: () => void; pick: (id: string, name: string) => void }) {
+  const worlds = usePlaces(open);
+  const [q, setQ] = useState("");
+  const wanted = q.trim().toLowerCase();
+  const found = (worlds ?? []).map((w) => ({ ...w, places: w.places.filter((p) => !wanted || `${p.name} ${w.name}`.toLowerCase().includes(wanted)) })).filter((w) => w.places.length > 0);
+  return (
+    <Sheet open={open} onClose={onClose} title="Where are you?" about="Everybody who can see the post can see this.">
+      <div className="px-[1.1em] pb-[0.6em]">
+        <input className="ph-field" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Find a place" placeholder="Find a place" />
+      </div>
+      {!worlds ? (
+        <Waiting rows={4} />
+      ) : found.length === 0 ? (
+        <Empty title="No place has that name">Try the city it is in.</Empty>
+      ) : (
+        found.map((w) => (
+          <section key={w.key}>
+            <h3 className="px-[1.1em] pt-[0.7em] pb-[0.2em] text-[0.88em] font-semibold text-muted-foreground">{w.name}</h3>
+            <ul>
+              {w.places.map((p) => (
+                <li key={p.id}>
+                  <button type="button" className="ph-row w-full text-left" onClick={() => pick(p.id, w.key === "earth" ? p.name : `${p.name}, ${w.name}`)}>
+                    <span className="size-[0.8em] shrink-0 rounded-full border border-foreground/40" style={{ background: p.color }} aria-hidden />
+                    <span className="min-w-0 truncate font-semibold">{p.name}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))
+      )}
+    </Sheet>
   );
 }
 

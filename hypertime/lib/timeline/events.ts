@@ -2,6 +2,7 @@ import type { z } from "zod";
 import type { Prisma } from "../../generated/prisma/client";
 import type { TimelineEventType } from "../../generated/prisma/enums";
 import { ApiError } from "../api";
+import { checkPlace } from "../atlas/places";
 import { bareText } from "../bare-text";
 import { db, type Tx } from "../db";
 import { finishDraft } from "../drafts";
@@ -32,8 +33,9 @@ export function assertAwake(viewer: Viewer) {
 }
 
 /** Everything an event points at has to be there, and be something this person may point at. `known` are characters already in it. */
-async function checkLinks(viewer: Viewer, input: Pick<EventPatch, "description" | "characterIds" | "faction" | "threadId">, known: string[] = [], anybody = false) {
+async function checkLinks(viewer: Viewer, input: Pick<EventPatch, "description" | "characterIds" | "faction" | "threadId" | "locationRegionId">, known: string[] = [], anybody = false) {
   if (input.description) await assertFonts(viewer.id, input.description);
+  await checkPlace(input.locationRegionId);
   const added = (input.characterIds ?? []).filter((id) => !known.includes(id));
   if (added.length > 0) {
     const found = await db.character.count({ where: { id: { in: added }, approved: true, ...(anybody ? {} : mayPlay(viewer.id)) } });
@@ -79,12 +81,13 @@ async function create(viewer: Viewer, input: EventInput, type: Exclude<TimelineE
   if (!takeToken(`timeline:${viewer.id}`, staff ? 60 : 10, 10 * 60_000)) throw new ApiError(429, "You are writing history very quickly. Take a breath and try again in a few minutes.");
   await checkLinks(viewer, input, [], type !== "EVENT");
   const { reference, direction, ...rest } = input;
+  const scene = input.locationRegionId === undefined && input.threadId ? await db.thread.findUnique({ where: { id: input.threadId }, select: { locationRegionId: true } }) : null;
   const event = await db.$transaction(async (tx) => {
     if (!(await tx.timelineEra.count({ where: { id: input.eraId } }))) throw new ApiError(422, "Choose an era.", { eraId: "Choose an era." });
     const sortOrder = await computeSortOrder(input.eraId, input.branchId ?? null, reference, direction, tx);
     await checkCauses(tx, { eraId: input.eraId, branchId: input.branchId ?? null, sortOrder, causedByEventId: input.causedByEventId ?? null });
     const made = await tx.timelineEvent.create({
-      data: { ...rest, sortOrder, type, pinned: type === "FIXED_POINT", authorId: viewer.id, moderationStatus: staff ? "APPROVED" : "PENDING" },
+      data: { ...rest, ...(scene && { locationRegionId: scene.locationRegionId }), sortOrder, type, pinned: type === "FIXED_POINT", authorId: viewer.id, moderationStatus: staff ? "APPROVED" : "PENDING" },
       include: { era: { select: { name: true } } },
     });
     if (input.threadId) await linkThread(tx, viewer, input.threadId, made.id);
@@ -233,7 +236,7 @@ export async function archiveBranch(viewer: Viewer, id: string) {
 // ---- For Collected Editions, once the forum has them
 
 /** A finished run takes its place on the Time Stream by itself, once. Nobody can make one of these by hand. */
-export async function addRunEvent(run: { id: string; ownerId: string; eraId: string; title: string; description: string; dateLabel?: string; characterIds?: string[]; faction?: string }) {
+export async function addRunEvent(run: { id: string; ownerId: string; eraId: string; title: string; description: string; dateLabel?: string; characterIds?: string[]; faction?: string; locationRegionId?: string | null }) {
   const known = await db.timelineEvent.findFirst({ where: { runId: run.id }, select: { id: true } });
   if (known) return known;
   const { id: runId, ownerId: authorId, ...rest } = run;

@@ -137,6 +137,7 @@ export function Home() {
         <nav aria-label="Apps" className="mt-auto grid grid-cols-4 gap-x-[0.4em] gap-y-[1em] pt-[1.5em] pb-[1.1em]">
           {me.characterId && <Icon app="sheet" to={`/characters/${me.characterId}`} away />}
           {me.team && <Icon app="team" to={`/factions/${me.team.slug}`} away />}
+          <Icon app="atlas" to="/maps" away />
           <Icon app="stream" to="/timeline" away />
           <Icon app="codex" to="/codex" away />
           <Icon app="forum" to="/boards" away />

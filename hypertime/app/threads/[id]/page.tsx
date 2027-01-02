@@ -4,6 +4,7 @@ import Image from "next/image";
 import { notFound } from "next/navigation";
 import { cache } from "react";
 import { z } from "zod";
+import { PlaceLine } from "@/components/atlas/place-line";
 import { CardsProvider } from "@/components/cards/cards-context";
 import { ChallengeButton } from "@/components/combat/challenge-button";
 import { FightPanel } from "@/components/combat/fight-panel";
@@ -25,6 +26,7 @@ import { ThreadTheme } from "@/components/providers/music-provider";
 import { PhoneLink } from "@/components/shell/phone-button";
 import { TimeAgo } from "@/components/time-ago";
 import { Button } from "@/components/ui/button";
+import { elsewhere } from "@/lib/atlas/presence";
 import { getBoard } from "@/lib/boards";
 import { cardsFor, looksFor } from "@/lib/cards/cards";
 import type { CardLive } from "@/lib/cards/view";
@@ -80,11 +82,13 @@ export default async function ThreadPage({ params, searchParams }: PageProps<"/t
   const battle = boss?.stage === "LIVE" ? boss.battle : null;
   const fighting = battle ? [battle.boss, ...battle.heroes] : skirmish?.battle ? skirmish.battle.fighters : encounter?.status === "ACTIVE" ? encounter.fighters : [];
   const inFight = [...(encounter?.fighters ?? []).map((f) => f.characterId), ...(boss ? [boss.nemesis.id, ...boss.roster.map((r) => r.characterId)] : []), ...(skirmish?.seats ?? []).map((x) => x.characterId)].filter((id) => id !== null);
-  const [cards, looks, callable, askable] = await Promise.all([
+  const [cards, looks, callable, askable, away] = await Promise.all([
     cardsFor([...new Set([...cast.map((p) => p.character!.id), ...speakers.map((s) => s.id), ...inFight])], viewer, { threadId: thread.id, fighting: fighting.map((f) => f.characterId) }),
     looksFor(speakers.map((s) => s.id), thread.id),
     boss?.me.owner && boss.open ? heroesToCall(viewer!) : [],
     skirmish?.me.owner && skirmish.stage === "LOBBY" ? peopleToAsk(viewer!) : [],
+    // Somebody who writes here may have come here. Only their player can say so.
+    viewer && !viewer.needsConfirm && !thread.locked && thread.setting ? elsewhere(speakers.filter((s) => !s.isSystemNpc).map((s) => s.id), thread.setting.id) : {},
   ]);
   const live = Object.fromEntries(fighting.map(({ characterId, hp, maxHp, energy, maxEnergy, defending, statuses }): [string, CardLive] => [characterId, { hp, maxHp, energy, maxEnergy, defending, statuses }]));
   // The first time somebody speaks up, they get their whole card.
@@ -127,6 +131,7 @@ export default async function ThreadPage({ params, searchParams }: PageProps<"/t
                 </Link>{" "}
                 <TimeAgo date={thread.createdAt} />
               </span>
+              {thread.setting && <PlaceLine place={thread.setting} />}
               {thread.faction && (
                 <Link href={`/factions/${thread.faction.slug}`} className="inline-flex items-center gap-1.5 hover:underline">
                   <span className="size-2.5 rounded-[2px]" style={{ background: thread.faction.color }} aria-hidden />
@@ -267,7 +272,7 @@ export default async function ThreadPage({ params, searchParams }: PageProps<"/t
               </section>
             )}
             {canReply ? (
-              <ReplyBox threadId={thread.id} speakers={speakers} looks={looks} defaultSpeaker={asked ? asked : last && !last.nobody ? (last.character ? (mine.has(last.character.id) ? last.character.id : first) : null) : board?.inCharacter ? first : null} />
+              <ReplyBox threadId={thread.id} speakers={speakers} looks={looks} setting={thread.setting} spot={thread.locationPinId} away={away} defaultSpeaker={asked ? asked : last && !last.nobody ? (last.character ? (mine.has(last.character.id) ? last.character.id : first) : null) : board?.inCharacter ? first : null} />
             ) : thread.locked ? null : (
               <div className="flex flex-wrap items-center justify-between gap-4 rounded-md bg-card p-5">
                 <p className="text-lg font-semibold">Want to join in?</p>
@@ -303,7 +308,7 @@ export default async function ThreadPage({ params, searchParams }: PageProps<"/t
                 </Link>
               </Button>
             )}
-            <ThreadTools thread={{ id: thread.id, pinned: thread.pinned, themeSongUrl: thread.themeSongUrl }} canModerate={mod} canEditTheme={mod || own} />
+            <ThreadTools thread={{ id: thread.id, pinned: thread.pinned, themeSongUrl: thread.themeSongUrl, setting: { regionId: thread.locationRegionId, pinId: thread.locationPinId } }} canModerate={mod} canEditTheme={mod || own} canPlace={Boolean(board?.inCharacter || thread.setting) && (mod || (own && !viewer.needsConfirm))} />
             {!thread.locked && (mod || (own && !viewer.needsConfirm)) && (
               <CloseThread thread={{ id: thread.id, title: thread.title }} own={own} staff={mod} story={board?.inCharacter ?? true}>
                 <Button variant="outline">

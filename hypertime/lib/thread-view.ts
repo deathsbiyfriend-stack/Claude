@@ -1,6 +1,7 @@
 import type { CombatLog } from "./combat-engine";
 import type { BossLog } from "./nemesis/engine";
 import type { SkirmishLog } from "./skirmish/engine";
+import { directory, placeTag } from "./atlas/directory";
 import { db } from "./db";
 import { visibleThreads } from "./forum";
 import { isMod, type Viewer } from "./roles";
@@ -51,14 +52,16 @@ export type ThreadPost = NonNullable<ReturnType<typeof present>>;
 export async function getThread(id: string, viewer: Viewer | null) {
   const thread = await db.thread.findFirst({
     where: { AND: [{ id }, visibleThreads(viewer)] },
-    include: { author: { select: { id: true, username: true } }, lockedBy: { select: { username: true } }, faction: { select: { slug: true, name: true, color: true } }, posts: { orderBy: { createdAt: "asc" }, include: postInclude } },
+    include: { author: { select: { id: true, username: true } }, lockedBy: { select: { username: true } }, spot: { select: { name: true } }, faction: { select: { slug: true, name: true, color: true } }, posts: { orderBy: { createdAt: "asc" }, include: postInclude } },
   });
   if (!thread) return null;
-  const { posts: rows, ...rest } = thread;
+  const { posts: rows, spot, ...rest } = thread;
   const posts = rows.map((p) => present(p, viewer)).filter((p): p is ThreadPost => p !== null);
   const visible = new Set(posts.map((p) => p.id));
   return {
     ...rest,
+    /** Where it is set, on the Atlas. */
+    setting: placeTag(await directory(), thread.locationRegionId, spot?.name),
     // A reply whose parent this viewer cannot see still shows, at the top level.
     posts: posts.filter((p) => !p.parentId || !visible.has(p.parentId)).map((p) => ({ ...p, replies: posts.filter((r) => r.parentId === p.id) })),
   };

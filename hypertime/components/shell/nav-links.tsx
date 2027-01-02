@@ -7,6 +7,7 @@ export const NAV = [
   { href: "/boards", label: "Boards", also: "/threads" },
   { href: "/roster", label: "Roster", also: "/characters" },
   { href: "/factions", label: "Factions" },
+  { href: "/maps", label: "Atlas" },
   { href: "/timeline", label: "Timeline" },
   { href: "/codex", label: "Codex" },
   { href: "/rack", label: "Comics", also: "/comics" },
@@ -34,7 +35,7 @@ export function NavLinks() {
               href={href}
               aria-current={active(href, also) ? "page" : undefined}
               className={cn(
-                "flex h-full items-center border-y-[3px] border-transparent px-2 text-[0.9375rem] font-semibold transition-colors hover:text-gold-ink xl:px-3.5 xl:text-base",
+                "flex h-full items-center border-y-[3px] border-transparent px-1.5 text-[0.9375rem] font-semibold transition-colors hover:text-gold-ink xl:px-3 xl:text-base",
                 active(href, also) && "border-b-gold text-gold-ink",
               )}
             >

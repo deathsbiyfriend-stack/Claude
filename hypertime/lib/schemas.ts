@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { placeIdSchema } from "./atlas/schemas";
 import { HOURS, JOINS } from "./nemesis/schemas";
 import { openFields, twoNames } from "./skirmish/schemas";
 import { ATTRIBUTE_KEYS } from "./attributes";
@@ -94,6 +95,9 @@ export const threadSchema = z.object({
   factionId: z.uuid().nullish(),
   themeSongUrl: optionalAudio,
   continues: z.uuid().nullish(),
+  /** Where it is set. Left out, it is where its board is, and null is nowhere. */
+  locationRegionId: placeIdSchema,
+  locationPinId: z.uuid().nullish(),
   timeline: z.lazy(() => threadPlaceSchema).nullish(),
 });
 
@@ -138,6 +142,8 @@ const eventLinks = {
   faction: z.string().max(60).nullish(),
   causedByEventId: z.uuid().nullish(),
   threadId: z.uuid().nullish(),
+  /** Left out, it is where its thread is set. */
+  locationRegionId: placeIdSchema,
 };
 export const eventSchema = z.object({
   ...eventWords,
@@ -170,6 +176,8 @@ export const stepOutSchema = partSchema.extend({ out: z.boolean().default(true) 
 export const threadPatchSchema = z.object({
   pinned: z.boolean().optional(),
   themeSongUrl: z.union([z.literal(""), audioUrl]).optional(),
+  locationRegionId: placeIdSchema,
+  locationPinId: z.uuid().nullish(),
 });
 
 export const postSchema = z.object({
@@ -317,7 +325,7 @@ export const immunityDecisionSchema = z.object({ action: z.enum(["GRANT", "DENY"
 
 export const reviewSchema = z
   .object({
-    targetType: z.enum(["CHARACTER", "POST", "CODEX", "TIMELINE_EVENT", "THREAT_FILE", "COMIC_RUN", "COMIC_COVER", "COMIC_AD", "NO_PRIZE"]),
+    targetType: z.enum(["CHARACTER", "POST", "CODEX", "TIMELINE_EVENT", "THREAT_FILE", "COMIC_RUN", "COMIC_COVER", "COMIC_AD", "NO_PRIZE", "MAP_PIN"]),
     targetId: z.uuid(),
     action: z.enum(["APPROVE", "DENY", "RELEASE_COMMENT", "HIDE_COMMENT"]),
     comment: optionalText(2000, "The comment"),
@@ -404,6 +412,8 @@ export const boardSchema = z.object({
   section: trimmed(2, 40, "The section"),
   art: z.union([z.literal(""), storedImage]).nullish().transform((v) => v || null),
   inCharacter: z.boolean(),
+  /** Where new threads on it are set, unless whoever starts one says otherwise. */
+  locationRegionId: placeIdSchema,
 });
 
 /** Every board there is, from top to bottom. */

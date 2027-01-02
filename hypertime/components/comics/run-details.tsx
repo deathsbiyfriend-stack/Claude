@@ -1,5 +1,6 @@
 "use client";
 import { X } from "lucide-react";
+import { PlacePicker } from "@/components/atlas/place-picker";
 import { Field, selectClass } from "@/components/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -10,8 +11,8 @@ import { Finder } from "./finder";
 import { RunLine } from "./pick-desk";
 import { RatingMark } from "./cover";
 
-export type Details = { title: string; subtitle: string; series: string; type: RunType; codeRating: Rating; blurb: string; faction: string; genres: string[]; crossovers: { id: string; title: string }[]; subImprintId: string };
-export const noDetails: Details = { title: "", subtitle: "", series: "", type: "ONGOING_SERIES", codeRating: "TEEN", blurb: "", faction: "", genres: [], crossovers: [], subImprintId: "" };
+export type Details = { title: string; subtitle: string; series: string; type: RunType; codeRating: Rating; blurb: string; faction: string; genres: string[]; crossovers: { id: string; title: string }[]; subImprintId: string; locationRegionId: string | null };
+export const noDetails: Details = { title: "", subtitle: "", series: "", type: "ONGOING_SERIES", codeRating: "TEEN", blurb: "", faction: "", genres: [], crossovers: [], subImprintId: "", locationRegionId: null };
 /** As the server wants it. */
 export const toRun = ({ crossovers, ...d }: Details) => ({ ...d, crossovers: crossovers.map((c) => c.id) });
 
@@ -85,6 +86,9 @@ export function RunDetails({ value: d, onChange, fields, factions, imprints, sel
             </option>
           ))}
         </select>
+      </Field>
+      <Field id="run-setting" label="Where it is set (optional)" hint="It is listed with that place on the Atlas." error={fields.locationRegionId} className="lg:col-span-2 lg:max-w-[calc(50%-0.75rem)]">
+        <PlacePicker id="run-setting" label="Where it is set" value={{ regionId: d.locationRegionId, pinId: null }} onChange={({ regionId }) => set({ locationRegionId: regionId })} none="All over the place" placeholder="All over the place" invalid={Boolean(fields.locationRegionId)} />
       </Field>
       <div className="lg:col-span-2">
         <h3 className="mb-2 font-sans text-base font-bold">Crosses over with (optional)</h3>

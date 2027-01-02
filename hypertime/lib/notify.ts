@@ -1,3 +1,4 @@
+import { stirAtlas } from "./atlas/stir";
 import { db } from "./db";
 import { getIO, rooms } from "./realtime";
 import { wakeSkeets } from "./skeets/handle";
@@ -17,5 +18,6 @@ export function queueChanged() {
 }
 export function threadChanged(threadId: string) {
   getIO()?.to(rooms.thread(threadId)).emit("thread:changed", { threadId });
+  stirAtlas("happening");
   wakeSkeets();
 }

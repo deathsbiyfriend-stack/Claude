@@ -7,6 +7,7 @@ import { notify, queueChanged } from "../notify";
 import { newComic } from "../phone/newsroom";
 import { takeToken } from "../rate-limit";
 import type { Viewer } from "../roles";
+import { checkPlace } from "../atlas/places";
 import { addRunEvent } from "../timeline/events";
 import type { Prisma } from "../../generated/prisma/client";
 import { goneRun, isMine, requireMine, trustedWithComics } from "./access";
@@ -25,8 +26,9 @@ export const runHref = (id: string) => `/comics/runs/${id}`;
 const DAY = 24 * 60 * 60_000;
 
 /** The links on the form: a team that is there, an imprint of their own, and crossovers with comics that are out. */
-async function checkRun(tx: Tx, viewer: Viewer, ownerId: string, input: { faction?: string | null; subImprintId?: string | null; crossovers?: string[] }, runId?: string) {
+async function checkRun(tx: Tx, viewer: Viewer, ownerId: string, input: { faction?: string | null; subImprintId?: string | null; crossovers?: string[]; locationRegionId?: string | null }, runId?: string) {
   if (input.faction && !(await tx.faction.count({ where: { slug: input.faction } }))) throw new ApiError(422, "That team is not on the forum.", { faction: "Choose a team from the list." });
+  await checkPlace(input.locationRegionId);
   if (input.subImprintId && !(await tx.comicSubImprint.count({ where: { id: input.subImprintId, ownerId } }))) throw new ApiError(422, "That imprint is not one of yours.", { subImprintId: "Choose one of your imprints." });
   const others = input.crossovers ?? [];
   if (others.length > 0) {
@@ -67,6 +69,7 @@ export async function updateRun(viewer: Viewer, id: string, input: z.output<type
     const tags = genres || others ? [...(genres ?? genresOf(run.tags)), ...(others ?? crossovers(run.tags)).map(crossoverTag)] : undefined;
     const completedAt = !status ? undefined : status === "COMPLETED" ? (run.completedAt ?? new Date()) : null;
     await tx.comicRun.update({ where: { id }, data: { ...fields, coverId, tags, status, completedAt, seriesBible: bible } });
+    if (input.locationRegionId !== undefined) await tx.timelineEvent.updateMany({ where: { runId: id, type: "RUN_EVENT" }, data: { locationRegionId: input.locationRegionId } });
     return (input.codeRating && input.codeRating !== run.codeRating) || (input.type && input.type !== run.type) || (input.subImprintId !== undefined && input.subImprintId !== run.subImprintId);
   });
   if (reprint) printLater({ runId: id });
@@ -99,12 +102,12 @@ export async function withdrawRun(viewer: Viewer, id: string) {
 /** Where a finished story goes on the Time Stream: the era that has no end, which is now. */
 async function toStream(id: string) {
   const [run, era] = await Promise.all([
-    db.comicRun.findUnique({ where: { id }, select: { id: true, ownerId: true, title: true, subtitle: true, blurb: true, codeRating: true, faction: true, issues: { select: { thread: { select: { posts: { where: { moderationStatus: "APPROVED", characterId: { not: null }, character: { approved: true } }, distinct: ["characterId"], select: { characterId: true } } } } } } } }),
+    db.comicRun.findUnique({ where: { id }, select: { id: true, ownerId: true, title: true, subtitle: true, blurb: true, codeRating: true, faction: true, locationRegionId: true, issues: { select: { thread: { select: { posts: { where: { moderationStatus: "APPROVED", characterId: { not: null }, character: { approved: true } }, distinct: ["characterId"], select: { characterId: true } } } } } } } }),
     db.timelineEra.findFirst({ where: { protected: true }, select: { id: true } }),
   ]);
   if (!run || !era) return;
   const characterIds = [...new Set(run.issues.flatMap((i) => i.thread.posts.map((p) => p.characterId!)))].slice(0, 20);
-  await addRunEvent({ id, ownerId: run.ownerId, eraId: era.id, title: run.title.slice(0, 120), description: run.codeRating === "ADULTS_ONLY" ? "This happened in a comic for adults only. What it was about, only its readers know." : bareText(run.blurb).slice(0, 1000), characterIds, faction: run.faction ?? undefined });
+  await addRunEvent({ id, ownerId: run.ownerId, eraId: era.id, title: run.title.slice(0, 120), description: run.codeRating === "ADULTS_ONLY" ? "This happened in a comic for adults only. What it was about, only its readers know." : bareText(run.blurb).slice(0, 1000), characterIds, faction: run.faction ?? undefined, locationRegionId: run.locationRegionId });
 }
 /** Off the shelves, off the stream. Unless history was built on it: then the event stays, without its comic. */
 const offStream = (tx: Tx | typeof db, runId: string) => tx.timelineEvent.deleteMany({ where: { runId, type: "RUN_EVENT", pinned: false, effects: { none: {} }, spawnedBranch: null } });

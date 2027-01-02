@@ -1,4 +1,5 @@
 import { ApiError, readBody, route, uuidOr404 } from "@/lib/api";
+import { placeScene } from "@/lib/atlas/scenes";
 import { db } from "@/lib/db";
 import { pinThread } from "@/lib/moderation";
 import { threadPatchSchema } from "@/lib/schemas";
@@ -17,7 +18,7 @@ export const GET = route<Ctx>(async (_req, { params }) => {
 export const PATCH = route<Ctx>(async (req, { params }) => {
   const viewer = await requireMember();
   const id = uuidOr404((await params).id);
-  const { themeSongUrl, pinned } = await readBody(req, threadPatchSchema);
+  const { themeSongUrl, pinned, locationRegionId, locationPinId } = await readBody(req, threadPatchSchema);
   const thread = await db.thread.findUnique({ where: { id }, select: { authorId: true } });
   if (!thread) throw new ApiError(404, "That thread does not exist.");
 
@@ -26,6 +27,7 @@ export const PATCH = route<Ctx>(async (req, { params }) => {
     await checkSong(themeSongUrl);
     await db.thread.update({ where: { id }, data: { themeSongUrl: themeSongUrl || null } });
   }
+  if (locationRegionId !== undefined) await placeScene(viewer, id, locationRegionId, locationPinId);
   if (pinned !== undefined) {
     if (!isMod(viewer)) throw new ApiError(403, "Only moderators can pin threads.");
     return pinThread(viewer, id, pinned);
