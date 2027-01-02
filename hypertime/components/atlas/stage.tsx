@@ -1,14 +1,17 @@
 "use client";
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject } from "react";
 import type { Alive } from "@/lib/atlas/drawing";
-import type { Spot } from "@/lib/atlas/shapes";
+import type { Box, Spot } from "@/lib/atlas/shapes";
 import { paletteOf, type Skin } from "@/lib/atlas/skins";
 import { cn } from "@/lib/utils";
 import { drawingOf, type Drawn } from "./art";
+import { sizeAt } from "./layout";
 import { paint, prepare, restyle, type Ready, type View } from "./paint";
-import { toScreen, useView, type Size } from "./use-view";
+import { toScreen, useView, type Size, type Views } from "./use-view";
 
 type World = { key: string; width: number; height: number };
+/** Everything there is to see of a world, which can be a little more than its map. */
+export const frameOf = (world: World, frame?: Box): Box => frame ?? { x: 0, y: 0, w: world.width, h: world.height };
 type Thing = { at: Spot; dx: number; dy: number };
 type Shelf = { put: (el: HTMLElement, thing: Thing) => () => void; move: (el: HTMLElement, at: Spot) => void };
 const StageContext = createContext<Shelf | null>(null);
@@ -20,18 +23,22 @@ const useDrawing = (key: string) => {
   const [drawn, setDrawn] = useState<Drawn | null>(null);
   useEffect(() => {
     let here = true;
-    void drawingOf(key).then((d) => here && setDrawn(d));
+    void drawingOf(key).then((d) => {
+      if (here) setDrawn(d);
+      void d.late?.then((pictures) => here && pictures.size > 0 && setDrawn({ ...d, pictures }));
+    });
     return () => void (here = false);
   }, [key]);
   return drawn;
 };
 
 /** A map to look around on. What stands on it are its children: see Pinned. */
-export function useStage(world: World, skin: Skin, views: { home: (size: Size) => View; start?: (size: Size) => View }, still = false) {
+export function useStage(world: World, skin: Skin, views: Views & { frame?: Box }, still = false) {
   const box = useRef<HTMLDivElement>(null);
   const sharp = useRef<HTMLCanvasElement>(null);
   const far = useRef<HTMLCanvasElement>(null);
   const lines = useRef<SVGGElement>(null);
+  const zoomed = useRef(0);
   const things = useRef(new Map<HTMLElement, Thing>());
   const ready = useRef<Ready | null>(null);
   const painted = useRef<(View & { w: number; h: number }) | null>(null);
@@ -74,17 +81,19 @@ export function useStage(world: World, skin: Skin, views: { home: (size: Size) =
         const [x, y] = toScreen(v, size, [0, 0]);
         far.current.style.transform = `translate3d(${x}px, ${y}px, 0) scale(${(world.width * v.k) / (far.current.width || 1)})`;
       }
+      // Lines are as wide as they are, and not told to keep their width: Safari then forgets to wipe away what it drew before.
+      if (lines.current && zoomed.current !== v.k) lines.current.style.setProperty("--u", String(1 / (zoomed.current = v.k)));
       lines.current?.setAttribute("transform", `translate(${size.w / 2 - v.x * v.k} ${size.h / 2 - v.y * v.k}) scale(${v.k})`);
       for (const [el, thing] of things.current) place(el, thing, v, size);
     },
     [draw, place, still, world.width],
   );
-  const [look, level] = useView(box, world, views, onFrame, still);
+  const [look, level] = useView(box, frameOf(world, views.frame), views, onFrame, still);
 
   // A new look, or the drawing has only just arrived.
   useEffect(() => {
     if (!drawn) return;
-    ready.current = ready.current ? restyle(ready.current, skin) : prepare(world, drawn.art, skin);
+    ready.current = ready.current ? restyle(ready.current, skin, drawn.pictures) : prepare(world, drawn.art, skin, drawn.pictures);
     const ctx = far.current?.getContext("2d");
     if (ctx && !still) {
       const scale = Math.min(1, 1100 / world.width);
@@ -122,9 +131,9 @@ export function useStage(world: World, skin: Skin, views: { home: (size: Size) =
 }
 type Refs = ReturnType<typeof useStage>["refs"];
 
-type StageProps = { refs: Refs; drawn: Drawn | null; shown: boolean; world: World; skin: Skin; still?: boolean; label: string; /** Drawn in the measure of the map, above the ground and below everybody. */ shapes?: ReactNode; children?: ReactNode; className?: string; /** Looked at from a later time. */ old?: boolean; onKeyDown?: (e: KeyboardEvent<HTMLDivElement>) => void; onClick?: (e: MouseEvent<HTMLDivElement>) => void };
+type StageProps = { refs: Refs; drawn: Drawn | null; shown: boolean; world: World; skin: Skin; still?: boolean; label: string; /** How close somebody is, which says how large everybody stands on it. */ zoom?: number; /** Drawn in the measure of the map, above the ground and below everybody. */ shapes?: ReactNode; children?: ReactNode; className?: string; /** Looked at from a later time. */ old?: boolean; onKeyDown?: (e: KeyboardEvent<HTMLDivElement>) => void; onClick?: (e: MouseEvent<HTMLDivElement>) => void };
 
-export function Stage({ refs: { box, sharp, far, lines, shelf }, drawn, shown, world, skin, still, label, shapes, children, className, old, onKeyDown, onClick }: StageProps) {
+export function Stage({ refs: { box, sharp, far, lines, shelf }, drawn, shown, world, skin, still, label, zoom = 1, shapes, children, className, old, onKeyDown, onClick }: StageProps) {
   const palette = paletteOf(world.key, skin);
   const ground = { sea: palette.deep, space: palette.void, void: palette.void, abyss: palette.water, icefield: palette.snow }[drawn?.art.ground ?? "sea"];
   return (
@@ -139,7 +148,7 @@ export function Stage({ refs: { box, sharp, far, lines, shelf }, drawn, shown, w
         data-skin={skin}
         data-old={old || undefined}
         className={cn("atlas-stage", className)}
-        style={{ "--ground": ground } as CSSProperties}
+        style={{ "--ground": ground, "--s": sizeAt(zoom) } as CSSProperties}
       >
         <div className="atlas-ground" data-shown={shown || undefined} aria-hidden>
           <canvas ref={far} />
@@ -159,9 +168,9 @@ export function Stage({ refs: { box, sharp, far, lines, shelf }, drawn, shown, w
 
 /** Small things that move on a map by themselves. */
 function Living({ what, color }: { what: Alive; color: string }) {
-  if (what.kind === "pulse") return <circle className="atlas-pulse" cx={what.at[0]} cy={what.at[1]} r={what.r} fill="none" stroke={color} strokeWidth={2} vectorEffect="non-scaling-stroke" />;
+  if (what.kind === "pulse") return <circle className="atlas-pulse" cx={what.at[0]} cy={what.at[1]} r={what.r} fill="none" stroke={color} />;
   if (what.kind === "flow") return <path className="atlas-flow" d={`M${what.points.map((p) => p.join(" ")).join("L")}`} fill="none" stroke={color} strokeWidth={what.width} strokeLinecap="round" />;
-  if (what.kind === "beam") return <path className="atlas-beam" d={`M${what.at.join(" ")}L${what.to.join(" ")}`} stroke={color} strokeWidth={3} vectorEffect="non-scaling-stroke" />;
+  if (what.kind === "beam") return <path className="atlas-beam" d={`M${what.at.join(" ")}L${what.to.join(" ")}`} stroke={color} />;
   const { at: [x, y], rx, ry } = what;
   return (
     <circle className="atlas-orbit" r={what.r} fill={color} style={{ offsetPath: `path("M${x - rx} ${y}a${rx} ${ry} 0 1 1 ${2 * rx} 0a${rx} ${ry} 0 1 1 ${-2 * rx} 0")`, animationDuration: `${what.seconds}s` }} />

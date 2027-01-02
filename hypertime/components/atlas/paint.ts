@@ -6,7 +6,9 @@ import { mix, paletteOf, type Palette, type Skin } from "@/lib/atlas/skins";
 /** The part of a world that is being looked at: the spot in the middle, and how many pixels one unit takes up. */
 export type View = { x: number; y: number; k: number };
 
-type Ready = { world: string; skin: Skin; palette: Palette; unit: number; art: Art; width: number; height: number; made: WeakMap<Layer, unknown>; grain: CanvasPattern | null };
+/** The photographs that have arrived, by their address. */
+export type Pictures = ReadonlyMap<string, HTMLImageElement>;
+type Ready = { pictures: Pictures; world: string; skin: Skin; palette: Palette; unit: number; art: Art; width: number; height: number; made: WeakMap<Layer, unknown>; grain: CanvasPattern | null };
 
 const trace = (path: Path2D, ring: Spot[], open = false) => {
   ring.forEach(([x, y], i) => (i ? path.lineTo(x, y) : path.moveTo(x, y)));
@@ -154,11 +156,21 @@ function grainOf(skin: Skin): HTMLCanvasElement | null {
   return tile;
 }
 
-export function prepare(world: { key: string; width: number; height: number }, art: Art, skin: Skin): Ready {
-  return { world: world.key, skin, palette: paletteOf(world.key, skin), unit: world.key === "earth" ? 0.42 : 1, art, width: world.width, height: world.height, made: new WeakMap(), grain: null };
+/** How much of a photograph each look lets through, and what it takes from it: everything, or only light and shade for its own colours. */
+const PHOTO: Record<Skin, { land: number; sea: number; as: GlobalCompositeOperation } | null> = {
+  modern: { land: 0.9, sea: 0.86, as: "source-over" },
+  satellite: { land: 1, sea: 1, as: "source-over" },
+  vintage: { land: 0.3, sea: 0, as: "luminosity" },
+  noir: { land: 0.5, sea: 0.12, as: "luminosity" },
+  holographic: { land: 0.34, sea: 0.1, as: "luminosity" },
+  comic: null,
+};
+
+export function prepare(world: { key: string; width: number; height: number }, art: Art, skin: Skin, pictures: Pictures): Ready {
+  return { pictures, world: world.key, skin, palette: paletteOf(world.key, skin), unit: world.key === "earth" ? 0.42 : 1, art, width: world.width, height: world.height, made: new WeakMap(), grain: null };
 }
 /** The same world in another skin keeps everything that was worked out for it. */
-export const restyle = (ready: Ready, skin: Skin): Ready => ({ ...ready, skin, palette: paletteOf(ready.world, skin), grain: null });
+export const restyle = (ready: Ready, skin: Skin, pictures: Pictures): Ready => ({ ...ready, pictures, skin, palette: paletteOf(ready.world, skin), grain: null });
 export type { Ready };
 
 const GROUNDS: Record<Ground, [Tone, Tone]> = { sea: ["deep", "water"], space: ["void", "void"], void: ["void", "void"], abyss: ["water", "water"], icefield: ["snow", "ice"] };
@@ -187,14 +199,17 @@ export function paint(ctx: CanvasRenderingContext2D, ready: Ready, view: View, w
     return b.x - more > seen.x + seen.w || b.x + b.w + more < seen.x || b.y - more > seen.y + seen.h || b.y + b.h + more < seen.y;
   };
 
+  const photo = PHOTO[skin];
+  const real = !!photo && ready.pictures.size > 0;
   for (const layer of art.layers) {
+    if (layer.bare && real) continue;
     ctx.globalAlpha = "alpha" in layer && layer.alpha !== undefined ? layer.alpha : 1;
     const base = ctx.globalAlpha;
     switch (layer.kind) {
       case "fill": {
         const path = once(ready, layer, () => pathOf(layer.rings));
         if (layer.rings.length < 9 && layer.rings.every((ring) => hidden(ring, 60))) break;
-        if (layer.shore) {
+        if (layer.shore && !(real && photo.sea > 0.5)) {
           ctx.strokeStyle = palette.shelf;
           for (const [w, a] of [[62, 0.16], [38, 0.22], [18, 0.34]]) {
             ctx.globalAlpha = base * a;
@@ -330,13 +345,51 @@ export function paint(ctx: CanvasRenderingContext2D, ready: Ready, view: View, w
         ctx.globalAlpha = base;
         break;
       }
+      case "picture": {
+        const picture = photo && ready.pictures.get(layer.src);
+        const much = !photo ? 0 : layer.src.includes("sea") ? photo.sea : photo.land;
+        if (!picture || !much) break;
+        ctx.save();
+        ctx.clip(once(ready, layer, () => pathOf(layer.inside)));
+        ctx.globalAlpha = much;
+        ctx.globalCompositeOperation = photo.as;
+        ctx.imageSmoothingQuality = "high";
+        ctx.drawImage(picture, layer.at.x, layer.at.y, layer.at.w, layer.at.h);
+        ctx.restore();
+        break;
+      }
+      case "globe": {
+        const { at: [x, y], r, ry = r, tone, air } = layer;
+        const [lit, dark] = [palette[tone], palette[skin === "vintage" || skin === "comic" ? "ink" : "void"]];
+        const deep = skin === "comic" ? 0.35 : skin === "vintage" ? 0.55 : 1;
+        const disc = (from: number, to: number, cx: number, cy: number, stops: [number, string][], outer: number) => {
+          const shade = ctx.createRadialGradient(cx, cy, from, cx, cy, to);
+          for (const [stop, colour] of stops) shade.addColorStop(stop, colour);
+          ctx.fillStyle = shade;
+          ctx.beginPath();
+          ctx.arc(0, 0, outer, 0, Math.PI * 2);
+          if (outer > r) ctx.arc(0, 0, r, 0, Math.PI * 2, true);
+          ctx.fill();
+        };
+        const hex = (a: number) => Math.round(a * 255).toString(16).padStart(2, "0");
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.scale(1, ry / r);
+        // The light comes from the upper left, and the edge is always a little darker than the middle.
+        disc(r * 0.3, r * 1.34, -r * 0.3, -r * 0.34, [[0, dark + "00"], [0.5, dark + hex(0.1 * deep)], [0.8, dark + hex(0.42 * deep)], [1, dark + hex(0.78 * deep)]], r);
+        const thin = Math.min(0.93, 1 - air);
+        disc(r * thin, r, 0, 0, [[0, lit + "00"], [1, lit + hex(0.3)]], r);
+        disc(r, r * (1 + air), 0, 0, [[0, lit + hex(0.62)], [0.25, lit + hex(0.28)], [1, lit + "00"]], r * (1 + air));
+        ctx.restore();
+        break;
+      }
       case "name":
         break;
     }
   }
   if (art.haze) {
     world();
-    const [w, h, from, to] = [ready.width, ready.height, 90, 820];
+    const [w, h, from, to] = [ready.width, ready.height, 160, 1500];
     const far = palette[top];
     for (const [ax, ay, bx, by, box] of [
       [-from, 0, -to, 0, [-9000, -9000, 9000 - from, 20000]], [w + from, 0, w + to, 0, [w + from, -9000, 9000, 20000]],

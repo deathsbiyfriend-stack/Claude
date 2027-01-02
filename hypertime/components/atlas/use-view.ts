@@ -1,10 +1,9 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
-import type { Spot } from "@/lib/atlas/shapes";
+import type { Box, Spot } from "@/lib/atlas/shapes";
 import type { View } from "./paint";
 
 export type Size = { w: number; h: number };
-type World = { width: number; height: number };
 export const CLOSEST = 3.4;
 
 /** What lies over the map on each side, so that the middle of the map is the middle of what is left. */
@@ -27,24 +26,34 @@ export const calm = () => document.documentElement.dataset.motion === "reduced" 
  * Looking around: dragging, pinching, the wheel, the keys, and flying somewhere. The view itself never goes through React.
  * `onFrame` moves what is on the screen, up to sixty times a second, and `level` only changes when it matters how close somebody is.
  */
-export function useView(box: RefObject<HTMLDivElement | null>, world: World, { home, start = home }: { /** The whole map. */ home: (size: Size) => View; /** What is to be seen first, if that is something else. */ start?: (size: Size) => View }, onFrame: (view: View, size: Size, settled: boolean) => void, still = false) {
+export type Views = { /** The whole map. */ home: (size: Size) => View; /** What is to be seen first, if that is something else. */ start?: (size: Size) => View; /** What lies over the map for as long as it is there. */ over?: (size: Size) => Inset; /** The ground goes on past its edges, so a narrow screen may begin inside of them. */ endless?: boolean };
+export function useView(box: RefObject<HTMLDivElement | null>, frame: Box, { home, start = home, over = () => NONE, endless = false }: Views, onFrame: (view: View, size: Size, settled: boolean) => void, still = false) {
   const view = useRef<View | null>(null);
   const size = useRef<Size>({ w: 0, h: 0 });
   const [level, setLevel] = useState<{ k: number; w: number; h: number } | null>(null);
-  const latest = useRef({ onFrame, home, start, world });
+  const latest = useRef({ onFrame, home, start, over, frame, endless });
   useEffect(() => {
-    latest.current = { onFrame, home, start, world };
+    latest.current = { onFrame, home, start, over, frame, endless };
   });
   const run = useRef({ frame: 0, settle: 0, flight: 0, drift: 0, level: 0 });
 
   const clamp = useCallback((v: View): View => {
-    const { world, home } = latest.current;
-    const whole = home(size.current);
-    const k = Math.min(CLOSEST, Math.max(whole.k * 0.8, v.k));
-    // There is always some of the map in the middle of the screen, and from far away all of it stays about there.
-    const free = Math.min(1, Math.max(0, (k / whole.k - 1) / 1.2));
-    const within = (at: number, middle: number, side: number) => Math.min(free * side + (1 - free) * (middle + side * 0.16), Math.max((1 - free) * (middle - side * 0.16), at));
-    return { k, x: within(v.x, whole.x, world.width), y: within(v.y, whole.y, world.height) };
+    const { frame, over, endless } = latest.current;
+    const { w, h } = size.current;
+    const lid = over(size.current);
+    const [free, high] = [Math.max(80, w - lid.left - lid.right), Math.max(80, h - lid.top - lid.bottom)];
+    // No farther away than all of it: beyond that there is only emptiness to see. A phone on its side shows the middle of it instead of something tiny.
+    const [across, down] = [free / frame.w, high / frame.h];
+    const whole = Math.max(Math.min(across, down), across * 0.55, endless ? down * 0.62 : 0);
+    const k = Math.min(Math.max(CLOSEST, whole), Math.max(whole, v.k));
+    // What does not fill the screen stays in the middle of it. The rest may be pulled up to its edge, and from close by its edge may come to the middle.
+    const loose = Math.min(1, Math.max(0, k / whole - 1) * 0.6);
+    const within = (at: number, from: number, side: number, room: number, shift: number) => {
+      const half = (room / 2 / k) * (1 - loose);
+      const middle = from + side / 2;
+      return Math.min(Math.max(middle, from + side - half), Math.max(Math.min(middle, from + half), at + shift)) - shift;
+    };
+    return { k, x: within(v.x, frame.x, frame.w, free, (lid.left - lid.right) / 2 / k), y: within(v.y, frame.y, frame.h, high, (lid.top - lid.bottom) / 2 / k) };
   }, []);
 
   const show = useCallback((settled: boolean) => {

@@ -16,12 +16,12 @@ import { isMod } from "@/lib/roles";
 import { CrowdDetails, HappeningDetails, PersonDetails, PinDetails, PlaceDetails } from "./cards";
 import { countTeams, DeskContext, teamOf, type Desk, type Open, type Sketch } from "./desk";
 import { NoticeForm, PinForm, PlaceForm } from "./forms";
-import { addressed, along, around, AT_THE_DOOR, bend, gather, journeys, named, spotsOf, stands } from "./layout";
+import { addressed, along, around, AT_THE_DOOR, bend, gather, journeys, named, occupied, sizeAt, spotsOf, stands } from "./layout";
 import { Address, Label, Sign, Standing, Traveller } from "./nodes";
 import { Panel } from "./panel";
 import { PinIcon } from "./pin-icon";
 import { Scrubber } from "./scrubber";
-import { Pinned, Stage, useStage } from "./stage";
+import { frameOf, Pinned, Stage, useStage } from "./stage";
 import { Tools } from "./tools";
 import { aim, CLOSEST, fitted, toScreen, toWorld, type Inset, type Size } from "./use-view";
 import { WhereaboutsDialog, type Mover } from "./whereabouts";
@@ -51,10 +51,10 @@ const recall = (key: string) => {
   }
 };
 
-type Props = { view: AtlasView; /** Where to look first, from a link to somebody or something. */ focus: Open | null; start?: WorldPlan["start"]; loose: Spot };
+type Props = { view: AtlasView; /** Where to look first, from a link to somebody or something. */ focus: Open | null; start?: WorldPlan["start"]; frame?: WorldPlan["frame"]; endless?: boolean; loose: Spot };
 
 /** One map with everybody on it. */
-export function Atlas({ view, focus, start, loose }: Props) {
+export function Atlas({ view, focus, start, frame, endless, loose }: Props) {
   const viewer = useViewer();
   const router = useRouter();
   const wide = useSyncExternalStore(watchWide, () => matchMedia(WIDE).matches, () => false);
@@ -167,7 +167,7 @@ export function Atlas({ view, focus, start, loose }: Props) {
 
   // ---- The map
   const inset = useCallback(
-    (size: Size): Inset => (wide ? { left: panel ? 372 : 16, right: 76, top: 28, bottom: back ? 104 : 28 } : { left: 14, right: 58, top: 64, bottom: Math.min(size.h * 0.6, panel ? size.h * 0.58 : 150) }),
+    (size: Size): Inset => (wide ? { left: panel ? 372 : 16, right: 76, top: 28, bottom: back ? 104 : 28 } : { left: 12, right: size.h > size.w * 1.2 ? 12 : 58, top: size.h < 480 ? 12 : 64, bottom: Math.min(size.h * 0.6, panel ? size.h * 0.58 : size.h < 480 ? 112 : 150) }),
     [wide, panel, back],
   );
   const spots = useMemo(() => spotsOf(world.places), [world.places]);
@@ -201,15 +201,16 @@ export function Atlas({ view, focus, start, loose }: Props) {
     },
     [inset, place, pin, loose, world.width, world.height, shown, ways],
   );
-  const home = (size: Size) => fitted({ x: 0, y: 0, w: world.width, h: world.height }, size, inset(size));
+  const home = (size: Size) => fitted(frameOf(world, frame), size, inset(size));
   const first = (size: Size) => {
     const asked = viewOf(focus, size);
     if (asked) return asked;
     // A phone is too narrow for a whole world, so it opens on the part where most of it happens.
     return start && size.w < 700 ? aim(start.at, size.w / start.across, inset(size)) : home(size);
   };
-  const { refs, look, level, drawn, shown: painted } = useStage(world, skin, { home, start: first });
+  const { refs, look, level, drawn, shown: painted } = useStage(world, skin, { home, start: first, over: inset, frame, endless });
   const k = level?.k ?? 0;
+  const size = sizeAt(k);
 
   const show = useCallback(
     (next: Open | null, fly = false) => {
@@ -252,14 +253,14 @@ export function Atlas({ view, focus, start, loose }: Props) {
 
   // ---- What stands on it, for how close somebody is
   const groups = useMemo(() => (k ? gather({ people: layers.people ? shown.people : [], happening: layers.happening ? shown.happening : [], spots, pins: pin, loose, k }) : []), [k, shown, layers.people, layers.happening, spots, pin, loose]);
-  const standing = useMemo(() => stands(groups, mine), [groups, mine]);
+  const standing = useMemo(() => stands(groups, mine, k), [groups, mine, k]);
   const places = useMemo(() => world.places.filter((p) => (p.kind === "ZONE" ? layers.streets : true)), [world.places, layers.streets]);
-  const labels = useMemo(() => (k ? named(places, spots, new Set(groups.flatMap((g) => g.places)), k, groups) : new Set<string>()), [k, places, spots, groups]);
+  const labels = useMemo(() => (k ? named(places, spots, new Set(groups.flatMap((g) => g.places)), k, groups) : new Map<string, Spot>()), [k, places, spots, groups]);
   const pinned = open?.kind === "pin" || open?.kind === "pin-form" ? open.id : undefined;
   const addresses = useMemo(() => {
     const all = (k && now ? [...pin.values()] : []).filter((p) => layers.pins || p.id === pinned).filter((p) => !(sketch && p.id === pinned));
-    return addressed(all, k, pinned);
-  }, [k, now, pin, layers.pins, pinned, sketch]);
+    return addressed(all, k, pinned, k ? occupied(groups, labels, places, spots, k) : []);
+  }, [k, now, pin, layers.pins, pinned, sketch, groups, labels, places, spots]);
 
   const nameOf = (group: (typeof groups)[number]) => (group.places.length === 1 ? place.get(group.places[0])?.name : group.places.length ? `and around ${place.get(group.places[0])?.name}` : `Somewhere in ${world.name}`) ?? world.name;
   const press = (group: (typeof groups)[number]) => {
@@ -320,10 +321,14 @@ export function Atlas({ view, focus, start, loose }: Props) {
         const zone = p.kind === "ZONE";
         const held = layers.control && !zone ? shown.control[p.id] : null;
         const color = !held ? p.color : held === DISPUTED ? "#ffffff" : held === INDEPENDENT ? LONER.color : teamOf({ team }, held).color;
+        // A city this far away is a dot, like in any atlas.
+        const circle = "r" in p.geometry ? p.geometry : null;
+        const dot = circle && k > 0 && circle.r * k < 7.5;
         return (
           <path
             key={p.id}
-            d={pathOf(p.geometry)}
+            d={pathOf(dot ? { ...circle, r: Math.max(circle.r, 3.4 / k) } : p.geometry)}
+            data-dot={dot || undefined}
             data-place={p.id}
             className="atlas-shape"
             data-on={p.id === selected || undefined}
@@ -345,14 +350,14 @@ export function Atlas({ view, focus, start, loose }: Props) {
 
   return (
     <DeskContext.Provider value={desk}>
-      <div className="atlas" data-leaving={leaving || undefined} data-listening={listening || undefined} data-testid="atlas" data-zoom={k.toFixed(3)} data-year={year ?? "now"}>
-        <Stage refs={refs} drawn={drawn} shown={painted} world={world} skin={skin} label={`Map of ${world.name}. Arrow keys look around, plus and minus go closer and farther away, zero shows all of it.`} shapes={shapes} old={!now} onClick={onClick} onKeyDown={onKeyDown}>
-          {places.map((p) => labels.has(p.id) && <Label key={p.id} at={spots.get(p.id)!} name={p.name} opens={!!p.opens} hidden={p.hidden} zone={p.kind === "ZONE"} on={p.id === selected} onPress={() => show({ kind: "place", id: p.id })} />)}
+      <div className="atlas" data-leaving={leaving || undefined} data-listening={listening || undefined} data-testid="atlas" data-zoom={k.toFixed(3)} data-size={size} data-year={year ?? "now"}>
+        <Stage refs={refs} drawn={drawn} shown={painted} world={world} skin={skin} zoom={k || 1} label={`Map of ${world.name}. Arrow keys look around, plus and minus go closer and farther away, zero shows all of it.`} shapes={shapes} old={!now} onClick={onClick} onKeyDown={onKeyDown}>
+          {places.map((p) => labels.has(p.id) && <Label key={p.id} at={spots.get(p.id)!} side={labels.get(p.id)!} name={p.name} opens={!!p.opens} hidden={p.hidden} zone={p.kind === "ZONE"} on={p.id === selected} onPress={() => show({ kind: "place", id: p.id })} />)}
           {addresses.signs.map((p) => (
             <Address key={p.id} pin={p} on={p.id === pinned} onPress={() => show({ kind: "pin", id: p.id })} />
           ))}
           {standing.map((s) => (
-            <Standing key={s.crowd ? `crowd:${s.group.key}` : s.people[0].id} stand={s} place={nameOf(s.group)} on={has(s.people)} mine={mine} onPress={() => (s.crowd ? press(s.group) : show({ kind: "person", id: s.people[0].id }))} />
+            <Standing key={s.crowd ? `crowd:${s.group.key}` : s.people[0].id} stand={s} size={size} place={nameOf(s.group)} on={has(s.people)} mine={mine} onPress={() => (s.crowd ? press(s.group) : show({ kind: "person", id: s.people[0].id }))} />
           ))}
           {groups.map(
             (g) =>
@@ -360,7 +365,7 @@ export function Atlas({ view, focus, start, loose }: Props) {
                 <Sign
                   key={`sign:${g.key}`}
                   group={g}
-                  beside={g.people.length === 0 ? 0 : g.people.length === 1 ? 30 : 46}
+                  size={size}
                   on={open?.kind === "happening" && g.happening.some((h) => h.id === open.id)}
                   onPress={() => (g.happening.length === 1 ? show({ kind: "happening", id: g.happening[0].id }) : press(g))}
                 />

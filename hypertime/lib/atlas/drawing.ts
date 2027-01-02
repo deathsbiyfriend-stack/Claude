@@ -1,4 +1,4 @@
-import { boxOf, type Spot } from "./shapes";
+import { boxOf, type Box, type Spot } from "./shapes";
 
 /**
  * What the maps are drawn from. A world says what is where, and never in which colour: that is up to the skin, which gives
@@ -9,7 +9,8 @@ export type Tone =
   | "urban" | "street" | "avenue" | "building" | "bridge" | "tunnel" | "path" | "hull" | "panel" | "deck" | "ice" | "crystal"
   | "glow" | "fire" | "gold" | "night" | "ink" | "faint" | "void" | "marble" | "coral" | "dome" | "white" | "red";
 
-export type Layer =
+export type Layer = Kinds & { /** Only drawn where no picture of the ground shows. */ bare?: boolean };
+type Kinds =
   /** A shape filled with a tone. `shore` draws the shallows around it, `edge` a line along it. */
   | { kind: "fill"; rings: Spot[][]; tone: Tone; shore?: boolean; edge?: Tone; edgeWidth?: number; alpha?: number; soft?: number }
   | { kind: "line"; points: Spot[]; width: number; tone: Tone; dash?: number[]; casing?: Tone; alpha?: number; closed?: boolean }
@@ -20,6 +21,10 @@ export type Layer =
   | { kind: "city"; area: Spot[]; angle: number; block: [number, number]; seed: number; tall: number; gaps?: Spot[][]; tone?: Tone }
   | { kind: "scatter"; area: Spot[]; what: "tree" | "pine" | "peak" | "dune" | "crystal" | "house" | "coral" | "kelp" | "bubble"; step: number; seed: number; size: number; gaps?: Spot[][] }
   | { kind: "stars"; seed: number; count: number; gaps?: { at: Spot; r: number; /** How high the gap is, if it is not round. */ ry?: number }[] }
+  /** A photograph of the ground, as large as `at` says. It only shows inside of the rings. How much of it, and of what colour, is up to the skin. */
+  | { kind: "picture"; src: string; at: Box; inside: Spot[][] }
+  /** What makes a flat disc round: shade around its edge, and light beyond it. `air` is how far that reaches. */
+  | { kind: "globe"; at: Spot; r: number; ry?: number; tone: Tone; air: number }
   | { kind: "name"; text: string; at: Spot; size: number; tone: Tone; turn?: number; wide?: number; from?: number; serif?: boolean };
 
 export type Alive =

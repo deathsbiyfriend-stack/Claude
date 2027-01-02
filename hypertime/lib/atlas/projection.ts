@@ -1,11 +1,12 @@
 /**
- * From longitude and latitude to the chart of Earth. It is an Equal Earth projection with a lens over the east coast of
- * America, because a dozen of the cities that matter here stand within a few hours' drive of each other.
+ * From longitude and latitude to the chart of Earth. It is an Equal Earth projection with a weak lens over the east
+ * coast of America, because a dozen of the cities that matter here stand within a few hours' drive of each other. Any stronger,
+ * and it no longer looks like Earth.
  */
 const [A1, A2, A3, A4] = [1.340264, -0.081106, 0.000893, 0.003796];
 const ROOT = Math.sqrt(3) / 2;
 export const EARTH = { width: 2000, height: 1400, cx: 1000, cy: 890, k: 348 } as const;
-const LENS = { lon: -76, lat: 40, reach: 255, power: 1.72 };
+const LENS = { lon: -76, lat: 40, reach: 340, power: 0.7 };
 
 function flat(lon: number, lat: number): [number, number] {
   const t = Math.asin(ROOT * Math.sin((lat * Math.PI) / 180));

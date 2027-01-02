@@ -134,7 +134,8 @@ A character has one main team and up to four sub-teams, all optional. The order 
 - **Players' addresses** wait for a moderator until the player has twenty posts on the forum, counted from the last address that was turned down. The queue is the Atlas tab in Moderation, and Skeets.
 - **Live updates** are one small socket event for each map (`stir.ts`), and the page then asks for what changed. Without a socket it asks every 30 seconds.
 - **The looks** are in `skins.ts`. A look only changes colours, lettering and texture, never where something is.
-- The coastlines of Earth come from Natural Earth, which is in the public domain. Everything else is drawn for this site.
+- The coastlines and the ground of Earth (`public/art/atlas`) come from Natural Earth, which is in the public domain. Everything else is drawn for this site. The pictures are bent to fit `lib/atlas/projection.ts`, so whoever changes its lens has to make them, the coastlines and the places anew. Without the pictures the map is a drawing.
+- Everybody on the map gets smaller from far away (`sizeAt` in `components/atlas/layout.ts`), and whoever would stand on somebody else’s feet is counted together with them. Names and addresses only show where there is room.
 
 ## The phone
 

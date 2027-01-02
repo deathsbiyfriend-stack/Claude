@@ -20,13 +20,16 @@
 @keyframes atlas-open { from { opacity: 0; filter: brightness(1.8) saturate(0.4); } }
 
 /* ---- Places */
-.atlas-shape { pointer-events: all; cursor: pointer; fill-opacity: var(--full); stroke-opacity: 0.75; stroke-width: 1.5; vector-effect: non-scaling-stroke; stroke-linejoin: round; transition: fill-opacity 0.15s, stroke-opacity 0.15s; }
+.atlas-shape { pointer-events: all; cursor: pointer; fill-opacity: var(--full); stroke-opacity: 0.75; stroke-width: calc(1.5px * var(--u)); stroke-linejoin: round; transition: fill-opacity 0.15s, stroke-opacity 0.15s; }
 @media (hover: hover) { .atlas-shape:hover { fill-opacity: calc(var(--full) + 0.14); stroke-opacity: 1; } }
-.atlas-shape[data-zone] { stroke-dasharray: 7 5; }
-.atlas-shape[data-hidden] { fill-opacity: 0.12; stroke-dasharray: 2 5; }
-.atlas-shape[data-on] { stroke: #ffc629; stroke-width: 3; stroke-opacity: 1; stroke-dasharray: none; }
-.atlas-sketch { fill-opacity: 0.35; stroke-width: 2.5; stroke-dasharray: 8 5; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
-.atlas-dots { fill: none; stroke: #f1f5fb; stroke-width: 7; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+/* `--u` is one pixel, in the measure of the map. */
+.atlas-lines { --u: 1; }
+.atlas-shape[data-zone] { stroke-dasharray: calc(7px * var(--u)) calc(5px * var(--u)); }
+.atlas-shape[data-dot] { fill-opacity: 1; stroke: #0b1220; stroke-opacity: 0.85; stroke-width: calc(1.2px * var(--u)); }
+.atlas-shape[data-hidden] { fill-opacity: 0.12; stroke-dasharray: calc(2px * var(--u)) calc(5px * var(--u)); }
+.atlas-shape[data-on] { stroke: #ffc629; stroke-width: calc(3px * var(--u)); stroke-opacity: 1; stroke-dasharray: none; }
+.atlas-sketch { fill-opacity: 0.35; stroke-width: calc(2.5px * var(--u)); stroke-dasharray: calc(8px * var(--u)) calc(5px * var(--u)); stroke-linejoin: round; }
+.atlas-dots { fill: none; stroke: #f1f5fb; stroke-width: calc(6px * var(--u)); stroke-linecap: round; }
 .atlas-stripes { background: repeating-linear-gradient(45deg, #e8edf5 0 3px, #4c5a70 3px 6px); }
 
 /* ---- What stands on the map */
@@ -41,9 +44,10 @@
 .atlas[data-listening] .atlas-stage { cursor: crosshair; }
 .atlas[data-listening] :is(.atlas-pinned, .atlas-shape) { pointer-events: none; }
 
-.atlas-node { display: block; border-radius: 999px; outline: none; cursor: pointer; animation: atlas-light 0.4s cubic-bezier(0.2, 1.5, 0.4, 1) backwards; transition: scale 0.15s; }
+/* `--s` is how large everybody stands on it: smaller from far away. */
+.atlas-node { display: block; scale: var(--s, 1); border-radius: 999px; outline: none; cursor: pointer; animation: atlas-light 0.4s cubic-bezier(0.2, 1.5, 0.4, 1) backwards; transition: scale 0.15s; }
 @keyframes atlas-light { from { opacity: 0; scale: 0.4; } }
-@media (hover: hover) { .atlas-node:hover { scale: 1.08; } }
+@media (hover: hover) { .atlas-node:hover { scale: calc(var(--s, 1) * 1.08); } }
 .atlas-node:focus-visible { box-shadow: 0 0 0 3px #05080f, 0 0 0 6px #ffc629; }
 .atlas-on .atlas-node:not(:focus-visible) { box-shadow: 0 0 0 3px #ffc629, 0 0 26px #ffc629; }
 
@@ -53,7 +57,7 @@
 .atlas-stage .atlas-face[data-stale] { box-shadow: 0 0 0 1.5px rgb(5 8 15 / 0.75); }
 .atlas-node[data-own]::before { content: ""; position: absolute; left: 50%; bottom: -5px; z-index: 3; width: 11px; height: 11px; margin-left: -5.5px; border: 2px solid #05080f; border-radius: 999px; background: #ffc629; }
 .atlas-count, .atlas-many { display: grid; place-items: center; border-radius: 999px; background: #0b1220; color: #fff; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1; border: 1.5px solid #fff; }
-.atlas-count { position: absolute; top: -7px; right: -9px; z-index: 4; min-width: 23px; height: 23px; padding: 0 5px; font-size: 13px; }
+.atlas-count { position: absolute; bottom: -5px; right: -9px; z-index: 4; min-width: 23px; height: 23px; padding: 0 5px; font-size: 13px; }
 .atlas-many { position: absolute; top: -8px; right: -8px; z-index: 4; min-width: 18px; height: 18px; padding: 0 4px; font-size: 11px; }
 
 .atlas-happening { display: grid; width: 30px; height: 30px; place-items: center; background: var(--tint); color: #0b1220; border: 2px solid #0b1220; box-shadow: 0 0 0 1.5px var(--tint), 0 0 18px var(--tint); }
@@ -81,21 +85,21 @@
 .atlas-label[data-hidden] { opacity: 0.65; font-style: italic; }
 .atlas-label[data-zone] { font-size: 12px; font-style: italic; }
 
-.atlas-tip { position: absolute; bottom: calc(100% + 9px); left: 50%; z-index: 9; display: none; width: max-content; max-width: 15rem; translate: -50% 0; padding: 6px 10px; border-radius: 4px; background: #0b1220; color: #e8eefb; border: 1px solid rgb(255 255 255 / 0.2); box-shadow: 0 6px 20px rgb(0 0 0 / 0.45); font-size: 13px; font-weight: 500; line-height: 1.35; text-align: left; text-wrap: pretty; white-space: normal; pointer-events: none; }
+.atlas-tip { position: absolute; bottom: calc(100% + 9px); left: 50%; z-index: 9; display: none; scale: calc(1 / var(--s, 1)); transform-origin: 50% 100%; width: max-content; max-width: 15rem; translate: -50% 0; padding: 6px 10px; border-radius: 4px; background: #0b1220; color: #e8eefb; border: 1px solid rgb(255 255 255 / 0.2); box-shadow: 0 6px 20px rgb(0 0 0 / 0.45); font-size: 13px; font-weight: 500; line-height: 1.35; text-align: left; text-wrap: pretty; white-space: normal; pointer-events: none; }
 .atlas-tip b { display: block; font-size: 14px; font-weight: 800; }
 @media (hover: hover) { .atlas-node:hover .atlas-tip { display: block; } }
 .atlas-node:focus-visible .atlas-tip { display: block; }
 
 /* ---- On the way */
-.atlas-way { fill: none; stroke: #fff; stroke-opacity: 0.85; stroke-width: 2.5; stroke-dasharray: 2 9; stroke-linecap: round; vector-effect: non-scaling-stroke; animation: atlas-go 1.4s linear infinite; }
+.atlas-way { fill: none; stroke: #fff; stroke-opacity: 0.85; stroke-width: calc(2.5px * var(--u)); stroke-dasharray: calc(2px * var(--u)) calc(9px * var(--u)); stroke-linecap: round; animation: atlas-go 1.4s linear infinite; }
 [data-skin="vintage"] .atlas-way, [data-skin="comic"] .atlas-way { stroke: #2b1a0c; }
-@keyframes atlas-go { to { stroke-dashoffset: -22; } }
+@keyframes atlas-go { to { stroke-dashoffset: calc(-22px * var(--u)); } }
 
 /* ---- What moves on a map by itself */
-.atlas-pulse { transform-box: fill-box; transform-origin: center; animation: atlas-ring 3.4s ease-out infinite; }
+.atlas-pulse { stroke-width: calc(2px * var(--u)); transform-box: fill-box; transform-origin: center; animation: atlas-ring 3.4s ease-out infinite; }
 .atlas-flow { stroke-dasharray: 26 34; stroke-opacity: 0.75; animation: atlas-flow 2.4s linear infinite; }
 @keyframes atlas-flow { to { stroke-dashoffset: -60; } }
-.atlas-beam { stroke-opacity: 0.65; animation: atlas-beam 2.2s ease-in-out infinite alternate; }
+.atlas-beam { stroke-width: calc(3px * var(--u)); stroke-opacity: 0.65; animation: atlas-beam 2.2s ease-in-out infinite alternate; }
 @keyframes atlas-beam { from { stroke-opacity: 0.25; } }
 .atlas-orbit { offset-rotate: 0deg; animation: atlas-orbit 60s linear infinite; }
 @keyframes atlas-orbit { from { offset-distance: 0%; } to { offset-distance: 100%; } }

@@ -14,5 +14,5 @@ export async function AtlasPage({ world, query }: { world: string; query: Record
   const view = await atlasView(world, await getViewer());
   if (!view) notFound();
   const plan = WORLDS.find((w) => w.key === world);
-  return <Atlas key={world} view={view} focus={focusOf({ ...query, who: who ?? undefined }, view.world.places)} start={plan?.start} loose={plan?.loose ?? [view.world.width / 2, view.world.height / 2]} />;
+  return <Atlas key={world} view={view} focus={focusOf({ ...query, who: who ?? undefined }, view.world.places)} start={plan?.start} frame={plan?.frame} endless={plan?.art.haze} loose={plan?.loose ?? [view.world.width / 2, view.world.height / 2]} />;
 }

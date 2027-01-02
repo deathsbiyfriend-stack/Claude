@@ -36,7 +36,7 @@ function Piece({ world, at, geometry, color = "#ffc629", icon, lights, reach = 0
         still
         label={world.name}
         className="absolute inset-0"
-        shapes={geometry && <path d={pathOf(geometry)} fill={color} fillOpacity={0.24} stroke={color} strokeWidth={2} vectorEffect="non-scaling-stroke" />}
+        shapes={geometry && <path d={pathOf(geometry)} fill={color} fillOpacity={0.24} stroke={color} style={{ strokeWidth: "calc(2px * var(--u))" }} />}
       >
         {spot && (
           <Pinned at={spot}>

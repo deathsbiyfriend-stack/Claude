@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { DEFAULT_SETTINGS, readSettings } from "../settings";
 import { CANON_ICONS, PIN_ICON_KEYS } from "./icons";
@@ -90,11 +90,35 @@ describe("The ten worlds", () => {
     }
   });
   it("say the same as the migrations that put them up", () => {
-    const sql = ["20270125100000_the_atlas", "20270126100000_atlas_more_places"].map((m) => readFileSync(`prisma/migrations/${m}/migration.sql`, "utf8")).join("\n");
+    const read = (m: string) => readFileSync(`prisma/migrations/${m}/migration.sql`, "utf8");
+    // Earth has been drawn anew since. Each line of that says which place, where it was, and where it is now.
+    const truer = read("20270128100000_atlas_truer_earth");
+    let sql = ["20270125100000_the_atlas", "20270126100000_atlas_more_places"].map(read).join("\n");
+    const moved = (id: string, was: string, now: string) => {
+      const line = sql.split("\n").find((l) => l.startsWith(`  ('${id}'`))!;
+      expect(line, id).toContain(was);
+      sql = sql.replace(line, line.replace(was, now));
+    };
+    for (const [, id, was, now] of truer.matchAll(/^ {2}\('([0-9a-f-]{36})', '[a-z-]+', ('\{.*?\}'), ('\{.*?\}')\)/gm)) moved(id, was, now);
+    for (const [, id, x, y, nx, ny] of truer.matchAll(/^ {2}\('([0-9a-f-]{36})', '.*', ([\d.]+), ([\d.]+), ([\d.]+), ([\d.]+)\)/gm)) moved(id, `, ${x}, ${y}, `, `, ${nx}, ${ny}, `);
     const same = (line: string) => line.replace(/(, true, 'APPROVED', CURRENT_TIMESTAMP)?\)[,;]?$/, "");
     const there = new Set(sql.split("\n").map(same));
     for (const line of seedSql().split("\n")) expect(there, line).toContain(same(line));
     expect(sql).toContain(placeId("region", "earth", "gotham-city"));
+  });
+  it("let Earth be seen whole, with everything on it inside of the oval or up in the sky", () => {
+    const earth = WORLDS[0];
+    const [cx, cy, rx, ry] = [1000, 855, 1050, 575];
+    for (const r of earth.regions) {
+      const [x, y] = middle(r.geometry);
+      if (y > 200) expect(Math.hypot((x - cx) / rx, (y - cy) / ry), r.name).toBeLessThan(0.97);
+      expect(x > earth.frame!.x && x < earth.frame!.x + earth.frame!.w && y > earth.frame!.y && y < earth.frame!.y + earth.frame!.h, r.name).toBe(true);
+    }
+    for (const layer of earth.art.layers) if (layer.kind === "picture") expect(existsSync(`public${layer.src}`), layer.src).toBe(true);
+  });
+  it("keep the cities of Earth apart", () => {
+    const circles = WORLDS[0].regions.flatMap((r) => ("r" in r.geometry ? [{ name: r.name, ...r.geometry }] : []));
+    for (const [i, a] of circles.entries()) for (const b of circles.slice(i + 1)) expect(Math.hypot(a.cx - b.cx, a.cy - b.cy), `${a.name} and ${b.name}`).toBeGreaterThanOrEqual(a.r + b.r - 1);
   });
   it("have six looks, each with every colour", () => {
     expect(SKIN_KEYS).toHaveLength(6);

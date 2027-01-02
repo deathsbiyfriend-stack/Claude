@@ -1,5 +1,5 @@
 import type { Art } from "./drawing";
-import type { Geometry, Spot } from "./shapes";
+import type { Box, Geometry, Spot } from "./shapes";
 
 /** One world as it is first put up. Afterwards its places live in the database, where moderators can change them. */
 export type WorldPlan = {
@@ -14,6 +14,8 @@ export type WorldPlan = {
   art: Art;
   /** Where the map opens on a small screen, and how much of it is then to be seen. */
   start?: { at: Spot; across: number };
+  /** What there is to see from farthest away, if that is not simply the map. */
+  frame?: Box;
   /** Where somebody stands who is only said to be somewhere in here. */
   loose?: Spot;
 };

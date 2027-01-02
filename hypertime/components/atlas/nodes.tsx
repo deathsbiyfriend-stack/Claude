@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils";
 import { SIGNS } from "./signs";
 import { teamOf, useDesk, whereOf } from "./desk";
 import { Face } from "./face";
-import { along, colorOf, type Group, type Journey, type Stand } from "./layout";
+import { along, colorOf, posture, type Group, type Journey, type Stand } from "./layout";
 import { PinIcon } from "./pin-icon";
 import { Pinned, useShelf } from "./stage";
 import { calm } from "./use-view";
@@ -15,13 +15,13 @@ import { calm } from "./use-view";
 const some = (names: string[], most = 4) => (names.length <= most ? new Intl.ListFormat("en-GB").format(names) : `${names.slice(0, most - 1).join(", ")} and ${names.length - most + 1} more`);
 
 /** One face, or the three in front of a crowd with how many there are. */
-export function Standing({ stand: { group, people, crowd, dx, dy }, place, on, mine, onPress }: { stand: Stand; place: string; on: boolean; mine: ReadonlySet<string>; onPress: () => void }) {
+export function Standing({ stand: { group, people, crowd, dx, dy }, size, place, on, mine, onPress }: { stand: Stand; size: number; place: string; on: boolean; mine: ReadonlySet<string>; onPress: () => void }) {
   const desk = useDesk();
-  const front = people.slice(0, 3);
+  const front = people.slice(0, posture(people.length, 0, size).faces);
   const own = people.some((p) => mine.has(p.id));
   const [line, label] = crowd ? [some(people.map((p) => p.name)), `${people.length} people in ${place}: ${some(people.map((p) => p.name))}`] : [whereLine(whereOf(people[0])), `${people[0].name}. ${whereLine(whereOf(people[0]))}`];
   return (
-    <Pinned at={group.at} dx={dx} dy={dy - 28} className={cn("atlas-people", on && "atlas-on")}>
+    <Pinned at={group.at} dx={dx * size} dy={(dy - 28) * size} className={cn("atlas-people", on && "atlas-on")}>
       <button type="button" className="atlas-node" data-crowd={crowd || undefined} data-own={own || undefined} aria-label={label} onClick={onPress}>
         {crowd ? (
           <span className="flex -space-x-5">
@@ -43,12 +43,13 @@ export function Standing({ stand: { group, people, crowd, dx, dy }, place, on, m
 }
 
 /** What is going on at a place, as one sign however much it is. */
-export function Sign({ group, beside, on, onPress }: { group: Group; /** How far the faces next to it reach. */ beside: number; on: boolean; onPress: () => void }) {
+export function Sign({ group, size, on, onPress }: { group: Group; size: number; on: boolean; onPress: () => void }) {
   const [first] = group.happening;
   const Icon = SIGNS[first.kind];
   const many = group.happening.length;
+  const [dx, dy] = posture(group.people.length, many, size).sign;
   return (
-    <Pinned at={group.at} dx={beside} dy={beside ? -48 : -22} className={cn("atlas-signs", on && "atlas-on")}>
+    <Pinned at={group.at} dx={dx * size} dy={dy * size} className={cn("atlas-signs", on && "atlas-on")}>
       <button
         type="button"
         className="atlas-node atlas-happening"
@@ -84,9 +85,9 @@ export function Address({ pin, on, onPress }: { pin: { at: [number, number]; nam
   );
 }
 
-export function Label({ at, name, opens, hidden, zone, on, onPress }: { at: [number, number]; name: string; opens?: boolean; hidden?: boolean; zone?: boolean; on?: boolean; onPress: () => void }) {
+export function Label({ at, side: [dx, dy], name, opens, hidden, zone, on, onPress }: { at: [number, number]; side: [number, number]; name: string; opens?: boolean; hidden?: boolean; zone?: boolean; on?: boolean; onPress: () => void }) {
   return (
-    <Pinned at={at} dy={13} className="atlas-labels">
+    <Pinned at={at} dx={dx} dy={dy} className="atlas-labels">
       <button type="button" className="atlas-label" data-on={on || undefined} data-hidden={hidden || undefined} data-zone={zone || undefined} onClick={onPress}>
         {name}
         {opens && <ChevronRight className="-mr-1 size-3.5" strokeWidth={3} aria-label="with a map of its own" />}
