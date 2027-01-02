@@ -56,6 +56,8 @@ export const earth: WorldPlan = {
     { slug: "oa", name: "Oa", opens: "oa", color: "#3fe07a", geometry: { cx: sky.oa[0], cy: sky.oa[1], r: 54 }, about: "Sector 0. Not to scale." },
     { slug: "new-genesis", name: "New Genesis", opens: "new-genesis", color: "#f0c84a", geometry: { cx: sky.newGenesis[0], cy: sky.newGenesis[1], r: 52 }, about: "Not far, if somebody opens the door for you." },
     { slug: "apokolips", name: "Apokolips", opens: "apokolips", color: "#d0402f", geometry: { cx: sky.apokolips[0], cy: sky.apokolips[1], r: 54 }, about: "Next door to New Genesis. Try the other door." },
+    { slug: "london", name: "London", color: "#a58a8f", geometry: around(-0.1, 51.5, 17), about: "Rain, cigarettes, and something under the streets that knows your name." },
+    { slug: "salem", name: "Salem", color: "#d0b45a", geometry: around(-69.2, 43.6, 12), about: "There is a tower here without a door. Most days there is no tower either." },
   ],
   pins: [
     { slug: "wayne-manor-from-above", name: "Wayne Manor", region: "gotham-city", at: [by(-73.9, 40.1)[0] - 6, by(-73.9, 40.1)[1] - 9], icon: "manor", about: "The one with the long driveway." },
@@ -67,6 +69,8 @@ export const earth: WorldPlan = {
     { slug: "iron-heights", name: "Iron Heights", region: "keystone-city", at: by(-96.6, 39.4), icon: "prison", about: "Built for people who do not stay put." },
     { slug: "the-bunker", name: "The Bunker", region: "detroit", at: by(-83, 42.3), icon: "warehouse", about: "Old League property. Somebody still pays the electricity." },
     { slug: "the-watchtower-in-orbit", name: "The Watchtower", region: "the-watchtower", at: sky.watchtower, icon: "satellite", about: "Twenty-two thousand miles, straight up." },
+    { slug: "the-tower-of-fate", name: "The Tower of Fate", region: "salem", at: by(-69.2, 43.6), icon: "key", about: "If you can see the way in, you were expected." },
+    { slug: "the-hall-of-doom", name: "The Hall of Doom", region: "louisiana", at: [by(-91.6, 30.6)[0] + 9, by(-91.6, 30.6)[1] + 8], icon: "fortress", about: "It rises out of the swamp when they have something to discuss." },
   ],
   art: {
     ground: "sea",

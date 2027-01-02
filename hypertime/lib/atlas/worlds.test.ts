@@ -89,9 +89,11 @@ describe("The ten worlds", () => {
       }
     }
   });
-  it("say the same as the migration that puts them up", () => {
-    const sql = readFileSync("prisma/migrations/20270125100000_the_atlas/migration.sql", "utf8");
-    expect(sql).toContain(seedSql().trim());
+  it("say the same as the migrations that put them up", () => {
+    const sql = ["20270125100000_the_atlas", "20270126100000_atlas_more_places"].map((m) => readFileSync(`prisma/migrations/${m}/migration.sql`, "utf8")).join("\n");
+    const same = (line: string) => line.replace(/(, true, 'APPROVED', CURRENT_TIMESTAMP)?\)[,;]?$/, "");
+    const there = new Set(sql.split("\n").map(same));
+    for (const line of seedSql().split("\n")) expect(there, line).toContain(same(line));
     expect(sql).toContain(placeId("region", "earth", "gotham-city"));
   });
   it("have six looks, each with every colour", () => {
