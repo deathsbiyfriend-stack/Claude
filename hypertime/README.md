@@ -303,6 +303,7 @@ Railway builds the forum with its own builder, Railpack, using `railpack.json`. 
 | `ADMIN_EMAIL` | Your email. The account that registers with it becomes an admin, so register before you share the link |
 
 - **Use a host that runs a long-lived container**, such as Railway, Fly or a VPS. Serverless hosts such as Vercel cannot run the custom server that live updates need.
+- **Errors point at built code.** To save about 80 MB of memory, the forum does not keep its source text loaded, so a line number in the log belongs to the built file. Set `SOURCE_MAPS=1` while you look for a mistake, and take it away again after.
 - **Run one instance.** Live updates and rate limits are held in memory. To run several, add the Socket.io Redis adapter and a shared rate limiter first.
 - **Back up the database.** Uploaded pictures and videos are stored in it too, unless you set `UPLOAD_DIR` to a folder on a persistent volume.
 - To run it without Docker: `npm ci`, `npm run build`, `npm run db:deploy`, `npm run db:seed`, then `npm start`.

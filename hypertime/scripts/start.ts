@@ -1,12 +1,6 @@
-/** What a host runs: update the tables, fill an empty forum, then start it. */
-import "dotenv/config";
-import { spawnSync } from "node:child_process";
-import { db } from "../lib/db";
-import { seedCore } from "../prisma/seed";
-
-const migrate = spawnSync("node_modules/.bin/prisma", ["migrate", "deploy"], { stdio: "inherit" });
-if (migrate.status !== 0) process.exit(migrate.status ?? 1);
-// Only the first time, so anything an admin has deleted since stays deleted.
-if ((await db.rankThreshold.count()) === 0) await seedCore();
-
-await import("../server");
+/** What a host runs. */
+// tsx keeps the text of every file and library in memory, so that an error can point at the line it came from. That is a third of
+// the memory a small server has, so it only does so when somebody is looking for a mistake (SOURCE_MAPS=1). Nothing may be loaded before this.
+if (!process.env.SOURCE_MAPS) process.setSourceMapsEnabled(false);
+await import("./run");
+export {};
