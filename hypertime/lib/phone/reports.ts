@@ -8,11 +8,13 @@ import { notify, queueChanged } from "../notify";
 import { takeToken } from "../rate-limit";
 import { isMod, type Viewer } from "../roles";
 import { removeImage } from "../uploads";
+import { youtubePage } from "../youtube";
 import type { Me } from "./accounts";
 import { messageInclude, mine, toMessage } from "./chats";
-import { dropImages } from "./images";
+import { dropImages, fileSelect } from "./images";
 import { seenBy } from "./pulse";
 import { push } from "./push";
+import { viewStatus } from "./statuses";
 import { groupName, LIMITS } from "./words";
 
 /**
@@ -28,7 +30,7 @@ export type Snapshot =
   | { what: "message"; chat: { kind: string; name: string; people: Who[] }; message: SavedMessage }
   | { what: "group"; chat: { kind: string; name: string; people: Who[]; picture: string | null }; messages: SavedMessage[] }
   | { what: "wallpaper"; by: Who; image: string }
-  | { what: "post" | "comment"; by: Who; text: string; images: string[]; options: string[]; href: string };
+  | { what: "post" | "comment" | "status"; by: Who; text: string; images: string[]; options: string[]; href: string };
 
 const whoSelect = { handle: true, displayName: true, character: { select: { user: { select: { id: true, username: true } } } } } satisfies Prisma.PhoneAccountSelect;
 const toWho = (a: Prisma.PhoneAccountGetPayload<{ select: typeof whoSelect }>): Who => ({ handle: a.handle, name: a.displayName, userId: a.character?.user.id ?? null, player: a.character?.user.username ?? null });
@@ -37,6 +39,10 @@ const save = (m: Prisma.PhoneMessageGetPayload<{ include: typeof savedInclude }>
   id: m.id, by: toWho(m.sender), system: m.type === "SYSTEM", text: m.content, image: m.image?.file ?? null, at: m.createdAt.toISOString(), editedAt: m.editedAt?.toISOString() ?? null, editCount: m.editCount, isDeleted: m.deletedAt !== null,
   edits: m.edits.map((e) => ({ text: e.previousContent, until: e.editedAt.toISOString() })),
 });
+
+/** The pictures in something, and its video: the clip, or where it is on YouTube. */
+export const shownSelect = { ...fileSelect, youtube: true } as const;
+export const shownIn = (images: { file: string; clip: string | null; youtube: string | null }[]) => images.flatMap((i) => [i.file, ...(i.clip ? [i.clip] : []), ...(i.youtube ? [youtubePage({ id: i.youtube.split(":")[0], start: Number(i.youtube.split(":")[1] ?? 0) })] : [])]);
 
 export const phoneReportSchema = z.object({ reason: z.string().trim().min(5, "Say in a few words what is wrong.").max(LIMITS.reason, `At most ${LIMITS.reason.toLocaleString("en-US")} characters.`) });
 
@@ -73,14 +79,19 @@ export async function reportGroup(me: Me, threadId: string, reason: string) {
   return file(me, { kind: "GROUP_REPORT", aboutId: threadId, reportedUserId: owner === me.userId ? null : owner, reason, snapshot: { what: "group", chat: { kind: "GROUP", name: groupName(chat.name, people.map((p) => p.displayName)), people: people.map(toWho), picture: chat.picture?.file ?? null }, messages: messages.reverse().map(save) } });
 }
 
-/** Post or comment. Statuses go the same way, because they are gone by themselves the next day. */
-export async function reportPulse(me: Me, what: "post" | "comment", id: string, reason: string) {
-  if (what === "post") {
-    const p = await db.pulsePost.findFirst({ where: { id, ...seenBy(me) }, include: { author: { select: whoSelect }, images: { orderBy: { place: "asc" }, select: { file: true } }, poll: { select: { options: { orderBy: { order: "asc" }, select: { label: true } } } } } });
-    if (!p) throw new ApiError(404, "That post is not on Pulse any more.");
-    return file(me, { kind: "PULSE_REPORT", aboutId: id, reportedUserId: p.author.character?.user.id ?? null, reason, snapshot: { what: "post", by: toWho(p.author), text: p.content, images: p.images.map((i) => i.file), options: p.poll?.options.map((o) => o.label) ?? [], href: `/phone/pulse/${id}` } });
+/** A post, a comment or a story. The copy of a story is still there once the story itself is over. */
+export async function reportPulse(me: Me, what: "post" | "comment" | "status", id: string, reason: string) {
+  if (what === "status") {
+    await viewStatus(me, id);
+    const s = await db.pulseStatus.findUniqueOrThrow({ where: { id }, include: { account: { select: whoSelect }, image: { select: shownSelect } } });
+    return file(me, { kind: "PULSE_REPORT", aboutId: id, reportedUserId: s.account.character?.user.id ?? null, reason, snapshot: { what: "status", by: toWho(s.account), text: s.content, images: shownIn(s.image ? [s.image] : []), options: [], href: `/phone/pulse/${s.account.handle}` } });
   }
-  const c = await db.pulseComment.findFirst({ where: { id, moderationStatus: "APPROVED", post: seenBy(me) }, include: { author: { select: whoSelect }, image: { select: { file: true } } } });
+  if (what === "post") {
+    const p = await db.pulsePost.findFirst({ where: { id, ...seenBy(me) }, include: { author: { select: whoSelect }, images: { orderBy: { place: "asc" }, select: shownSelect }, poll: { select: { options: { orderBy: { order: "asc" }, select: { label: true } } } } } });
+    if (!p) throw new ApiError(404, "That post is not on Pulse any more.");
+    return file(me, { kind: "PULSE_REPORT", aboutId: id, reportedUserId: p.author.character?.user.id ?? null, reason, snapshot: { what: "post", by: toWho(p.author), text: p.content, images: shownIn(p.images), options: p.poll?.options.map((o) => o.label) ?? [], href: `/phone/pulse/${id}` } });
+  }
+  const c = await db.pulseComment.findFirst({ where: { id, moderationStatus: "APPROVED", deletedAt: null, post: seenBy(me) }, include: { author: { select: whoSelect }, image: { select: { file: true } } } });
   if (!c) throw new ApiError(404, "That comment is gone.");
   return file(me, { kind: "PULSE_REPORT", aboutId: id, reportedUserId: c.author.character?.user.id ?? null, reason, snapshot: { what: "comment", by: toWho(c.author), text: c.content, images: c.image ? [c.image.file] : [], options: [], href: `/phone/pulse/${c.postId}` } });
 }
@@ -134,7 +145,7 @@ async function remove(viewer: Viewer, kind: ReportKind, aboutId: string, snapsho
     if (target) await notify(target, { type: "MODERATION", title: "Your wallpaper was taken down", body: comment, href: "/phone/settings" });
   } else if (kind === "PULSE_REPORT") {
     const { reviewPulse } = await import("./desk");
-    await reviewPulse(viewer, { what: snapshot.what as "post" | "comment", id: aboutId, action: "DENY", comment }, true);
+    await reviewPulse(viewer, { what: snapshot.what as "post" | "comment" | "status", id: aboutId, action: "DENY", comment }, true);
   } else if (kind === "DM_REPORT") {
     const { count } = await db.phoneMessage.updateMany({ where: { id: aboutId, deletedAt: null }, data: { deletedAt: new Date() } });
     const m = await db.phoneMessage.findUnique({ where: { id: aboutId }, include: { ...messageInclude, thread: { select: { participants: { where: { leftAt: null }, select: { accountId: true } } } } } });
@@ -147,7 +158,7 @@ async function remove(viewer: Viewer, kind: ReportKind, aboutId: string, snapsho
 async function clearEvidence(snapshot: Snapshot) {
   const files = filesIn(snapshot);
   if (files.length === 0) return;
-  const [used, open] = await Promise.all([db.pulseImage.findMany({ where: { file: { in: files } }, select: { file: true } }), db.phoneReport.findMany({ where: { closedAt: null }, select: { snapshot: true } })]);
+  const [used, open] = await Promise.all([db.pulseImage.findMany({ where: { OR: [{ file: { in: files } }, { clip: { in: files } }] }, select: fileSelect }), db.phoneReport.findMany({ where: { closedAt: null }, select: { snapshot: true } })]);
   const kept = JSON.stringify(open);
-  await Promise.all(files.filter((f) => !used.some((u) => u.file === f) && !kept.includes(f)).map(removeImage));
+  await Promise.all(files.filter((f) => !used.some((u) => u.file === f || u.clip === f) && !kept.includes(f)).map(removeImage));
 }

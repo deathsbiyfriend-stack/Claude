@@ -638,7 +638,7 @@ export default async function RulesPage() {
                 <strong>Pulse</strong> is where everybody posts. A post can hold {LIMITS.post} characters, up to {LIMITS.images} pictures, a poll, and a thread or an event from the Time Stream. It goes up straight away. Moderators can take down what should not be there, and the comment says why.
               </li>
               <li>
-                <strong>Statuses</strong> are gone after 24 hours. Posts and statuses can be for everybody or only for friends, who are people that follow each other.
+                <strong>Stories</strong> are gone after 24 hours. Replying to one sends a private message. Posts and stories can be for everybody or only for friends, who are people that follow each other.
               </li>
               <li>
                 <strong>Messages</strong> are between two characters, or in a group of up to {GROUP.max}. You can correct what you wrote for as long as you like, and it says so. Taking a message back leaves a note that there was one.

@@ -20,7 +20,7 @@ import { ReviewForm } from "./review-form";
 
 const KINDS = { DM_REPORT: "A message", GROUP_REPORT: "A group", WALLPAPER_REPORT: "A wallpaper", PULSE_REPORT: "On Pulse" } as const;
 const REMOVE = { DM_REPORT: "Delete the message", GROUP_REPORT: null, WALLPAPER_REPORT: "Take it down", PULSE_REPORT: "Take it down" } as const;
-const NOUN = { post: "Posts", comment: "Comments", status: "Statuses" } as const;
+const NOUN = { post: "Posts", comment: "Comments", status: "Stories" } as const;
 
 /** Everything from the phone: what players have reported, and what waits to go on Pulse while an admin has asked for that. */
 export function PhoneDesk({ queue }: { queue: PhoneQueue }) {
@@ -82,17 +82,25 @@ const Player = ({ name }: { name: string | null }) =>
   ) : (
     <span>somebody who left</span>
   );
-/** A picture that is part of a report opens on its own, at its own size. */
+/** A picture that is part of a report opens on its own, at its own size. A video plays right here, and one on YouTube is a link. */
 function Pictures({ files }: { files: string[] }) {
   if (files.length === 0) return null;
   return (
     <div className="flex flex-wrap gap-2">
-      {files.map((f, i) => (
+      {files.map((f, i) =>
+        /\.(mp4|webm)$/.test(f) ? (
+          <video key={f} src={f} controls playsInline preload="metadata" className="h-64 max-w-full rounded-md bg-black" aria-label="Video from the report" />
+        ) : f.startsWith("https://www.youtube.com/") ? (
+          <a key={f} href={f} target="_blank" rel="noreferrer" className="inline-link self-center">
+            Watch it on YouTube
+          </a>
+        ) : (
         <a key={f} href={f} target="_blank" rel="noreferrer" className="block rounded-md outline-none focus-visible:ring-3 focus-visible:ring-ring/60">
           {/* eslint-disable-next-line @next/next/no-img-element -- evidence, as it was sent, and never on a public page */}
           <img src={f} alt={`Picture ${i + 1} from the report`} loading="lazy" className="h-40 max-w-full rounded-md object-contain" />
         </a>
-      ))}
+        ),
+      )}
     </div>
   );
 }

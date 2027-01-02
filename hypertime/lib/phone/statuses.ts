@@ -1,18 +1,19 @@
-import type { z } from "zod";
+import { z } from "zod";
 import type { Prisma } from "../../generated/prisma/client";
 import { ApiError } from "../api";
 import { db } from "../db";
 import { queueChanged } from "../notify";
 import { takeToken } from "../rate-limit";
 import type { Me } from "./accounts";
-import { dropFiles, usePhotos } from "./images";
+import { openChat, sendMessage } from "./chats";
+import { dropFiles, fileSelect, filesOf, usePhotos } from "./images";
 import { note, unnote } from "./notes";
 import { friendOf, notBlocked, startsAs, type statusSchema } from "./pulse";
 import { faceSelect, pictureSelect, toFace, toPicture, type StatusReel, type StatusView } from "./view";
-import { cut } from "./words";
+import { cut, LIMITS } from "./words";
 
 const DAY = 24 * 60 * 60_000;
-/** How long the row stays after a status has gone from the phone. */
+/** How long the row stays after a story has gone from the phone. Its clip takes up far more room than a picture, and goes the day after. */
 export const KEEP_DAYS = 30;
 
 const include = (me: Pick<Me, "id">) =>
@@ -22,7 +23,7 @@ const toStatus = (s: Row, me: Pick<Me, "id">): StatusView => {
   const mine = s.accountId === me.id;
   const own = s.views.find((v) => v.accountId === me.id);
   return {
-    id: s.id, text: s.content, image: s.image && toPicture(s.image), at: s.createdAt.toISOString(), until: s.expiresAt.toISOString(), friends: s.visibility === "FRIENDS",
+    id: s.id, text: s.content, ground: s.ground, font: s.font, image: s.image && toPicture(s.image), at: s.createdAt.toISOString(), until: s.expiresAt.toISOString(), friends: s.visibility === "FRIENDS",
     status: s.moderationStatus, comment: mine ? s.modComment : null,
     seen: mine || Boolean(own), liked: own?.liked ?? false,
     seenBy: mine ? s.views.filter((v) => v.accountId !== me.id).map((v) => ({ face: toFace(v.account), liked: v.liked })) : null,
@@ -34,10 +35,10 @@ const running = () => ({ expiresAt: { gt: new Date() } }) satisfies Prisma.Pulse
 const visibleTo = (me: Pick<Me, "id" | "userId">): Prisma.PulseStatusWhereInput => ({ OR: [{ accountId: me.id }, { moderationStatus: "APPROVED", account: notBlocked(me.userId), OR: [{ visibility: "PUBLIC", account: { isPrivate: false } }, { account: friendOf(me.id) }] }] });
 
 export async function addStatus(me: Me, input: z.output<typeof statusSchema>) {
-  if (!takeToken(`phone-status:${me.userId}`, 20, DAY)) throw new ApiError(429, "That is a lot of statuses for one day.");
+  if (!takeToken(`phone-status:${me.userId}`, 20, DAY)) throw new ApiError(429, "That is a lot of stories for one day.");
   const status = await startsAs(me.viewer);
   const row = await db.$transaction(async (tx) => {
-    const s = await tx.pulseStatus.create({ data: { accountId: me.id, content: input.content, visibility: input.visibility, moderationStatus: status, expiresAt: new Date(Date.now() + DAY) } });
+    const s = await tx.pulseStatus.create({ data: { accountId: me.id, content: input.content, ground: input.ground, font: input.font, visibility: input.visibility, moderationStatus: status, expiresAt: new Date(Date.now() + DAY) } });
     if (input.image) await usePhotos(tx, me, [input.image], { statusId: s.id });
     return tx.pulseStatus.findUniqueOrThrow({ where: { id: s.id }, include: include(me) });
   });
@@ -66,7 +67,7 @@ export async function statusesOf(me: Me, accountId: string) {
 
 const find = async (me: Me, id: string) => {
   const s = await db.pulseStatus.findFirst({ where: { id, AND: [running(), visibleTo(me)] }, include: include(me) });
-  if (!s) throw new ApiError(404, "That status is gone.");
+  if (!s) throw new ApiError(404, "That story is gone.");
   return s;
 };
 /** Looking at one counts, once for each account. */
@@ -83,16 +84,27 @@ export async function likeStatus(me: Me, id: string, on: boolean) {
   else await unnote(s.accountId, "STATUS_LIKE", me.id, id);
   return { liked: on };
 }
+export const answerSchema = z.object({ content: z.string().trim().min(1, "Write something first.").max(LIMITS.post, `An answer can be at most ${LIMITS.post} characters.`) });
+/** Answering a story is a message, in the chat you already have with them or in a new one. Only the two of you can read it. */
+export async function answerStatus(me: Me, id: string, { content }: z.output<typeof answerSchema>) {
+  const s = await find(me, id);
+  if (s.accountId === me.id || s.moderationStatus !== "APPROVED") throw new ApiError(422, "You cannot answer that one.");
+  const chat = await openChat(me, s.account.handle);
+  return { threadId: chat.id, message: await sendMessage(me, chat.id, { content }, id) };
+}
 export async function deleteStatus(me: Me, id: string) {
-  const s = await db.pulseStatus.findFirst({ where: { id, accountId: me.id }, select: { image: { select: { file: true } } } });
-  if (!s) throw new ApiError(404, "That status is gone.");
+  const s = await db.pulseStatus.findFirst({ where: { id, accountId: me.id }, select: { image: { select: fileSelect } } });
+  if (!s) throw new ApiError(404, "That story is gone.");
   await db.pulseStatus.delete({ where: { id } });
-  if (s.image) await dropFiles([s.image.file]);
+  if (s.image) await dropFiles(filesOf([s.image]));
 }
 /** The phone stops showing a status after a day. A month later there is nobody left who could ask about it. */
 export async function sweepStatuses(now = new Date()) {
-  const old = { expiresAt: { lt: new Date(now.getTime() - KEEP_DAYS * DAY) } };
-  const files = await db.pulseImage.findMany({ where: { status: old }, select: { file: true } });
+  const over = (days: number) => ({ expiresAt: { lt: new Date(now.getTime() - days * DAY) } });
+  const films = await db.pulseImage.findMany({ where: { clip: { not: null }, status: over(1) }, select: { id: true, clip: true } });
+  await db.pulseImage.updateMany({ where: { id: { in: films.map((f) => f.id) } }, data: { clip: null } });
+  const old = over(KEEP_DAYS);
+  const files = await db.pulseImage.findMany({ where: { status: old }, select: fileSelect });
   await db.pulseStatus.deleteMany({ where: old });
-  await dropFiles(files.map((f) => f.file));
+  await dropFiles([...films.map((f) => f.clip!), ...filesOf(files)]);
 }

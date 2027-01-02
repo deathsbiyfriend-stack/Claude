@@ -11,7 +11,7 @@ import { Heartbeat } from "../home";
 import { Glyph } from "../icons";
 import { Swipe } from "../swipe";
 import { useData, usePhone } from "../use-phone";
-import { CommentCard, PostCard, Who } from "./post";
+import { CommentThread, PostCard, Who } from "./post";
 import { Strip } from "./status";
 
 /** The five places Pulse has. */
@@ -182,6 +182,8 @@ export function PostScreen({ id }: { id: string }) {
   const comments = useData<{ comments: CommentView[]; more: boolean }>(data ? path : null);
   const [text, setText] = useState("");
   const [image, setImage] = useState<{ id: string; src: string } | null>(null);
+  /** The comment that is being answered, and not the post itself. */
+  const [to, setTo] = useState<CommentView | null>(null);
   const [busy, setBusy] = useState(false);
   const upload = useUpload();
   const end = useRef<HTMLDivElement>(null);
@@ -198,16 +200,25 @@ export function PostScreen({ id }: { id: string }) {
 
   const send = () => {
     setBusy(true);
-    void attempt(() => call<{ comment: CommentView }>(path, { method: "POST", json: { content: text, image: image && { id: image.id } } })).then((r) => {
+    void attempt(() => call<{ comment: CommentView }>(path, { method: "POST", json: { content: text, image: image && { id: image.id }, answers: to?.id } })).then((r) => {
       setBusy(false);
       if (!r) return;
       setText("");
       setImage(null);
-      // With pages still to come, the end of the list is not the end of the comments yet.
-      store.set<{ comments: CommentView[]; more: boolean }>(path, (d) => (d.more || d.comments.some((c) => c.id === r.comment.id) ? d : { ...d, comments: [...d.comments, r.comment] }));
-      if (r.comment.status === "APPROVED") store.post(id, (p) => ({ ...p, comments: p.comments + 1 }));
-      requestAnimationFrame(() => end.current?.scrollIntoView({ block: "end" }));
+      setTo(null);
+      const { comment } = r;
+      const has = (list: CommentView[]) => list.some((c) => c.id === comment.id);
+      // With pages still to come, the end of the list is not the end of the comments yet. An answer goes under what it answers.
+      store.set<{ comments: CommentView[]; more: boolean }>(path, (d) =>
+        comment.parentId ? { ...d, comments: d.comments.map((c) => (c.id === comment.parentId && !has(c.replies) ? { ...c, replies: [...c.replies, comment] } : c)) } : d.more || has(d.comments) ? d : { ...d, comments: [...d.comments, comment] },
+      );
+      if (comment.status === "APPROVED") store.post(id, (p) => ({ ...p, comments: p.comments + 1 }));
+      requestAnimationFrame(() => (comment.parentId ? document.getElementById(`comment-${comment.id}`)?.scrollIntoView({ block: "center" }) : end.current?.scrollIntoView({ block: "end" })));
     });
+  };
+  const answer = (comment: CommentView) => {
+    setTo(comment);
+    document.getElementById("ph-comment")?.focus();
   };
   return (
     <>
@@ -223,12 +234,17 @@ export function PostScreen({ id }: { id: string }) {
             {comments.data && comments.data.comments.length === 0 && <p className="px-[1em] py-[1.8em] text-center text-muted-foreground">{data.post.status === "APPROVED" ? "Nobody has said anything yet." : ""}</p>}
             <ul aria-label="Comments">
               {comments.data?.comments.map((c) => (
-                <CommentCard
+                <CommentThread
                   key={c.id}
                   comment={c}
-                  onGone={() => {
-                    store.set<{ comments: CommentView[]; more: boolean }>(path, (d) => ({ ...d, comments: d.comments.filter((x) => x.id !== c.id) }));
-                    if (c.status === "APPROVED") store.post(id, (p) => ({ ...p, comments: Math.max(0, p.comments - 1) }));
+                  onAnswer={data.post.status === "APPROVED" ? answer : null}
+                  onGone={(gone) => {
+                    // One with answers leaves a gap behind, which the server knows more about.
+                    const empty = (x: CommentView) => x.replies.length + x.more === 0;
+                    store.set<{ comments: CommentView[]; more: boolean }>(path, (d) => ({ ...d, comments: d.comments.filter((x) => x.id !== gone.id || !empty(x)).map((x) => (x.id === gone.parentId ? { ...x, replies: x.replies.filter((y) => y.id !== gone.id) } : x)) }));
+                    void store.load(path);
+                    if (to?.id === gone.id) setTo(null);
+                    if (gone.status === "APPROVED") store.post(id, (p) => ({ ...p, comments: Math.max(0, p.comments - 1) }));
                   }}
                 />
               ))}
@@ -253,6 +269,17 @@ export function PostScreen({ id }: { id: string }) {
             send();
           }}
         >
+          {to && (
+            <p className="flex items-center gap-[0.4em] pb-[0.35em] pl-[0.4em] text-[0.9em]">
+              <span className="min-w-0 flex-1 truncate text-muted-foreground">
+                Replying to <b className="text-foreground">{to.author.name}</b>
+                {to.text && `: ${to.text}`}
+              </span>
+              <button type="button" className="ph-tap" onClick={() => setTo(null)} aria-label="Reply to the post instead">
+                <X className="size-[1.1em]" />
+              </button>
+            </p>
+          )}
           {image && (
             <Chip onRemove={() => setImage(null)}>
               {/* eslint-disable-next-line @next/next/no-img-element -- a tiny preview of a file we already have */}
@@ -262,7 +289,7 @@ export function PostScreen({ id }: { id: string }) {
           <div className="flex items-end gap-[0.4em]">
             {upload.pick("Picture for your comment", (r) => setImage(r.image))}
             <PictureButton onClick={upload.open} busy={upload.busy} />
-            <Grow id="ph-comment" value={text} onChange={(e) => setText(e.target.value)} maxLength={LIMITS.comment} aria-label="Write a comment" placeholder={`Answer ${data.post.author.name}`} max={5} className="flex-1" />
+            <Grow id="ph-comment" value={text} onChange={(e) => setText(e.target.value)} maxLength={LIMITS.comment} aria-label="Write a comment" placeholder={`Reply to ${(to ?? data.post).author.name}`} max={5} className="flex-1" />
             <Left used={text.length} most={LIMITS.comment} />
             <Pill type="submit" solid disabled={busy || upload.busy || (!text.trim() && !image)}>
               Send
@@ -440,9 +467,10 @@ export function FollowButton({ handle, following, onChange }: { handle: string; 
 const SAID: Record<NoteView["type"], (n: NoteView) => string> = {
   LIKE: () => "liked your post",
   COMMENT: () => "commented on your post",
+  REPLY: () => "replied to your comment",
   FOLLOW: () => "follows you now",
-  DM: (n) => (n.text ? `wrote in ${n.text}` : "sent you a message"),
-  STATUS_LIKE: () => "liked your status",
+  DM: (n) => (n.story ? "replied to your story" : n.text ? `wrote in ${n.text}` : "sent you a message"),
+  STATUS_LIKE: () => "liked your story",
   POST_APPROVED: () => "Your post is up",
   POST_DENIED: () => "A moderator took something of yours down",
   MENTION: () => "mentioned you",

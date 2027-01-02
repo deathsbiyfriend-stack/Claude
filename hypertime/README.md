@@ -59,7 +59,7 @@ Register on the site, then run `npm run make-admin -- you@example.com`. After th
 | `lib/fonts.ts` | Every font people can write in, free or for coins |
 | `lib/draft-keeper.ts`, `lib/drafts.ts` | Unfinished writing, saved in the browser at once and to the account a second later |
 | `lib/ink.ts`, `lib/writing.ts` | Colours, sizes, fonts and sides in posts, and what the buttons above the writing box do |
-| `lib/uploads.ts` | Shrinks and stores pictures, up to a total size |
+| `lib/uploads.ts`, `lib/clips.ts` | Shrink and store pictures, and store short videos, up to a total size each |
 | `lib/codex.ts`, `lib/wikitext.ts` | DC Database search, import and clean-up |
 | `scripts/start.ts` | What a host runs: tables, first-time content, then the server |
 | `lib/skeets/` | The Discord bot. `relay.ts` posts what is new, `commands/` answers people, and `home.ts` finds the channels and roles |
@@ -129,6 +129,9 @@ A character has one main team and up to four sub-teams, all optional. The order 
 - **It is only a story too.** A post can point at a thread or an event. Nothing on a phone touches attributes, fights, cards, claims, boosters or the Time Stream.
 - **One phone per character.** `settlePhone` in `accounts.ts` hands one out when a character is approved, closes it when they are dropped or rejected, and opens it again if they come back. Every request says which phone it is from in the `x-phone` header, and `me.ts` checks that the player holds it. News desks are phones without a character, held by every admin.
 - **Pulse goes up at once.** Admins can switch on "Moderators read Pulse posts first" in Admin, Phone. Then only moderators and players with twenty posts on the forum skip the queue.
+- **Videos are made small before they are sent** (`components/phone/film-maker.ts`, with Mediabunny). The browser cuts a clip down to a minute and about 6 MB. The server (`lib/clips.ts`) copies only the film and its sound into a new file, so the place and time it was filmed are left behind, and sends it in pieces, which an iPhone needs. A video is a row in `pulse_images`: its cover, with the clip or a YouTube address behind it. The clip of a story goes a day after the story does.
+- **Stories have a colour and a lettering** (`grounds.ts`). Any colour can be chosen, and both ends of it are moved as little as it takes to keep the words readable. Replying to a story sends a message that remembers which story it was.
+- **Comments go one level deep.** A reply to a reply sits under the same comment and says who it is for. Deleting a comment that has replies leaves a gap in its place.
 - **Messages are private.** There is no page or address where staff can read them. A report copies the message and the ones around it as they were (`reports.ts`), and that copy is all a moderator sees. Taking a message back keeps the row, and edits keep what was there before.
 - **Live updates use the socket the forum already has** (`push.ts`). When it is down the phone asks again every 30 seconds, and shows no signal.
 - **Phones in the shop** are items like any other, so prices, purchases and returns work the same. Their looks are in `skins.ts` and `components/phone/phone.css`. A new one needs a migration for databases that are already running, like `20270110100100_phone_os`, and a test checks that the two agree.
@@ -282,11 +285,12 @@ Railway builds the forum with its own builder, Railpack, using `railpack.json`. 
 | `BREVO_API_KEY`, `EMAIL_FROM` | Optional. See Accounts above |
 | `DISCORD_BOT_TOKEN` | Optional. Turns on Skeets, the Discord bot. See above |
 | `PICTURE_LIMIT_MB` | Optional. The most space uploaded pictures may take up, 250 if unset. Raise it on a plan with a bigger disk |
+| `VIDEO_LIMIT_MB` | Optional. The same for videos on the phone, 150 if unset |
 | `ADMIN_EMAIL` | Your email. The account that registers with it becomes an admin, so register before you share the link |
 
 - **Use a host that runs a long-lived container**, such as Railway, Fly or a VPS. Serverless hosts such as Vercel cannot run the custom server that live updates need.
 - **Run one instance.** Live updates and rate limits are held in memory. To run several, add the Socket.io Redis adapter and a shared rate limiter first.
-- **Back up the database.** Uploaded pictures are stored in it too, unless you set `UPLOAD_DIR` to a folder on a persistent volume.
+- **Back up the database.** Uploaded pictures and videos are stored in it too, unless you set `UPLOAD_DIR` to a folder on a persistent volume.
 - To run it without Docker: `npm ci`, `npm run build`, `npm run db:deploy`, `npm run db:seed`, then `npm start`.
 
 ## Checks

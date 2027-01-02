@@ -8,14 +8,14 @@ import { faceSelect, toFace, type NoteType, type NoteView } from "./view";
 import type { Prisma } from "../../generated/prisma/client";
 
 /** The bell on the phone. Somebody can switch it off for likes, comments and so on, but not for what a moderator decided. */
-type Payload = { postId?: string; commentId?: string; statusId?: string; threadId?: string; handle?: string; text?: string };
+type Payload = { postId?: string; commentId?: string; statusId?: string; threadId?: string; handle?: string; text?: string; story?: boolean };
 type Note = { type: NoteType; actorId?: string | null; aboutId?: string | null; payload?: Payload };
 
 const include = { actor: { select: faceSelect } } satisfies Prisma.PhoneNotificationInclude;
 const toNote = (n: Prisma.PhoneNotificationGetPayload<{ include: typeof include }>): NoteView => {
   const p = n.payload as Payload;
   const href = p.threadId ? `/phone/messages/${p.threadId}` : p.postId ? `/phone/pulse/${p.postId}` : n.type === "FOLLOW" && n.actor ? `/phone/pulse/${n.actor.handle}` : "/phone/pulse";
-  return { id: n.id, type: n.type as NoteType, actor: n.actor && toFace(n.actor), text: p.text ?? null, href, at: n.createdAt.toISOString(), read: n.readAt !== null };
+  return { id: n.id, type: n.type as NoteType, actor: n.actor && toFace(n.actor), text: p.text ?? null, story: p.story === true, href, at: n.createdAt.toISOString(), read: n.readAt !== null };
 };
 
 export async function note(accountId: string, { type, actorId = null, aboutId = null, payload = {} }: Note) {
@@ -36,14 +36,14 @@ export const unnote = (accountId: string, type: NoteType, actorId: string, about
  * A message came in. The first one since somebody last looked rings the bell on the forum, and reaches Discord through
  * Skeets. The ones after it only move that same note up, so ten messages in a row are one interruption.
  */
-export async function noteMessage(to: { accountId: string; muted: boolean }[], from: { id: string; name: string; userId: string | null }, threadId: string, title: string) {
+export async function noteMessage(to: { accountId: string; muted: boolean }[], from: { id: string; name: string; userId: string | null }, threadId: string, title: string, /** It answers a story. */ story = false) {
   for (const { accountId, muted } of to) {
     if (muted || accountId === from.id) continue;
     const account = await db.phoneAccount.findUnique({ where: { id: accountId }, select: { displayName: true, settings: true, closedAt: true, character: { select: { userId: true } } } });
     if (!account || account.closedAt) continue;
-    const { count } = await db.phoneNotification.updateMany({ where: { accountId, type: "DM", aboutId: threadId, readAt: null }, data: { actorId: from.id, createdAt: new Date() } });
+    const { count } = await db.phoneNotification.updateMany({ where: { accountId, type: "DM", aboutId: threadId, readAt: null }, data: { actorId: from.id, createdAt: new Date(), payload: { threadId, text: title, story } } });
     if (count > 0) continue;
-    await db.phoneNotification.create({ data: { accountId, type: "DM", actorId: from.id, aboutId: threadId, payload: { threadId, text: title } } });
+    await db.phoneNotification.create({ data: { accountId, type: "DM", actorId: from.id, aboutId: threadId, payload: { threadId, text: title, story } } });
     const userId = account.character?.userId;
     if (userId && userId !== from.userId && readPhoneSettings(account.settings).forum && !looking(userId))
       await notify(userId, { type: "PHONE", title: `${account.displayName} has a new message`, body: `From ${from.name}. Only the first one rings here, until you have read it.`, href: `/phone/messages/${threadId}?as=${accountId}` });

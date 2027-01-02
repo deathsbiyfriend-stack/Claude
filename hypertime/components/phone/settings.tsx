@@ -58,7 +58,7 @@ export function Settings() {
         </Section>
         <Appearance save={save} />
         <Section title="Who sees it">
-          <Toggle label="Friends only" note="Only people you follow, who follow you too, can see your posts and statuses." on={me.isPrivate} onChange={(on) => void save({ isPrivate: on }, { isPrivate: on })} />
+          <Toggle label="Friends only" note="Only people you follow, who follow you too, can see your posts and stories." on={me.isPrivate} onChange={(on) => void save({ isPrivate: on }, { isPrivate: on })} />
         </Section>
         <Section title="Notifications">
           <Toggle label="In-phone notifications" note="Likes, comments, follows and mentions." on={me.settings.notifications} onChange={(on) => set({ notifications: on })} />

@@ -25,13 +25,21 @@ export async function savePhoto(me: Me, file: File, slot: Slot): Promise<Picture
 }
 
 export type PhotoUse = { id: string; focalX?: number; focalY?: number; alt?: string };
-/** Puts somebody's own waiting pictures into what they are writing. */
+/** Puts somebody's own waiting pictures into what they are writing. A video can be in a post or a story, and has it to itself. */
 export async function usePhotos(tx: Tx, me: Pick<Me, "id">, photos: PhotoUse[], into: { postId: string } | { commentId: string } | { statusId: string } | { messageId: string } | { threadId: string }) {
+  const films = await tx.pulseImage.findMany({ where: { id: { in: photos.map((p) => p.id) }, accountId: me.id, slot: "VIDEO" }, select: { youtube: true } });
+  if (films.length > 0 && photos.length > 1) throw new ApiError(422, "A post can have pictures or one video, not both.");
+  if (films.length > 0 && !("postId" in into || "statusId" in into)) throw new ApiError(422, "Videos go in posts and stories.");
+  if (films[0]?.youtube && "statusId" in into) throw new ApiError(422, "A story plays by itself, so its video has to come from your phone. Put the one on YouTube in a post.");
   for (const [place, { id, ...look }] of photos.entries()) {
-    const { count } = await tx.pulseImage.updateMany({ where: { id, accountId: me.id, slot: "PHOTO", ...LOOSE }, data: { ...look, ...into, place } });
-    if (count === 0) throw new ApiError(422, "One of the pictures is gone. Add it again.");
+    const { count } = await tx.pulseImage.updateMany({ where: { id, accountId: me.id, slot: { in: ["PHOTO", "VIDEO"] }, ...LOOSE }, data: { ...look, ...into, place } });
+    if (count === 0) throw new ApiError(422, films.length > 0 ? "The video is gone. Add it again." : "One of the pictures is gone. Add it again.");
   }
 }
+
+/** Everything a picture has in storage: itself, and for a video the clip behind it. */
+export const fileSelect = { file: true, clip: true } as const;
+export const filesOf = (images: { file: string; clip: string | null }[]) => images.flatMap((i) => (i.clip ? [i.file, i.clip] : [i.file]));
 
 /** Pictures that are part of a report stay until somebody has dealt with it, whatever happens to the thing they were in. */
 async function evidence(files: string[]) {
@@ -42,9 +50,9 @@ async function evidence(files: string[]) {
 }
 
 export async function dropImages(ids: string[]) {
-  const rows = await db.pulseImage.findMany({ where: { id: { in: ids } }, select: { id: true, file: true } });
+  const rows = await db.pulseImage.findMany({ where: { id: { in: ids } }, select: { id: true, ...fileSelect } });
   await db.pulseImage.deleteMany({ where: { id: { in: rows.map((r) => r.id) } } });
-  await dropFiles(rows.map((r) => r.file));
+  await dropFiles(filesOf(rows));
 }
 /** Takes files away whose rows are already gone. */
 export async function dropFiles(files: string[]) {
@@ -52,7 +60,7 @@ export async function dropFiles(files: string[]) {
   await Promise.all(files.filter((f) => !kept.has(f)).map(removeImage));
 }
 /** Every picture on a character's phone, for when the character is deleted and the rows go with them. */
-export const phoneFiles = async (characterId: string) => (await db.pulseImage.findMany({ where: { account: { characterId } }, select: { file: true } })).map((i) => i.file);
+export const phoneFiles = async (characterId: string) => filesOf(await db.pulseImage.findMany({ where: { account: { characterId } }, select: fileSelect }));
 
 /** Uploaded, and then the post was never sent. A day is long enough to finish writing one. */
 export async function sweepPhotos(now = new Date()) {

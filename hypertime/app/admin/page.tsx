@@ -29,6 +29,7 @@ import { phoneOffice } from "@/lib/phone/admin";
 import { risesWithRank } from "@/lib/pricing";
 import { scaleOffice } from "@/lib/scale/office";
 import { getSkeets } from "@/lib/skeets/handle";
+import { clipSpace } from "@/lib/clips";
 import { pictureSpace } from "@/lib/uploads";
 import { getViewer } from "@/lib/viewer";
 
@@ -57,11 +58,12 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
   const tab = ADMIN_TABS.find(([value]) => value === params.tab)?.[0] ?? "players";
   const q = typeof params.q === "string" ? params.q.trim().slice(0, 60) : "";
 
-  const space = await pictureSpace();
+  const [space, films] = await Promise.all([pictureSpace(), clipSpace()]);
+  const mb = (n: number) => (n < 10 ? n.toFixed(1) : Math.round(n));
 
   return (
     <div className="page pb-16">
-      <PageHeader title="Admin">{space && `Uploaded pictures take up ${space.usedMb < 10 ? space.usedMb.toFixed(1) : Math.round(space.usedMb)} of the ${space.limitMb} MB set aside for them.`}</PageHeader>
+      <PageHeader title="Admin">{space && films && `Uploaded pictures take up ${mb(space.usedMb)} of the ${space.limitMb} MB set aside for them, and videos ${mb(films.usedMb)} of ${films.limitMb} MB.`}</PageHeader>
       <AdminNav here={tab} />
       {tab === "players" && <PlayersTab q={q} banned={params.banned === "1"} />}
       {tab === "email" && <EmailPanel from={emailEnabled() ? process.env.EMAIL_FROM! : null} to={viewer.email} />}

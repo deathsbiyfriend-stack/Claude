@@ -1534,8 +1534,12 @@ model PulsePost {
 model PulseImage {
   id        String   @id @default(uuid(7)) @db.Uuid
   accountId String   @db.Uuid
-  slot      String // PHOTO | PHONE_WALLPAPER
+  slot      String // PHOTO | VIDEO | PHONE_WALLPAPER
+  // The picture itself. For a video its cover, next to a clip of our own or the id of one on YouTube ("id" or "id:90").
   file      String
+  clip      String?
+  youtube   String?
+  seconds   Int?
   width     Int
   height    Int
   focalX    Float    @default(0.5)
@@ -1571,14 +1575,25 @@ model PulseComment {
   content          String           @db.Text
   moderationStatus ModerationStatus @default(APPROVED)
   modComment       String?
+  // The comment it is under. Only one deep: an answer to an answer goes under the same one, and `answers` says whose it is.
+  parentId         String?          @db.Uuid
+  answersId        String?          @db.Uuid
+  // Taken away while it had answers. It is empty then, and only there to hold them.
+  deletedAt        DateTime?
   createdAt        DateTime         @default(now())
   updatedAt        DateTime         @updatedAt
 
-  post   PulsePost    @relation(fields: [postId], references: [id], onDelete: Cascade)
-  author PhoneAccount @relation(fields: [authorId], references: [id], onDelete: Cascade)
-  image  PulseImage?
+  post     PulsePost      @relation(fields: [postId], references: [id], onDelete: Cascade)
+  author   PhoneAccount   @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  parent   PulseComment?  @relation("under", fields: [parentId], references: [id], onDelete: Cascade)
+  replies  PulseComment[] @relation("under")
+  answers  PulseComment?  @relation("answers", fields: [answersId], references: [id], onDelete: SetNull)
+  answered PulseComment[] @relation("answers")
+  image    PulseImage?
 
   @@index([postId, createdAt])
+  @@index([parentId, createdAt])
+  @@index([answersId])
   @@index([authorId, createdAt])
   @@index([moderationStatus, createdAt])
   @@map("pulse_comments")
@@ -1646,6 +1661,9 @@ model PulseStatus {
   id               String              @id @default(uuid(7)) @db.Uuid
   accountId        String              @db.Uuid
   content          String              @db.Text
+  // What is behind the words, from lib/phone/grounds.ts or a colour of their own, and the font.
+  ground           String?
+  font             String?
   visibility       PulsePostVisibility @default(PUBLIC)
   moderationStatus ModerationStatus    @default(APPROVED)
   modComment       String?
@@ -1656,6 +1674,7 @@ model PulseStatus {
   account PhoneAccount      @relation(fields: [accountId], references: [id], onDelete: Cascade)
   image   PulseImage?
   views   PulseStatusView[]
+  answers PhoneMessage[]
 
   @@index([accountId, expiresAt])
   @@index([moderationStatus, createdAt])
@@ -1737,8 +1756,12 @@ model PhoneMessage {
   editCount   Int              @default(0)
   // The words and the picture stay in the database, for a report. Nobody in the chat sees them again.
   deletedAt   DateTime?
+  // An answer to a story. The story itself is gone a day later.
+  toStory     Boolean          @default(false)
+  statusId    String?          @db.Uuid
   createdAt   DateTime         @default(now())
 
+  status    PulseStatus?           @relation(fields: [statusId], references: [id], onDelete: SetNull)
   thread    PhoneDMThread          @relation(fields: [threadId], references: [id], onDelete: Cascade)
   sender    PhoneAccount           @relation(fields: [senderId], references: [id], onDelete: Cascade)
   image     PulseImage?
@@ -1747,6 +1770,7 @@ model PhoneMessage {
 
   @@index([threadId, createdAt])
   @@index([senderId])
+  @@index([statusId])
   @@map("phone_messages")
 }
 
@@ -1781,7 +1805,7 @@ model PhoneNotification {
   id        String    @id @default(uuid(7)) @db.Uuid
   accountId String    @db.Uuid
   actorId   String?   @db.Uuid
-  type      String // LIKE | COMMENT | FOLLOW | DM | STATUS_LIKE | POST_APPROVED | POST_DENIED | MENTION
+  type      String // LIKE | COMMENT | REPLY | FOLLOW | DM | STATUS_LIKE | POST_APPROVED | POST_DENIED | MENTION
   payload   Json      @default("{}")
   // The post, status or chat it is about, for finding it again.
   aboutId   String?   @db.Uuid

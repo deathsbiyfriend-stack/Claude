@@ -18,10 +18,11 @@ import { cut, groupName, LIMITS, mentionsIn, REACTIONS } from "./words";
  */
 const PAGE = 40;
 
-export const messageInclude = { image: { select: pictureSelect }, reactions: { orderBy: { createdAt: "asc" }, select: { emoji: true, accountId: true } } } satisfies Prisma.PhoneMessageInclude;
+export const messageInclude = { image: { select: pictureSelect }, status: { select: { id: true, content: true, ground: true, font: true, expiresAt: true, moderationStatus: true, image: { select: pictureSelect } } }, reactions: { orderBy: { createdAt: "asc" }, select: { emoji: true, accountId: true } } } satisfies Prisma.PhoneMessageInclude;
 export type MessageRow = Prisma.PhoneMessageGetPayload<{ include: typeof messageInclude }>;
 export function toMessage(m: MessageRow): MessageView {
   const deleted = m.deletedAt !== null;
+  const s = m.status;
   const reactions = new Map<string, string[]>();
   if (!deleted) for (const r of m.reactions) reactions.set(r.emoji, [...(reactions.get(r.emoji) ?? []), r.accountId]);
   return {
@@ -29,6 +30,7 @@ export function toMessage(m: MessageRow): MessageView {
     // What was deleted stays in the database for a report. It does not go out again, not even hidden in the page.
     text: deleted ? "" : m.content,
     image: deleted || !m.image ? null : toPicture(m.image),
+    story: deleted || !m.toStory ? null : { now: s && s.expiresAt > new Date() && s.moderationStatus === "APPROVED" ? { id: s.id, text: s.content, ground: s.ground, font: s.font, image: s.image && toPicture(s.image) } : null },
     reactions: [...reactions].map(([emoji, by]) => ({ emoji, by })),
   };
 }
@@ -123,13 +125,13 @@ export async function openChat(me: Me, handle: string) {
 
 export const messageSchema = z.object({ content: z.string().trim().max(LIMITS.message, `A message can be at most ${LIMITS.message.toLocaleString("en-US")} characters.`).default(""), image: z.object({ id: z.uuid() }).nullish() }).refine((m) => m.content || m.image, "Write something first.");
 
-export async function sendMessage(me: Me, threadId: string, input: z.output<typeof messageSchema>): Promise<MessageView> {
+export async function sendMessage(me: Me, threadId: string, input: z.output<typeof messageSchema>, /** The story it answers. */ statusId?: string): Promise<MessageView> {
   const { chat, here } = await mine(me, threadId);
   const quiet = await silence(me, chat);
   if (quiet) throw new ApiError(403, quiet);
   if (!takeToken(`phone-message:${me.userId}`, 40, 60_000)) throw new ApiError(429, "That is a lot of messages in one minute. Give it a moment.");
   const row = await db.$transaction(async (tx) => {
-    const m = await tx.phoneMessage.create({ data: { threadId, senderId: me.id, content: input.content } });
+    const m = await tx.phoneMessage.create({ data: { threadId, senderId: me.id, content: input.content, ...(statusId && { statusId, toStory: true }) } });
     if (input.image) await usePhotos(tx, me, [input.image], { messageId: m.id });
     await tx.phoneDMThread.update({ where: { id: threadId }, data: { lastMessageAt: m.createdAt } });
     // Whoever writes has read what was there.
@@ -144,7 +146,7 @@ export async function sendMessage(me: Me, threadId: string, input: z.output<type
   const title = chat.kind === "GROUP" ? groupName(chat.name, here.map((p) => p.account.displayName)) : "";
   const named = chat.kind === "GROUP" ? mentionsIn(input.content) : [];
   const others = here.filter((p) => p.accountId !== me.id);
-  await noteMessage(others.map((p) => ({ accountId: p.accountId, muted: p.muted })), { id: me.id, name: me.name, userId: me.characterId ? me.userId : null }, threadId, title);
+  await noteMessage(others.map((p) => ({ accountId: p.accountId, muted: p.muted })), { id: me.id, name: me.name, userId: me.characterId ? me.userId : null }, threadId, title, Boolean(statusId));
   // A name gets through to somebody who muted the group.
   for (const p of others) if (named.includes(p.account.handle)) await note(p.accountId, { type: "MENTION", actorId: me.id, aboutId: message.id, payload: { threadId, text: cut(input.content, 120) } });
   return message;

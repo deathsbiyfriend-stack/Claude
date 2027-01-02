@@ -2,6 +2,8 @@ import { normalizeHandle } from "./handles";
 
 /** Reading what people write on the phone: @handles, #tags and links. Plain text everywhere else. Safe in the browser. */
 export const LIMITS = { post: 500, comment: 280, status: 280, message: 2000, name: 40, bio: 160, group: 40, option: 60, reason: 1000, images: 4 } as const;
+/** A video from somebody's own phone. Longer ones can be on YouTube. */
+export const CLIP = { seconds: 60, bytes: 8 * 1024 * 1024 } as const;
 export const GROUP = { min: 3, max: 15 } as const;
 export const POLL = { minOptions: 2, maxOptions: 4, minDays: 1, maxDays: 7 } as const;
 /** What a message can be answered with, without words. */

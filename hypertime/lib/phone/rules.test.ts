@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Viewer } from "../roles";
 import type { Me } from "./accounts";
@@ -31,6 +32,8 @@ describe.skipIf(!TEST_DB)("the phone", { timeout: 20_000 }, () => {
   let reports: typeof import("./reports");
   let desk: typeof import("./desk");
   let news: typeof import("./newsroom");
+  let videos: typeof import("./videos");
+  let clips: typeof import("../clips");
   let state: typeof import("./state");
   let office: typeof import("./admin");
   let home: typeof import("./home");
@@ -72,7 +75,7 @@ describe.skipIf(!TEST_DB)("the phone", { timeout: 20_000 }, () => {
     ({ db } = await import("../db"));
     if (await db.user.count({ where: { NOT: { email: { endsWith: "@phone.example.com" } } } })) throw new Error("PHONE_TEST_DB is in use. Give this test an empty one.");
     ours = true;
-    [accounts, pulse, statuses, chats, groups, notes, reports, desk, news, state, claims, office, home] = await Promise.all([import("./accounts"), import("./pulse"), import("./statuses"), import("./chats"), import("./groups"), import("./notes"), import("./reports"), import("./desk"), import("./newsroom"), import("./state"), import("../claims"), import("./admin"), import("./home")]);
+    [accounts, pulse, statuses, chats, groups, notes, reports, desk, news, state, claims, office, home, videos, clips] = await Promise.all([import("./accounts"), import("./pulse"), import("./statuses"), import("./chats"), import("./groups"), import("./notes"), import("./reports"), import("./desk"), import("./newsroom"), import("./state"), import("../claims"), import("./admin"), import("./home"), import("./videos"), import("../clips")]);
     ({ review } = await import("../moderation"));
     await db.user.deleteMany();
     await db.pulsePost.deleteMany({ where: { NOT: { newsKey: { startsWith: "welcome:" } } } });
@@ -295,6 +298,83 @@ describe.skipIf(!TEST_DB)("the phone", { timeout: 20_000 }, () => {
       await pulse.deletePost(phones.dick, p.id);
       expect(await db.pulseImage.count({ where: { id } })).toBe(0);
     });
+    const film = async (name: string, type = "video/mp4") => new File([new Uint8Array(await readFile(`lib/phone/fixtures/${name}`))], name, { type });
+    it("keeps a clip without where it was filmed, sends it in pieces, and takes it away with the post", async () => {
+      expect((await readFile("lib/phone/fixtures/walk.mov")).includes("+51.5007")).toBe(true);
+      const { video, id, ...cover } = await videos.saveClip(phones.dick, await film("walk.mov", "video/quicktime"), null);
+      expect(video).toMatchObject({ seconds: 2, youtube: null, src: expect.stringMatching(/\.mp4$/) });
+      expect(cover).toMatchObject({ width: 96, height: 128 });
+      const name = video!.src!.split("/").pop()!;
+      const all = await clips.sendClip(new Request("http://localhost/"), name);
+      const bytes = Buffer.from(await all.arrayBuffer());
+      expect([all.status, all.headers.get("content-type"), Number(all.headers.get("content-length"))]).toEqual([200, "video/mp4", bytes.length]);
+      for (const trace of ["+51.5007", "Home video"]) expect(bytes.includes(trace)).toBe(false);
+      const part = await clips.sendClip(new Request("http://localhost/", { headers: { range: "bytes=100-199" } }), name);
+      expect([part.status, part.headers.get("content-range")]).toEqual([206, `bytes 100-199/${bytes.length}`]);
+      expect(Buffer.from(await part.arrayBuffer()).equals(bytes.subarray(100, 200))).toBe(true);
+      expect((await clips.sendClip(new Request("http://localhost/", { headers: { range: `bytes=${bytes.length}-` } }), name)).status).toBe(416);
+
+      await refused(post(phones.dick, "Both", { images: [{ id }, { id: await picture(phones.dick) }] }), 422, /not both/);
+      const p = await post(phones.dick, "Watch this", { images: [{ id, alt: "A test card" }] });
+      await refused(pulse.addComment(phones.dick, p.id, pulse.commentSchema.parse({ content: "", image: { id: (await videos.saveClip(phones.dick, await film("wave.webm", "video/webm"), null)).id } })), 422, /posts and stories/);
+      expect(p.images).toMatchObject([{ alt: "A test card", video: { seconds: 2 } }]);
+      await pulse.deletePost(phones.dick, p.id);
+      expect(await db.upload.count({ where: { name } })).toBe(0);
+      expect((await clips.sendClip(new Request("http://localhost/"), name)).status).toBe(404);
+    });
+    it("refuses what no phone can play, what is too long, and what is no video", async () => {
+      await refused(videos.saveClip(phones.dick, await film("new-iphone.mov"), null), 415, /Chrome or Safari/);
+      await refused(videos.saveClip(phones.dick, await film("long.mp4"), null), 422, /60 seconds/);
+      await refused(videos.saveClip(phones.dick, new File(["hello"], "a.mp4"), null), 415);
+      await refused(videos.saveYouTube(phones.dick, "https://example.com/watch?v=abc"), 422);
+    });
+    it("keeps the cover of a video on YouTube, and lets it into a post but not into a story", async () => {
+      vi.stubGlobal("fetch", async (url: string) => (String(url).includes("oembed") ? Response.json({ title: "A trailer" }) : new Response(null, { status: 404 })));
+      const v = await videos.saveYouTube(phones.dick, "https://youtu.be/dQw4w9WgXcQ?t=43").finally(() => vi.unstubAllGlobals());
+      expect(v).toMatchObject({ alt: "A trailer", width: 1080, video: { youtube: "dQw4w9WgXcQ:43", src: null, seconds: null } });
+      await refused(statuses.addStatus(phones.dick, pulse.statusSchema.parse({ content: "", image: { id: v.id } })), 422, /from your phone/);
+      const p = await post(phones.dick, "", { images: [{ id: v.id }] });
+      await reports.reportPulse(phones.kory, "post", p.id, "I do not like it.");
+      const item = (await desk.phoneQueue(people.mod)).reports.at(-1)!;
+      expect(item.snapshot).toMatchObject({ images: [v.src, expect.stringMatching(/youtube\.com\/watch\?v=dQw4w9WgXcQ/)] });
+      await reports.closeReport(people.mod, item.id, { action: "DISMISS", comment: "", days: null });
+    });
+    it("answers comments one level deep, tells whoever is answered, and leaves a gap where one was", async () => {
+      const say = (me: Me, content: string, answers?: string) => pulse.addComment(me, p.id, pulse.commentSchema.parse({ content, answers }));
+      const p = await post(phones.dick, "Ask me anything");
+      const first = await say(phones.kory, "Anything?");
+      const answer = await say(phones.dick, "Almost.", first.id);
+      const deep = await say(phones.gar, "Is it me, @starfire?", answer.id);
+      expect([answer.parentId, deep.parentId, answer.answers, deep.answers?.handle]).toEqual([first.id, first.id, null, "nightwing"]);
+      const about = async (me: Me) => (await notesOf(me)).filter((n) => n.href.endsWith(p.id)).map((n) => n.type);
+      expect(await about(phones.kory)).toEqual(["MENTION", "REPLY"]);
+      // Once, although it is under a post of theirs as well.
+      expect(await about(phones.dick)).toEqual(["REPLY", "COMMENT"]);
+      for (let i = 0; i < 3; i++) await say(phones.vic, `Plus ${i}`, first.id);
+      const [top] = (await pulse.listComments(phones.rachel, p.id, null)).comments;
+      expect([top.replies.map((r) => r.text), top.more]).toEqual([["Almost.", "Is it me, @starfire?"], 3]);
+      expect((await pulse.listReplies(phones.rachel, first.id, top.replies[1].id)).replies.map((r) => r.text)).toEqual(["Plus 0", "Plus 1", "Plus 2"]);
+      expect((await pulse.readPost(phones.rachel, p.id)).comments).toBe(6);
+
+      await refused(pulse.deleteComment(phones.gar, first.id), 404);
+      await pulse.deleteComment(phones.kory, first.id);
+      const [gap] = (await pulse.listComments(phones.rachel, p.id, null)).comments;
+      expect(gap).toMatchObject({ gone: true, text: "", author: { handle: "" }, mine: false, more: 3 });
+      expect((await pulse.readPost(phones.rachel, p.id)).comments).toBe(5);
+      await refused(say(phones.rachel, "Who was that?", first.id), 404);
+      for (const r of await db.pulseComment.findMany({ where: { parentId: first.id } })) await pulse.deleteComment(phones.dick, r.id);
+      expect(await db.pulseComment.count({ where: { postId: p.id } })).toBe(0);
+    });
+    it("takes the answers down with a comment that a moderator takes down", async () => {
+      const p = await post(phones.dick, "Be nice");
+      const rude = await pulse.addComment(phones.gar, p.id, { content: "No", image: null });
+      await pulse.addComment(phones.vic, p.id, { content: "Ha", image: null, answers: rude.id });
+      await reports.reportPulse(phones.kory, "comment", rude.id, "He is not nice.");
+      const item = (await desk.phoneQueue(people.mod)).reports.at(-1)!;
+      await reports.closeReport(people.mod, item.id, { action: "REMOVE", comment: "Be nice.", days: null });
+      expect((await pulse.listComments(phones.kory, p.id, null)).comments).toHaveLength(0);
+      expect((await pulse.readPost(phones.kory, p.id)).comments).toBe(0);
+    });
     it("keeps two players apart once one of them blocks the other", async () => {
       await friends(phones.wally, phones.rachel);
       const p = await post(phones.wally, "Catch me");
@@ -312,7 +392,46 @@ describe.skipIf(!TEST_DB)("the phone", { timeout: 20_000 }, () => {
       await pulse.block(phones.wally, phones.rachel.handle, false);
       await say(phones.rachel, chat, "Hey");
     });
-    it("shows a status for a day, counts who looked, and keeps the row", async () => {
+    it("gives a story a colour and a lettering, and nothing else", async () => {
+      const s = await statuses.addStatus(phones.dick, pulse.statusSchema.parse({ content: "Blue", ground: "#1d4ed8", font: "marker" }));
+      expect(s).toMatchObject({ ground: "#1d4ed8", font: "marker" });
+      for (const bad of [{ ground: "red" }, { ground: "url(x)" }, { font: "comic" }]) expect(pulse.statusSchema.safeParse({ content: "Blue", ...bad }).success).toBe(false);
+      await statuses.deleteStatus(phones.dick, s.id);
+    });
+    it("sends an answer to a story as a message, which shows the story for as long as it is up", async () => {
+      const s = await statuses.addStatus(phones.dick, pulse.statusSchema.parse({ content: "Rooftops", ground: "gotham" }));
+      await refused(statuses.answerStatus(phones.dick, s.id, { content: "Me" }), 422);
+      const { threadId, message } = await statuses.answerStatus(phones.kory, s.id, { content: "❤️" });
+      expect(threadId).toBe((await chats.openChat(phones.kory, "nightwing")).id);
+      expect(message).toMatchObject({ text: "❤️", story: { now: { id: s.id, text: "Rooftops", ground: "gotham" } } });
+      expect((await notesOf(phones.dick))[0]).toMatchObject({ type: "DM", story: true });
+      await say(phones.kory, threadId, "And hello");
+      expect((await notesOf(phones.dick))[0]).toMatchObject({ type: "DM", story: false });
+      const shown = async () => (await chats.listMessages(phones.dick, threadId, null)).messages.find((m) => m.id === message.id)!.story;
+      await db.pulseStatus.update({ where: { id: s.id }, data: { expiresAt: new Date(Date.now() - 1000) } });
+      expect(await shown()).toEqual({ now: null });
+      await refused(statuses.answerStatus(phones.kory, s.id, { content: "Late" }), 404);
+      await statuses.deleteStatus(phones.dick, s.id);
+      expect(await shown()).toEqual({ now: null });
+    });
+    it("lets go of the clip of a story a day after the story, and keeps the rest", async () => {
+      const clip = await videos.saveClip(phones.dick, await film("wave.webm", "video/webm"), null);
+      const s = await statuses.addStatus(phones.dick, pulse.statusSchema.parse({ content: "", image: { id: clip.id } }));
+      const name = s.image!.video!.src!.split("/").pop()!;
+      await reports.reportPulse(phones.kory, "status", s.id, "Too bright.");
+      const item = (await desk.phoneQueue(people.mod)).reports.at(-1)!;
+      expect(item.snapshot).toMatchObject({ what: "status", images: [s.image!.src, s.image!.video!.src] });
+      const sweep = (days: number) => statuses.sweepStatuses(new Date(Date.now() + days * 24 * 60 * 60_000));
+      await sweep(3);
+      // Somebody still has to look at it.
+      expect(await db.upload.count({ where: { name } })).toBe(1);
+      await reports.closeReport(people.mod, item.id, { action: "DISMISS", comment: "", days: null });
+      expect(await db.upload.count({ where: { name } })).toBe(0);
+      expect(await db.pulseStatus.count({ where: { id: s.id } })).toBe(1);
+      await sweep(40);
+      expect(await db.pulseImage.count({ where: { id: clip.id } })).toBe(0);
+    });
+    it("shows a story for a day, counts who looked, and keeps the row", async () => {
       const s = await statuses.addStatus(phones.dick, pulse.statusSchema.parse({ content: "On patrol" }));
       const mine = (await statuses.statusStrip(phones.kory)).find((r) => r.face.handle === "nightwing")!;
       expect(mine.statuses[0]).toMatchObject({ id: s.id, seen: false, seenBy: null });

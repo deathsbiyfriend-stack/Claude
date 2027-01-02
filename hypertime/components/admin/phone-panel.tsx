@@ -64,7 +64,7 @@ function Switches({ switches }: { switches: PhoneOffice["switches"] }) {
       <label className="flex cursor-pointer items-center justify-between gap-6 py-4">
         <span className="min-w-0">
           <span className="block text-lg font-bold">Moderators read Pulse posts first</span>
-          <span className="block text-muted-foreground">Off means that posts, comments and statuses go up straight away, like everything else people write here, and moderators take down what should not be there. Moderators never wait, and neither does anybody with twenty posts on the forum who has not had one taken down on Pulse.</span>
+          <span className="block text-muted-foreground">Off means that posts, comments and stories go up straight away, like everything else people write here, and moderators take down what should not be there. Moderators never wait, and neither does anybody with twenty posts on the forum who has not had one taken down on Pulse.</span>
         </span>
         <Switch checked={switches.readFirst} disabled={pending} onCheckedChange={(readFirst) => void send({ do: "switch", readFirst }, readFirst ? "Posts wait for a moderator now" : "Posts go up straight away now")} />
       </label>

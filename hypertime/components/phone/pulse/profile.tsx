@@ -17,7 +17,7 @@ const TABS: [Tab, string][] = [
   ["likes", "Likes"],
 ];
 type Circle = "followers" | "following" | "mutuals";
-const NOTHING: Record<Tab, string> = { posts: "No posts yet.", replies: "No comments yet.", media: "No pictures yet.", likes: "No likes yet." };
+const NOTHING: Record<Tab, string> = { posts: "No posts yet.", replies: "No comments yet.", media: "No pictures or videos yet.", likes: "No likes yet." };
 
 export function Profile({ handle }: { handle: string }) {
   const { go, call, attempt, store, tell } = usePhone();
@@ -69,7 +69,7 @@ export function Profile({ handle }: { handle: string }) {
         <div className="grid gap-[0.85em] px-[1em] pt-[0.4em] pb-[0.9em]">
           <div className="flex flex-wrap items-center gap-[1em]">
             {ring ? (
-              <button type="button" className="rounded-full" onClick={() => setWatch(true)} aria-label={`${face.name}'s status`}>
+              <button type="button" className="rounded-full" onClick={() => setWatch(true)} aria-label={`${face.name}'s story`}>
                 <Face face={face} size={78} ring={ring} />
               </button>
             ) : (
@@ -115,7 +115,7 @@ export function Profile({ handle }: { handle: string }) {
             {p.mine ? (
               <>
                 <Pill onClick={() => go("/phone/settings")}>Edit profile</Pill>
-                <Pill onClick={() => setStatus(true)}>Add a status</Pill>
+                <Pill onClick={() => setStatus(true)}>Add a story</Pill>
               </>
             ) : p.blocked ? (
               <Pill onClick={() => void attempt(async () => (await call(`blocks/${face.handle}`, { method: "POST", json: { on: false } }), store.stale("")))}>Unblock</Pill>

@@ -7,7 +7,7 @@ import { queueChanged } from "../notify";
 import { isMod, type Viewer } from "../roles";
 import { note } from "./notes";
 import { commentUp, published } from "./pulse";
-import type { ReportKind, Snapshot } from "./reports";
+import { shownIn, shownSelect, type ReportKind, type Snapshot } from "./reports";
 import { readPhoneSwitches } from "./state";
 import { faceSelect, toFace, type Face } from "./view";
 import { cut } from "./words";
@@ -24,9 +24,9 @@ export async function phoneQueue(viewer: Viewer) {
   const pending = { moderationStatus: "PENDING" } as const;
   const [switches, posts, comments, statuses, reports] = await Promise.all([
     readPhoneSwitches(),
-    db.pulsePost.findMany({ where: pending, orderBy: [{ author: boostersFirst }, { createdAt: "asc" }], take: 50, include: { author: { select: player }, images: { orderBy: { place: "asc" }, select: { file: true } }, poll: { select: { options: { orderBy: { order: "asc" }, select: { label: true } } } } } }),
-    db.pulseComment.findMany({ where: pending, orderBy: [{ author: boostersFirst }, { createdAt: "asc" }], take: 50, include: { author: { select: player }, image: { select: { file: true } } } }),
-    db.pulseStatus.findMany({ where: { ...pending, expiresAt: { gt: new Date() } }, orderBy: [{ account: boostersFirst }, { createdAt: "asc" }], take: 50, include: { account: { select: player }, image: { select: { file: true } } } }),
+    db.pulsePost.findMany({ where: pending, orderBy: [{ author: boostersFirst }, { createdAt: "asc" }], take: 50, include: { author: { select: player }, images: { orderBy: { place: "asc" }, select: shownSelect }, poll: { select: { options: { orderBy: { order: "asc" }, select: { label: true } } } } } }),
+    db.pulseComment.findMany({ where: pending, orderBy: [{ author: boostersFirst }, { createdAt: "asc" }], take: 50, include: { author: { select: player }, image: { select: shownSelect } } }),
+    db.pulseStatus.findMany({ where: { ...pending, expiresAt: { gt: new Date() } }, orderBy: [{ account: boostersFirst }, { createdAt: "asc" }], take: 50, include: { account: { select: player }, image: { select: shownSelect } } }),
     db.phoneReport.findMany({ where: { closedAt: null }, orderBy: { createdAt: "asc" }, take: 50, include: { reporter: { select: { username: true } }, reported: { select: { id: true, username: true } } } }),
   ]);
   const item = (what: PulseItem["what"], a: (typeof posts)[number]["author"], r: { id: string; content: string; createdAt: Date }, more: Partial<PulseItem>): PulseItem => {
@@ -35,9 +35,9 @@ export async function phoneQueue(viewer: Viewer) {
   };
   return {
     readFirst: switches.readFirst,
-    posts: posts.map((p) => item("post", p.author, p, { images: p.images.map((i) => i.file), options: p.poll?.options.map((o) => o.label) ?? [], friends: p.visibility === "FRIENDS" })),
-    comments: comments.map((c) => item("comment", c.author, c, { images: c.image ? [c.image.file] : [] })),
-    statuses: statuses.map((s) => item("status", s.account, s, { images: s.image ? [s.image.file] : [], friends: s.visibility === "FRIENDS" })),
+    posts: posts.map((p) => item("post", p.author, p, { images: shownIn(p.images), options: p.poll?.options.map((o) => o.label) ?? [], friends: p.visibility === "FRIENDS" })),
+    comments: comments.map((c) => item("comment", c.author, c, { images: shownIn(c.image ? [c.image] : []) })),
+    statuses: statuses.map((s) => item("status", s.account, s, { images: shownIn(s.image ? [s.image] : []), friends: s.visibility === "FRIENDS" })),
     reports: reports.map((r): ReportItem => ({ id: r.id, kind: r.kind as ReportKind, reason: r.reason, at: r.createdAt.toISOString(), reporter: r.reporter?.username ?? null, reported: r.reported, snapshot: r.snapshot as unknown as Snapshot })),
   };
 }

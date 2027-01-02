@@ -4,7 +4,7 @@ const nextConfig: NextConfig = {
   // Nearly every page depends on who is signed in, so pages render per request.
   // Cache Components would force a Suspense boundary around each of them.
   cacheComponents: false,
-  serverExternalPackages: ["sharp", "pg"],
+  serverExternalPackages: ["sharp", "pg", "mediabunny"],
   images: {
     qualities: [75, 88],
     minimumCacheTTL: 60 * 60 * 24,

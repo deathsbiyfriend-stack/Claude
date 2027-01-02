@@ -10,9 +10,12 @@ export const faceSelect = { id: true, handle: true, handleNorm: true, displayNam
 type FaceRow = Prisma.PhoneAccountGetPayload<{ select: typeof faceSelect }>;
 export const toFace = (a: FaceRow): Face => ({ id: a.id, handle: a.handle, name: a.displayName, avatar: a.character?.portraitUrl ?? a.avatarUrl, verified: a.isVerified, desk: a.characterId === null, live: a.closedAt === null });
 
-export type Picture = { id: string; src: string; width: number; height: number; focalX: number; focalY: number; blur: string; alt: string };
-export const pictureSelect = { id: true, file: true, width: true, height: true, focalX: true, focalY: true, blur: true, alt: true } satisfies Prisma.PulseImageSelect;
-export const toPicture = ({ file, ...p }: Prisma.PulseImageGetPayload<{ select: typeof pictureSelect }>): Picture => ({ ...p, src: file });
+/** A clip of our own, or one on YouTube. */
+export type Film = { src: string | null; youtube: string | null; seconds: number | null };
+/** For a video this is its cover, and `video` what plays when somebody presses it. */
+export type Picture = { id: string; src: string; width: number; height: number; focalX: number; focalY: number; blur: string; alt: string; video: Film | null };
+export const pictureSelect = { id: true, file: true, width: true, height: true, focalX: true, focalY: true, blur: true, alt: true, clip: true, youtube: true, seconds: true } satisfies Prisma.PulseImageSelect;
+export const toPicture = ({ file, clip, youtube, seconds, ...p }: Prisma.PulseImageGetPayload<{ select: typeof pictureSelect }>): Picture => ({ ...p, src: file, video: clip || youtube ? { src: clip, youtube, seconds } : null });
 
 export type Unread = { pulse: number; messages: number };
 /** One of your own phones. */
@@ -49,8 +52,26 @@ export type PostView = Standing & {
   comments: number;
   mine: boolean;
 };
-export type CommentView = Standing & { id: string; postId: string; author: Face; text: string; image: Picture | null; at: string; mine: boolean };
-export type StatusView = Standing & { id: string; text: string; image: Picture | null; at: string; until: string; friends: boolean; seen: boolean; liked: boolean; /** Only for your own. */ seenBy: { face: Face; liked: boolean }[] | null };
+export type CommentView = Standing & {
+  id: string;
+  postId: string;
+  author: Face;
+  text: string;
+  image: Picture | null;
+  at: string;
+  mine: boolean;
+  /** The comment it is under, and whom it answers in there when that is somebody else. */
+  parentId: string | null;
+  answers: Face | null;
+  /** Taken away, and only still here because of its answers. */
+  gone: boolean;
+  /** The first few answers to it, and how many more there are. */
+  replies: CommentView[];
+  more: number;
+};
+/** From lib/phone/grounds.ts: what is behind the words, and what they are written in. */
+export type StoryLook = { ground: string | null; font: string | null };
+export type StatusView = Standing & StoryLook & { id: string; text: string; image: Picture | null; at: string; until: string; friends: boolean; seen: boolean; liked: boolean; /** Only for your own. */ seenBy: { face: Face; liked: boolean }[] | null };
 export type StatusReel = { face: Face; mine: boolean; statuses: StatusView[] };
 
 export type ProfileView = {
@@ -70,8 +91,8 @@ export type ProfileView = {
   hasStatus: boolean;
 };
 
-export type NoteType = "LIKE" | "COMMENT" | "FOLLOW" | "DM" | "STATUS_LIKE" | "POST_APPROVED" | "POST_DENIED" | "MENTION";
-export type NoteView = { id: string; type: NoteType; actor: Face | null; text: string | null; href: string; at: string; read: boolean };
+export type NoteType = "LIKE" | "COMMENT" | "REPLY" | "FOLLOW" | "DM" | "STATUS_LIKE" | "POST_APPROVED" | "POST_DENIED" | "MENTION";
+export type NoteView = { id: string; type: NoteType; actor: Face | null; text: string | null; /** A message that answers a story. */ story: boolean; href: string; at: string; read: boolean };
 
 export type Reaction = { emoji: string; by: string[] };
 export type MessageView = {
@@ -82,6 +103,8 @@ export type MessageView = {
   /** Empty once it is deleted: what it said never leaves the server again. */
   text: string;
   image: Picture | null;
+  /** It answers a story. `now` is that story, for as long as it is up. */
+  story: { now: (StoryLook & { id: string; text: string; image: Picture | null }) | null } | null;
   at: string;
   edits: number;
   deleted: boolean;

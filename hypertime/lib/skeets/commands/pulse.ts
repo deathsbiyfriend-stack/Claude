@@ -10,7 +10,7 @@ const tick = (verified: boolean) => (verified ? " ☑️" : "");
 
 /** One post as a few lines. Whatever is not words is named, because it stays on the website. */
 function line(p: PostView) {
-  const also = [p.images.length > 0 && count(p.images.length, "picture"), p.poll && "a poll", p.attached && `about ${clip(p.attached.title, 60)}`].filter((x) => x !== false && x !== null);
+  const also = [p.images.length > 0 && (p.images[0].video ? "a video" : count(p.images.length, "picture")), p.poll && "a poll", p.attached && `about ${clip(p.attached.title, 60)}`].filter((x) => x !== false && x !== null);
   const reach = [p.likes > 0 && count(p.likes, "like"), p.comments > 0 && count(p.comments, "comment")].filter(Boolean).join(", ");
   return [
     `**${plain(p.author.name)}**${tick(p.author.verified)} @${plain(p.author.handle)}, <t:${Math.floor(Date.parse(p.at) / 1000)}:R>`,

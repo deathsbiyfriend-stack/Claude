@@ -1,10 +1,11 @@
 "use client";
-import { BookImage, BookOpen, EllipsisVertical, Flag, Heart, Hourglass, Link2, Lock, MessageCircle, Share2, Trash2, Waypoints } from "lucide-react";
-import { useState, type MouseEvent } from "react";
+import { BookImage, BookOpen, EllipsisVertical, Flag, Heart, Hourglass, Link2, Lock, MessageCircle, Reply, Share2, Trash2, Waypoints } from "lucide-react";
+import { useState, type MouseEvent, type ReactNode } from "react";
 import Link from "@/components/link";
 import type { CommentView, Face as FaceType, Picture, PollView, PostView } from "@/lib/phone/view";
 import { cn } from "@/lib/utils";
 import { Ago, Choices, Confirm, Face, Lightbox, Report, Said, Sheet, Shot, Tick } from "../bits";
+import { Film } from "../film";
 import { useNow, usePhone } from "../use-phone";
 
 /** A name that leads to a profile, wherever it turns up. */
@@ -38,6 +39,7 @@ export function Pictures({ pictures }: { pictures: Picture[] }) {
   const [at, setAt] = useState<number | null>(null);
   if (pictures.length === 0) return null;
   const [one] = pictures;
+  if (one.video) return <Film picture={one} />;
   return (
     <>
       <div className="ph-shots" data-n={pictures.length}>
@@ -195,7 +197,7 @@ export function PostCard({ post, whole }: { post: PostView; /** On a page of its
         open={remove}
         onClose={() => setRemove(false)}
         title="Delete this post?"
-        about="Its pictures, comments and likes go with it, and nobody can bring them back."
+        about="Its pictures, video, comments and likes go with it, and nobody can bring them back."
         yes="Delete it"
         bad
         act={async () => {
@@ -209,32 +211,47 @@ export function PostCard({ post, whole }: { post: PostView; /** On a page of its
   );
 }
 
-export function CommentCard({ comment, onGone }: { comment: CommentView; onGone: () => void }) {
+/** One comment, or one answer to it. */
+function CommentCard({ comment, onGone, onAnswer, children }: { comment: CommentView; onGone: () => void; /** Null when nobody can answer here. */ onAnswer: ((to: CommentView) => void) | null; children?: ReactNode }) {
   const { call } = usePhone();
   const [menu, setMenu] = useState(false);
   const [report, setReport] = useState(false);
   const [remove, setRemove] = useState(false);
+  if (comment.gone)
+    return (
+      <li className="ph-post">
+        <p className="text-[0.93em] text-muted-foreground italic">This comment was deleted.</p>
+        {children}
+      </li>
+    );
   return (
-    <li className="ph-post">
+    <li className={comment.parentId ? "ph-answer" : "ph-post"} id={`comment-${comment.id}`}>
       <div className="flex items-start gap-[0.4em]">
         <div className="min-w-0 flex-1">
-          <Who face={comment.author} size={34} at={comment.at} />
+          <Who face={comment.author} size={comment.parentId ? 28 : 34} at={comment.at} />
         </div>
         <button type="button" className="ph-tap -mt-[0.3em] -mr-[0.5em]" onClick={() => setMenu(true)} aria-label="What you can do with this comment">
           <EllipsisVertical className="size-[1.2em]" />
         </button>
       </div>
-      {comment.text && (
+      {(comment.text || comment.answers) && (
         <p>
-          <Said text={comment.text} />
+          {comment.answers && <Named face={comment.answers} />} {comment.text && <Said text={comment.text} />}
         </p>
       )}
       <Pictures pictures={comment.image ? [comment.image] : []} />
       <Held status={comment.status} comment={comment.comment} what="comment" />
+      {onAnswer && comment.status === "APPROVED" && (
+        <button type="button" className="ph-reply" onClick={() => onAnswer(comment)} aria-label={`Reply to ${comment.author.name}`}>
+          <Reply className="size-[1.15em]" /> Reply
+        </button>
+      )}
+      {children}
       <Sheet open={menu} onClose={() => setMenu(false)} title={`${comment.author.name}'s comment`}>
         <Choices
           onDone={() => setMenu(false)}
           choices={[
+            { label: `Reply to ${comment.author.name}`, icon: <Reply />, do: () => onAnswer?.(comment), hide: !onAnswer || comment.status !== "APPROVED" },
             { label: "Copy the words", icon: <Link2 />, do: () => void navigator.clipboard?.writeText(comment.text), hide: !comment.text },
             { label: "Delete this comment", icon: <Trash2 />, bad: true, do: () => setRemove(true), hide: !comment.mine },
             { label: "Report this comment", icon: <Flag />, bad: true, do: () => setReport(true), hide: comment.mine },
@@ -242,7 +259,60 @@ export function CommentCard({ comment, onGone }: { comment: CommentView; onGone:
         />
       </Sheet>
       <Report open={report} onClose={() => setReport(false)} what="this comment" note="It goes to the moderators with a copy of the comment. Whoever wrote it is not told that it was you." send={(reason) => call(`pulse/comments/${comment.id}/report`, { method: "POST", json: { reason } })} />
-      <Confirm open={remove} onClose={() => setRemove(false)} title="Delete this comment?" about="Nobody can bring it back." yes="Delete it" bad act={async () => (await call(`pulse/comments/${comment.id}`, { method: "DELETE" }), onGone())} />
+      <Confirm open={remove} onClose={() => setRemove(false)} title="Delete this comment?" about={comment.replies.length + comment.more > 0 ? "Nobody can bring it back. The replies to it stay." : "Nobody can bring it back."} yes="Delete it" bad act={async () => (await call(`pulse/comments/${comment.id}`, { method: "DELETE" }), onGone())} />
     </li>
+  );
+}
+function Named({ face }: { face: FaceType }) {
+  const { go } = usePhone();
+  const to = `/phone/pulse/${face.handle}`;
+  return (
+    <a href={to} className="font-semibold text-(--p-link)" onClick={(e) => (e.preventDefault(), go(to))}>
+      @{face.handle}
+    </a>
+  );
+}
+
+/** A comment with its answers under it: the first two, and the others when somebody asks for them. */
+export function CommentThread({ comment, onGone, onAnswer }: { comment: CommentView; /** It, or an answer under it, is gone. */ onGone: (gone: CommentView) => void; onAnswer: ((to: CommentView) => void) | null }) {
+  const { call, attempt } = usePhone();
+  const [extra, setExtra] = useState<CommentView[]>([]);
+  const [busy, setBusy] = useState(false);
+  const known = new Set(comment.replies.map((r) => r.id));
+  const replies = [...comment.replies, ...extra.filter((r) => !known.has(r.id))].sort((a, b) => a.at.localeCompare(b.at) || a.id.localeCompare(b.id));
+  const left = comment.replies.length + comment.more - replies.length;
+  const load = () => {
+    setBusy(true);
+    const last = replies.at(-1);
+    void attempt(() => call<{ replies: CommentView[] }>(`pulse/comments/${comment.id}/replies${last ? `?after=${last.id}` : ""}`)).then((r) => {
+      setBusy(false);
+      if (r) setExtra((all) => [...all, ...r.replies.filter((x) => !all.some((y) => y.id === x.id))]);
+    });
+  };
+  return (
+    <CommentCard comment={comment} onGone={() => onGone(comment)} onAnswer={onAnswer}>
+      {(replies.length > 0 || left > 0) && (
+        <ul className="ph-answers" aria-label={`Replies to ${comment.gone ? "a deleted comment" : comment.author.name}`}>
+          {replies.map((r) => (
+            <CommentCard
+              key={r.id}
+              comment={r}
+              onAnswer={onAnswer}
+              onGone={() => {
+                setExtra((all) => all.filter((x) => x.id !== r.id));
+                onGone(r);
+              }}
+            />
+          ))}
+          {left > 0 && (
+            <li>
+              <button type="button" className="ph-reply" disabled={busy} onClick={load}>
+                {busy ? "Loading" : `Show ${left} more ${left === 1 ? "reply" : "replies"}`}
+              </button>
+            </li>
+          )}
+        </ul>
+      )}
+    </CommentCard>
   );
 }

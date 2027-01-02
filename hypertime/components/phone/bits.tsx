@@ -1,5 +1,5 @@
 "use client";
-import { ArrowLeft, BadgeCheck, ImagePlus, X } from "lucide-react";
+import { ArrowLeft, BadgeCheck, ImagePlus, Play, X } from "lucide-react";
 import Image from "next/image";
 import { Dialog } from "radix-ui";
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type PointerEvent as Point, type ReactNode } from "react";
@@ -8,6 +8,7 @@ import Link from "@/components/link";
 import type { Face as FaceType, Picture } from "@/lib/phone/view";
 import { LIMITS, words } from "@/lib/phone/words";
 import { cn } from "@/lib/utils";
+import { Film } from "./film";
 import { DeskMark } from "./icons";
 import { useNow, usePhone } from "./use-phone";
 
@@ -383,8 +384,17 @@ export function useHold(open: () => void) {
 // ---- Pictures
 
 /** One picture, cut to fit where it is, around the spot that matters in it. */
-export function Shot({ picture, sizes = "420px", className }: { picture: Picture; sizes?: string; className?: string }) {
-  return <Image src={picture.src} alt={picture.alt} width={picture.width} height={picture.height} sizes={sizes} placeholder={picture.blur.startsWith("data:image") ? "blur" : "empty"} blurDataURL={picture.blur} className={cn("size-full object-cover", className)} style={{ objectPosition: `${picture.focalX * 100}% ${picture.focalY * 100}%` }} />;
+export function Shot({ picture, sizes = "420px", className, bare }: { picture: Picture; sizes?: string; className?: string; /** Without the mark that says it is a video. */ bare?: boolean }) {
+  const image = <Image src={picture.src} alt={picture.alt} width={picture.width} height={picture.height} sizes={sizes} placeholder={picture.blur.startsWith("data:image") ? "blur" : "empty"} blurDataURL={picture.blur} className={cn("size-full object-cover", className)} style={{ objectPosition: `${picture.focalX * 100}% ${picture.focalY * 100}%` }} />;
+  if (!picture.video || bare) return image;
+  return (
+    <span className="relative block size-full">
+      {image}
+      <span className="ph-moves" aria-hidden>
+        <Play />
+      </span>
+    </span>
+  );
 }
 /** The whole picture, over everything else. */
 export function Lightbox({ pictures, at, onClose, onMove, foot }: { pictures: Picture[]; at: number | null; onClose: () => void; onMove: (at: number) => void; foot?: ReactNode }) {
@@ -401,20 +411,29 @@ export function Lightbox({ pictures, at, onClose, onMove, foot }: { pictures: Pi
           onClick={(e) => e.stopPropagation()}
           onKeyDown={(e) => (e.key === "ArrowRight" ? step(1) : e.key === "ArrowLeft" ? step(-1) : undefined)}
         >
-          <Dialog.Title className="sr-only">{picture?.alt || "Picture"}</Dialog.Title>
+          <Dialog.Title className="sr-only">{picture?.alt || (picture?.video ? "Video" : "Picture")}</Dialog.Title>
           <Dialog.Close className="ph-tap absolute top-[0.75em] right-[0.75em] z-10 bg-black/60" aria-label="Close">
             <X className="size-[1.4em]" />
           </Dialog.Close>
           <div
-            className="relative min-h-0 flex-1 touch-none"
+            className={cn("relative min-h-0 flex-1", !picture?.video && "touch-none")}
             onPointerDown={(e) => void (start.current = e.clientX)}
             onPointerUp={(e) => {
+              // A video has buttons of its own.
+              if ((e.target as Element).closest("[data-film]")) return;
               const moved = e.clientX - (start.current ?? e.clientX);
               if (Math.abs(moved) > 40) step(moved < 0 ? 1 : -1);
               else if (pictures.length > 1) step(e.clientX - e.currentTarget.getBoundingClientRect().left > e.currentTarget.clientWidth / 2 ? 1 : -1);
             }}
           >
-            {picture && <Image key={picture.id} src={picture.src} alt={picture.alt} fill sizes="(min-width: 640px) 420px, 100vw" className="object-contain" draggable={false} />}
+            {picture?.video && (
+              <div key={picture.id} className="grid size-full place-items-center">
+                <div className="w-full" data-film>
+                  <Film picture={picture} whole />
+                </div>
+              </div>
+            )}
+            {picture && !picture.video && <Image key={picture.id} src={picture.src} alt={picture.alt} fill sizes="(min-width: 640px) 420px, 100vw" className="object-contain" draggable={false} />}
           </div>
           {(pictures.length > 1 || foot || picture?.alt) && (
             <div className="grid gap-[0.5em] px-[1.1em] py-[1em] text-[0.93em]">

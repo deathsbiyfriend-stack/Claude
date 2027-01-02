@@ -7,6 +7,7 @@ import type { Picture, PostView } from "@/lib/phone/view";
 import { LIMITS, POLL } from "@/lib/phone/words";
 import { cn } from "@/lib/utils";
 import { Bar, Body, Empty, Face, Pill, PictureButton, Sheet, Shot, useUpload, Waiting } from "../bits";
+import { AddVideo, Film, VideoButton } from "../film";
 import { useData, usePhone } from "../use-phone";
 
 type Attach = { kind: "thread" | "event"; id: string; title: string };
@@ -28,6 +29,7 @@ export function Compose() {
   const [busy, setBusy] = useState(false);
   const [edit, setEdit] = useState<string | null>(null);
   const [attaching, setAttaching] = useState(false);
+  const [filming, setFilming] = useState(false);
   const upload = useUpload();
 
   // "Share on Pulse" on the forum comes here with what it is about.
@@ -69,6 +71,7 @@ export function Compose() {
       if (r.post.status === "PENDING") tell({ title: "A moderator reads it first", text: "Until then only you can see it, on your profile." });
     });
   };
+  const film = images.find((i) => i.video);
   const picture = images.find((i) => i.id === edit);
   const touch = (id: string, patch: Partial<Picture>) => change({ images: images.map((i) => (i.id === id ? { ...i, ...patch } : i)) });
   return (
@@ -87,7 +90,19 @@ export function Compose() {
           <Face face={me} size={42} />
           <div className="grid min-w-0 flex-1 content-start gap-[0.9em] pb-[1em]">
             <textarea className="ph-write" value={text} onChange={(e) => change({ text: e.target.value })} aria-label="Your post" placeholder={`What is ${me.name} up to?`} autoFocus rows={Math.min(12, Math.max(4, text.split("\n").length + Math.floor(text.length / 38)))} />
-            {images.length > 0 && (
+            {film && (
+              <div className="relative">
+                <Film key={film.id} picture={film} />
+                <button type="button" className="ph-tap absolute top-1 right-1 bg-black/70 text-white" onClick={() => change({ images: [] })} aria-label="Take the video off">
+                  <X className="size-[1.1em]" />
+                </button>
+                <label className="mt-[0.7em] grid gap-[0.3em] text-[0.93em] font-semibold">
+                  Say what it shows, for people who cannot see it
+                  <input className="ph-field font-normal" value={film.alt} maxLength={200} onChange={(e) => touch(film.id, { alt: e.target.value })} placeholder="Somebody in red, for about a second" />
+                </label>
+              </div>
+            )}
+            {images.length > 0 && !film && (
               <ul className="grid grid-cols-2 gap-[0.5em]">
                 {images.map((i) => (
                   <li key={i.id} className="relative aspect-square overflow-hidden rounded-md">
@@ -150,8 +165,9 @@ export function Compose() {
       </Body>
       <div className="ph-compose flex items-center gap-[0.15em]">
         {upload.pick("Pictures for your post", (r) => setDraft((d) => (d.images.length >= LIMITS.images ? d : (drafts.set(me.id, { ...d, images: [...d.images, r.image] }), drafts.get(me.id)!))), LIMITS.images - images.length)}
-        <PictureButton onClick={upload.open} busy={upload.busy} label={poll ? "A post can have pictures or a poll, not both" : "Add up to four pictures"} disabled={images.length >= LIMITS.images || poll !== null} />
-        <button type="button" className="ph-tap text-(--p-link)" onClick={() => change({ poll: poll ? null : { options: ["", ""], days: 1 } })} disabled={images.length > 0} aria-pressed={poll !== null} aria-label={poll ? "Take the poll off" : images.length > 0 ? "A post can have pictures or a poll, not both" : "Add a poll"}>
+        <PictureButton onClick={upload.open} busy={upload.busy} label={poll || film ? "A post can have pictures, a video or a poll" : "Add up to four pictures"} disabled={images.length >= LIMITS.images || poll !== null || film !== undefined} />
+        <VideoButton onClick={() => setFilming(true)} label={poll || images.length > 0 ? "A post can have pictures, a video or a poll" : "Add a video"} disabled={images.length > 0 || poll !== null || upload.busy} />
+        <button type="button" className="ph-tap text-(--p-link)" onClick={() => change({ poll: poll ? null : { options: ["", ""], days: 1 } })} disabled={images.length > 0} aria-pressed={poll !== null} aria-label={poll ? "Take the poll off" : images.length > 0 ? "A post can have pictures, a video or a poll" : "Add a poll"}>
           {poll ? <Trash2 className="size-[1.35em]" /> : <ChartBarDecreasing className="size-[1.4em]" />}
         </button>
         <button type="button" className="ph-tap text-(--p-link)" onClick={() => setAttaching(true)} aria-label="Link a thread or a Time Stream event">
@@ -165,6 +181,7 @@ export function Compose() {
           {left}
         </span>
       </div>
+      <AddVideo open={filming} onClose={() => setFilming(false)} onDone={(video) => change({ images: [video] })} />
       <Attachments open={attaching} onClose={() => setAttaching(false)} pick={(a) => (change({ attach: a }), setAttaching(false))} />
       <Sheet open={picture !== undefined} onClose={() => setEdit(null)} title="What matters most?" about="Tap the spot that has to stay in view when the picture is cut to fit.">
         {picture && (

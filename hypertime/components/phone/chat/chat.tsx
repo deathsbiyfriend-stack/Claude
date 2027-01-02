@@ -3,12 +3,13 @@ import { ArrowDown, Ban, BellOff, BellRing, Copy, EllipsisVertical, Flag, Info, 
 import Image from "next/image";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSocketEvent } from "@/components/providers/socket-provider";
-import type { ChatView, Face as FaceType, MessageView, Picture } from "@/lib/phone/view";
+import type { ChatView, Face as FaceType, MessageView, Picture, StatusReel } from "@/lib/phone/view";
 import { groupName, LIMITS, REACTIONS, typingLine } from "@/lib/phone/words";
 import { cn } from "@/lib/utils";
 import { Bar, Body, Choices, Confirm, dayOf, Face, Faces, Grow, hour, Lightbox, More, PictureButton, Pill, Report, Said, Sheet, Tick, Trouble, useHold, useUpload, Waiting } from "../bits";
 import { chatPath, put, sending, type Messages } from "../live";
 import { useData, useNow, usePhone } from "../use-phone";
+import { StoryCard, Viewer } from "../pulse/status";
 import { GroupTools, type Tool } from "./info";
 
 type Pending = { key: string; text: string; image: Picture | null; failed: boolean };
@@ -363,10 +364,17 @@ export function Chat({ id }: { id: string }) {
 }
 
 function Bubble({ message: m, mine, near, sender, group, onMenu, onReact, faces }: { message: MessageView; mine: boolean; near: boolean; sender?: FaceType; group: boolean; onMenu: () => void; onReact: (emoji: string) => void; faces: Map<string, FaceType> }) {
-  const { me, go } = usePhone();
+  const { me, go, call, attempt } = usePhone();
   const [open, setOpen] = useState<number | null>(null);
   const [history, setHistory] = useState(false);
   const hold = useHold(onMenu);
+  const [watch, setWatch] = useState<StatusReel[] | null>(null);
+  const story = m.story?.now;
+  // A story is only ever answered between two people: whoever did not write the message is the one it belongs to.
+  const look = () => {
+    const owner = mine ? [...faces.values()].find((f) => f.id !== me.id)?.handle : me.handle;
+    if (owner) void attempt(() => call<{ reels: StatusReel[] }>(`pulse/accounts/${owner}/statuses`)).then((r) => r && r.reels.length > 0 && setWatch(r.reels));
+  };
   const alone = !m.image && /^\p{Extended_Pictographic}(?:\u200d\p{Extended_Pictographic}|\ufe0f|\p{Emoji_Modifier})*$/u.test(m.text);
   return (
     <div className="ph-line" data-mine={mine || undefined} data-near={near || undefined}>
@@ -376,6 +384,16 @@ function Bubble({ message: m, mine, near, sender, group, onMenu, onReact, faces 
           <a href={`/phone/pulse/${sender.handle}`} className="ph-from" onClick={(e) => (e.preventDefault(), sender.live && go(`/phone/pulse/${sender.handle}`))}>
             @{sender.handle}
           </a>
+        )}
+        {m.story && (
+          <div className="ph-about">
+            <span>{story ? (mine ? "You replied to their story" : "Replied to your story") : mine ? "You replied to a story that is over" : "Replied to a story of yours that is over"}</span>
+            {story && (
+              <button type="button" onClick={look} aria-label={`Open the story${story.text ? `: ${story.text.slice(0, 60)}` : ""}`}>
+                <StoryCard story={story} />
+              </button>
+            )}
+          </div>
         )}
         <div className="flex items-center gap-[0.2em]" data-row>
           {m.deleted ? (
@@ -426,6 +444,7 @@ function Bubble({ message: m, mine, near, sender, group, onMenu, onReact, faces 
         )}
       </div>
       {m.image && <Lightbox pictures={[m.image]} at={open} onClose={() => setOpen(null)} onMove={setOpen} />}
+      {watch && <Viewer reels={watch} at={0} first={story?.id} onClose={() => setWatch(null)} />}
       <History id={history ? m.id : null} onClose={() => setHistory(false)} />
     </div>
   );

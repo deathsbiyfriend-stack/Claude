@@ -66,7 +66,7 @@ export function Live() {
       recount();
       if (forMe) {
         store.touch("notifications");
-        if (e.note.type === "COMMENT" && path === e.note.href) store.stale(`pulse/posts/${path.split("/").pop()}`);
+        if ((e.note.type === "COMMENT" || e.note.type === "REPLY") && path === e.note.href) store.stale(`pulse/posts/${path.split("/").pop()}`);
         if (e.note.type.startsWith("POST_")) store.stale("pulse/");
       }
       if (path === "/phone/pulse/notifications" && forMe) return;

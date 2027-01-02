@@ -7,7 +7,7 @@ import { db } from "./db";
 
 export const MAX_BYTES = 6 * 1024 * 1024;
 /** Set UPLOAD_DIR to keep images in a folder. Without it they go in the database. */
-const dir = () => (process.env.UPLOAD_DIR ? path.resolve(/* turbopackIgnore: true */ process.env.UPLOAD_DIR) : null);
+export const uploadDir = () => (process.env.UPLOAD_DIR ? path.resolve(/* turbopackIgnore: true */ process.env.UPLOAD_DIR) : null);
 
 /** Pictures in posts and on cards keep their shape. Everything else is cropped to the frame it is shown in. */
 const SIZES = {
@@ -30,10 +30,10 @@ export const UPLOAD_KINDS = Object.keys(SIZES).filter((k) => !["card", "phone", 
 /** A database that runs out of disk takes the whole forum down with it, so pictures stop well before that. */
 const LIMIT_MB = Number(process.env.PICTURE_LIMIT_MB) || 250;
 
-/** How much of the database pictures take up. Null when they are kept in a folder instead. */
+/** How much of the database pictures take up. Null when they are kept in a folder instead. Videos have a limit of their own: see lib/clips.ts. */
 export async function pictureSpace(): Promise<{ usedMb: number; limitMb: number } | null> {
-  if (dir()) return null;
-  const [{ bytes }] = await db.$queryRaw<{ bytes: bigint }[]>`SELECT coalesce(sum(octet_length(data)), 0)::bigint AS bytes FROM uploads`;
+  if (uploadDir()) return null;
+  const [{ bytes }] = await db.$queryRaw<{ bytes: bigint }[]>`SELECT coalesce(sum(octet_length(data)), 0)::bigint AS bytes FROM uploads WHERE name LIKE '%.webp'`;
   return { usedMb: Number(bytes) / 1024 / 1024, limitMb: LIMIT_MB };
 }
 
@@ -62,7 +62,7 @@ export async function storeImage(file: File, kind: UploadKind, check?: (found: {
     throw new ApiError(415, "That file could not be read as an image. Use a JPEG, PNG, WebP or GIF.");
   }
   const name = `${randomUUID()}.webp`;
-  const folder = dir();
+  const folder = uploadDir();
   if (folder) {
     await mkdir(folder, { recursive: true });
     await writeFile(path.join(folder, name), output.data);
@@ -74,18 +74,19 @@ export async function storeImage(file: File, kind: UploadKind, check?: (found: {
 }
 
 const NAME = /^[a-f0-9-]{36}\.webp$/;
-/** Takes a stored picture away for good. Anything that is not one of ours is left alone. */
+const STORED = /^[a-f0-9-]{36}\.(webp|mp4|webm)$/;
+/** Takes a stored picture or video away for good. Anything that is not one of ours is left alone. */
 export async function removeImage(url: string) {
   const name = url.replace("/api/files/", "");
-  if (!NAME.test(name)) return;
-  const folder = dir();
+  if (!STORED.test(name)) return;
+  const folder = uploadDir();
   if (folder) await rm(path.join(folder, name), { force: true });
   else await db.upload.deleteMany({ where: { name } });
 }
 
 export async function readImage(name: string): Promise<Uint8Array | null> {
   if (!NAME.test(name)) return null;
-  const folder = dir();
+  const folder = uploadDir();
   if (folder) return readFile(path.join(folder, name)).catch(() => null);
   return (await db.upload.findUnique({ where: { name }, select: { data: true } }))?.data ?? null;
 }

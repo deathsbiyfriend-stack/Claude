@@ -11,8 +11,9 @@ import { takeToken } from "../rate-limit";
 import { isMod, type Viewer } from "../roles";
 import { byPlace } from "../teams";
 import type { Me } from "./accounts";
+import { isGround, STORY_FONTS } from "./grounds";
 import { normalizeHandle } from "./handles";
-import { dropFiles, usePhotos } from "./images";
+import { dropFiles, fileSelect, filesOf, usePhotos } from "./images";
 import { note, unnote } from "./notes";
 import { announcePost } from "./push";
 import { readPhoneSwitches } from "./state";
@@ -53,6 +54,9 @@ export async function startsAs(viewer: Pick<Viewer, "id" | "role">): Promise<Mod
   return posts >= TRUSTED_POSTS && turned.every((n) => n === 0) ? "APPROVED" : "PENDING";
 }
 
+/** A comment that is up. What is under one that was taken down went with it. */
+const UP = { moderationStatus: "APPROVED", deletedAt: null, OR: [{ parentId: null }, { parent: { moderationStatus: "APPROVED" } }] } satisfies Prisma.PulseCommentWhereInput;
+
 // ---- Reading
 
 const postInclude = (meId: string) =>
@@ -64,7 +68,7 @@ const postInclude = (meId: string) =>
     thread: { select: { id: true, title: true, category: true, posts: { where: { isOpening: true }, take: 1, select: { moderationStatus: true } } } },
     timelineEvent: { select: { id: true, title: true, moderationStatus: true, era: { select: { name: true } } } },
     comicRun: { select: { id: true, title: true, status: true, codeRating: true, deletedAt: true } },
-    _count: { select: { likes: true, comments: { where: { moderationStatus: "APPROVED" } } } },
+    _count: { select: { likes: true, comments: { where: UP } } },
   }) satisfies Prisma.PulsePostInclude;
 type PostRow = Prisma.PulsePostGetPayload<{ include: ReturnType<typeof postInclude> }>;
 
@@ -145,10 +149,10 @@ export const postSchema = z
     timelineEventId: z.uuid().nullish(),
   })
   .refine((p) => p.content || p.images.length > 0 || p.poll || p.threadId || p.timelineEventId, "Write something first.")
-  .refine((p) => !p.poll || p.images.length === 0, "A post can have pictures or a poll, not both.")
+  .refine((p) => !p.poll || p.images.length === 0, "A post can have a poll, or pictures or a video, not both.")
   .refine((p) => !(p.threadId && p.timelineEventId), "A post can point to one thing.");
-export const commentSchema = z.object({ content: z.string().trim().max(LIMITS.comment, `A comment can be at most ${LIMITS.comment} characters.`).default(""), image: photo.nullish() }).refine((c) => c.content || c.image, "Write something first.");
-export const statusSchema = z.object({ content: z.string().trim().max(LIMITS.status, `A status can be at most ${LIMITS.status} characters.`).default(""), image: photo.nullish(), visibility }).refine((c) => c.content || c.image, "Write something first.");
+export const commentSchema = z.object({ content: z.string().trim().max(LIMITS.comment, `A comment can be at most ${LIMITS.comment} characters.`).default(""), image: photo.nullish(), /** The comment it answers, when it is not the post itself. */ answers: z.uuid().nullish() }).refine((c) => c.content || c.image, "Write something first.");
+export const statusSchema = z.object({ content: z.string().trim().max(LIMITS.status, `A story can be at most ${LIMITS.status} characters.`).default(""), image: photo.nullish(), visibility, ground: z.string().refine(isGround, "Choose a colour.").nullish(), font: z.enum(STORY_FONTS).nullish() }).refine((c) => c.content || c.image, "Write something first.");
 
 const slowDown = (me: Me, what: string, most: number) => {
   if (!takeToken(`phone-${what}:${me.userId}`, most, 10 * 60_000)) throw new ApiError(429, "That is a lot in ten minutes. Give it a moment.");
@@ -175,12 +179,12 @@ export async function createPost(me: Me, input: z.output<typeof postSchema>): Pr
 }
 
 /** Everybody who was named hears about it, unless they could not read it anyway. */
-async function tellNamed(text: string, author: { id: string; name: string }, visible: PulsePostVisibility, payload: { postId: string; commentId?: string }) {
+async function tellNamed(text: string, author: { id: string; name: string }, visible: PulsePostVisibility, payload: { postId: string; commentId?: string }, /** Heard about it already. */ told: string[] = []) {
   const handles = mentionsIn(text);
   if (handles.length === 0) return;
   const owner = (await db.phoneAccount.findUnique({ where: { id: author.id }, select: { isPrivate: true, character: { select: { userId: true } } } }))!;
   const friendsOnly = visible === "FRIENDS" || owner.isPrivate;
-  const named = await db.phoneAccount.findMany({ where: { handleNorm: { in: handles }, id: { not: author.id }, ...(owner.character && { AND: [notBlocked(owner.character.userId)] }), ...(friendsOnly && friendOf(author.id)) }, select: { id: true } });
+  const named = await db.phoneAccount.findMany({ where: { handleNorm: { in: handles }, id: { notIn: [author.id, ...told] }, ...(owner.character && { AND: [notBlocked(owner.character.userId)] }), ...(friendsOnly && friendOf(author.id)) }, select: { id: true } });
   for (const { id } of named) await note(id, { type: "MENTION", actorId: author.id, aboutId: payload.commentId ?? payload.postId, payload: { ...payload, text: cut(text, 120) } });
 }
 
@@ -192,11 +196,11 @@ export async function published(postId: string) {
 }
 
 export async function deletePost(me: Me, id: string) {
-  const post = await db.pulsePost.findFirst({ where: { id, authorId: me.id }, select: { images: { select: { file: true } }, comments: { select: { image: { select: { file: true } } } } } });
+  const post = await db.pulsePost.findFirst({ where: { id, authorId: me.id }, select: { images: { select: fileSelect }, comments: { select: { image: { select: fileSelect } } } } });
   if (!post) throw gonePost();
   await db.pulsePost.delete({ where: { id } });
-  await db.phoneNotification.deleteMany({ where: { aboutId: id, type: { in: ["LIKE", "COMMENT", "MENTION"] } } });
-  await dropFiles([...post.images, ...post.comments.flatMap((c) => c.image ?? [])].map((i) => i.file));
+  await db.phoneNotification.deleteMany({ where: { aboutId: id, type: { in: ["LIKE", "COMMENT", "REPLY", "MENTION"] } } });
+  await dropFiles(filesOf([...post.images, ...post.comments.flatMap((c) => c.image ?? [])]));
 }
 
 const openPost = async (me: Me, id: string) => {
@@ -237,22 +241,56 @@ export async function vote(me: Me, pollId: string, optionId: string) {
 
 // ---- Comments
 
-const commentInclude = { author: { select: faceSelect }, image: { select: pictureSelect } } satisfies Prisma.PulseCommentInclude;
-const toComment = (c: Prisma.PulseCommentGetPayload<{ include: typeof commentInclude }>, meId: string): CommentView => ({
-  id: c.id, postId: c.postId, author: toFace(c.author), text: c.content, image: c.image && toPicture(c.image), at: c.createdAt.toISOString(), mine: c.authorId === meId, status: c.moderationStatus, comment: c.authorId === meId ? c.modComment : null,
-});
+const commentInclude = { author: { select: faceSelect }, image: { select: pictureSelect }, answers: { select: { id: true, author: { select: faceSelect } } } } satisfies Prisma.PulseCommentInclude;
+type CommentRow = Prisma.PulseCommentGetPayload<{ include: typeof commentInclude }>;
+/** Who wrote a comment that was taken away is nobody's business any more. */
+const NOBODY_LEFT: Face = { id: "", handle: "", name: "Somebody", avatar: null, verified: false, desk: false, live: false };
+const toComment = (c: CommentRow, meId: string, replies: CommentRow[] = [], all = 0): CommentView => {
+  const gone = c.deletedAt !== null;
+  const mine = !gone && c.authorId === meId;
+  return {
+    id: c.id, postId: c.postId, author: gone ? NOBODY_LEFT : toFace(c.author), text: c.content, image: c.image && toPicture(c.image), at: c.createdAt.toISOString(), mine, status: c.moderationStatus, comment: mine ? c.modComment : null,
+    parentId: c.parentId, answers: c.answers && c.answers.id !== c.parentId ? toFace(c.answers.author) : null, gone,
+    replies: replies.map((r) => toComment(r, meId)), more: Math.max(0, all - replies.length),
+  };
+};
 const COMMENTS = 40;
+/** Answers that are shown with a comment, and then how many come at a time. */
+const REPLIES = { first: 2, page: 20 } as const;
+const readable = (me: Me) => ({ OR: [{ authorId: me.id }, { moderationStatus: "APPROVED", author: notBlocked(me.userId) }] }) satisfies Prisma.PulseCommentWhereInput;
+const oldestFirst = [{ createdAt: "asc" }, { id: "asc" }] satisfies Prisma.PulseCommentOrderByWithRelationInput[];
+
 export async function listComments(me: Me, postId: string, after: string | null) {
   await readPost(me, postId);
-  const rows = await db.pulseComment.findMany({ where: { postId, OR: [{ authorId: me.id }, { moderationStatus: "APPROVED", author: notBlocked(me.userId) }] }, orderBy: [{ createdAt: "asc" }, { id: "asc" }], take: COMMENTS + 1, ...(after && { cursor: { id: after }, skip: 1 }), include: commentInclude });
-  return { comments: rows.slice(0, COMMENTS).map((c) => toComment(c, me.id)), more: rows.length > COMMENTS };
+  const under = { deletedAt: null, ...readable(me) };
+  const rows = await db.pulseComment.findMany({
+    where: { postId, parentId: null, AND: [readable(me), { OR: [{ deletedAt: null }, { replies: { some: under } }] }] },
+    orderBy: oldestFirst,
+    take: COMMENTS + 1,
+    ...(after && { cursor: { id: after }, skip: 1 }),
+    include: { ...commentInclude, replies: { where: under, orderBy: oldestFirst, take: REPLIES.first, include: commentInclude }, _count: { select: { replies: { where: under } } } },
+  });
+  return { comments: rows.slice(0, COMMENTS).map((c) => toComment(c, me.id, c.replies, c._count.replies)), more: rows.length > COMMENTS };
 }
+/** The answers to a comment that did not come with it. */
+export async function listReplies(me: Me, id: string, after: string | null) {
+  const parent = await db.pulseComment.findFirst({ where: { id, parentId: null, ...readable(me) }, select: { postId: true } });
+  if (!parent) throw goneComment();
+  await readPost(me, parent.postId);
+  const rows = await db.pulseComment.findMany({ where: { parentId: id, deletedAt: null, ...readable(me) }, orderBy: oldestFirst, take: REPLIES.page + 1, ...(after && { cursor: { id: after }, skip: 1 }), include: commentInclude });
+  return { replies: rows.slice(0, REPLIES.page).map((c) => toComment(c, me.id)), more: rows.length > REPLIES.page };
+}
+
+const goneComment = () => new ApiError(404, "That comment is gone.");
 export async function addComment(me: Me, postId: string, input: z.output<typeof commentSchema>) {
   slowDown(me, "comment", 40);
   await openPost(me, postId);
+  const target = input.answers ? await db.pulseComment.findFirst({ where: { id: input.answers, postId, AND: [UP, { author: notBlocked(me.userId) }] }, select: { id: true, parentId: true } }) : null;
+  if (input.answers && !target) throw goneComment();
   const status = await startsAs(me.viewer);
   const row = await db.$transaction(async (tx) => {
-    const c = await tx.pulseComment.create({ data: { postId, authorId: me.id, content: input.content, moderationStatus: status } });
+    // Only one deep, or a long talk would end up as a column of single letters on the right.
+    const c = await tx.pulseComment.create({ data: { postId, authorId: me.id, content: input.content, moderationStatus: status, answersId: target?.id, parentId: target && (target.parentId ?? target.id) } });
     if (input.image) await usePhotos(tx, me, [input.image], { commentId: c.id });
     return tx.pulseComment.findUniqueOrThrow({ where: { id: c.id }, include: commentInclude });
   });
@@ -261,16 +299,25 @@ export async function addComment(me: Me, postId: string, input: z.output<typeof 
   return toComment(row, me.id);
 }
 export async function commentUp(id: string) {
-  const c = await db.pulseComment.findUniqueOrThrow({ where: { id }, include: { author: { select: { displayName: true } }, post: { select: { id: true, authorId: true, visibility: true } } } });
-  await note(c.post.authorId, { type: "COMMENT", actorId: c.authorId, aboutId: c.post.id, payload: { postId: c.post.id, commentId: id, text: cut(c.content, 120) || "Sent a picture" } });
-  await tellNamed(c.content, { id: c.authorId, name: c.author.displayName }, c.post.visibility, { postId: c.post.id, commentId: id });
+  const c = await db.pulseComment.findUniqueOrThrow({ where: { id }, include: { author: { select: { displayName: true } }, answers: { select: { authorId: true } }, post: { select: { id: true, authorId: true, visibility: true } } } });
+  const told = { actorId: c.authorId, aboutId: c.post.id, payload: { postId: c.post.id, commentId: id, text: cut(c.content, 120) || "Sent a picture" } };
+  const asked = c.answers?.authorId;
+  if (asked) await note(asked, { type: "REPLY", ...told });
+  // Somebody who answered you under your own post is one thing to hear about, not two.
+  if (c.post.authorId !== asked) await note(c.post.authorId, { type: "COMMENT", ...told });
+  await tellNamed(c.content, { id: c.authorId, name: c.author.displayName }, c.post.visibility, { postId: c.post.id, commentId: id }, asked ? [asked] : []);
 }
-/** Yours, or one under a post of yours. */
+/** Yours, or one under a post of yours. Other people's answers to it stay, under a gap. */
 export async function deleteComment(me: Me, id: string) {
-  const c = await db.pulseComment.findFirst({ where: { id, OR: [{ authorId: me.id }, { post: { authorId: me.id } }] }, select: { image: { select: { file: true } } } });
-  if (!c) throw new ApiError(404, "That comment is gone.");
-  await db.pulseComment.delete({ where: { id } });
-  if (c.image) await dropFiles([c.image.file]);
+  const c = await db.pulseComment.findFirst({ where: { id, deletedAt: null, OR: [{ authorId: me.id }, { post: { authorId: me.id } }] }, select: { parentId: true, image: { select: fileSelect }, _count: { select: { replies: true } } } });
+  if (!c) throw goneComment();
+  if (c._count.replies > 0) await db.$transaction([db.pulseImage.deleteMany({ where: { commentId: id } }), db.pulseComment.update({ where: { id }, data: { content: "", deletedAt: new Date() } })]);
+  else {
+    await db.pulseComment.delete({ where: { id } });
+    // The last answer under a gap takes the gap with it.
+    if (c.parentId) await db.pulseComment.deleteMany({ where: { id: c.parentId, deletedAt: { not: null }, replies: { none: {} } } });
+  }
+  if (c.image) await dropFiles(filesOf([c.image]));
 }
 
 // ---- People
@@ -313,8 +360,8 @@ export async function profileTab(me: Me, handle: string, tab: (typeof PROFILE_TA
   const { id } = await findAccount(me, handle);
   if (tab === "likes") return listPosts(me, { likes: { some: { accountId: id } } }, before);
   if (tab !== "replies") return listPosts(me, { authorId: id, ...(tab === "media" && { images: { some: {} } }) }, before);
-  const rows = await db.pulseComment.findMany({ where: { authorId: id, post: seenBy(me), ...(id === me.id ? {} : { moderationStatus: "APPROVED", author: notBlocked(me.userId) }) }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: PAGE + 1, ...(before && { cursor: { id: before }, skip: 1 }), include: { ...commentInclude, post: { select: { author: { select: { handle: true } } } } } });
-  return { replies: rows.slice(0, PAGE).map((c) => ({ ...toComment(c, me.id), to: c.post.author.handle })), more: rows.length > PAGE };
+  const rows = await db.pulseComment.findMany({ where: { authorId: id, deletedAt: null, post: seenBy(me), ...(id === me.id ? {} : { AND: [UP], author: notBlocked(me.userId) }) }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: PAGE + 1, ...(before && { cursor: { id: before }, skip: 1 }), include: { ...commentInclude, post: { select: { author: { select: { handle: true } } } } } });
+  return { replies: rows.slice(0, PAGE).map((c) => ({ ...toComment(c, me.id), to: (c.answers ?? c.post).author.handle })), more: rows.length > PAGE };
 }
 
 export async function follow(me: Me, handle: string, on?: boolean) {
